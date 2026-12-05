@@ -86,20 +86,19 @@ _Last updated: 2026-11-17_
   the client pull request): playlists with folders, fractional keys, undo, streams and files;
   favorites; plays counted from queue positions, also on zones; the client's playlists, favorite
   marks and history. Decided with the maintainer: iTunes ratings (3.3) and favorite works (3.4)
-  wait for the iTunes import and `works`; undo of playlist edits; two pull requests. Archive only
-  once 3.3 and 3.4 are done (or moved to those changes).
+  wait for the iTunes import and `works`; undo of playlist edits; two pull requests. 3.4 is done;
+  archive once 3.3 is done (or moved to the iTunes import change).
 - **Released:** `first-release` (archived 2026-10-30): 0.1.0 and 0.1.1 are published as
   pre-releases (images on ghcr.io, public; Compose and Quadlet packages on the release page;
   manual at https://anthology-music.github.io/anthology/, `/v0.1/` and `/next/`). 0.1.1 fixes the
   Compose installation on SELinux hosts. Pre-releases continue until the license review
   (ADR 0004). A release follows `docs/releasing.md`; after a tag, install the Compose package on
   an SELinux host as well (the CI smoke tests run on Ubuntu without SELinux).
-- **In progress:** `works-core` (branch `feat/works-core`, one pull request): works, persons,
-  relations, recording links, works from MusicBrainz (job `works_fetch`), the works streams,
-  works in the search, favorite works (`personal-data` 3.4 done), the client's works pages and the
-  manual page. Decided with the maintainer: MusicBrainz works automatically without review,
-  persons as entities (separate from library artists), works in the search, favorites and
-  "Acquire" included, one pull request. Milestone 4 continues with publishers
+- **Done:** `works-core` (PR #51, archived 2026-12-05): works, persons, relations, recording
+  links, works from MusicBrainz (job `works_fetch`), the works streams, works in the search,
+  favorite works (`personal-data` 3.4 done), the client's works pages and the manual page.
+  Decided with the maintainer: MusicBrainz works automatically without review, persons as
+  entities (separate from library artists). Milestone 4 continues with publishers
   (`publisher-adapters-core-split`).
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).
   `effective-quality-duplicate-checks` covers CD import and sources only; it waits for them.
