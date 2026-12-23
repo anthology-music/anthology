@@ -30,12 +30,12 @@
 
 - [x] 5.1 Device login and logout in `SourceSettings.vue` with German and English texts; verify with Vitest: link with and without code, all outcomes, polling stops when done or closed, the three logout answers, failed cancel and logout, no form for unknown methods, restart offered when `done` has no effect, login message replaced
 - [x] 5.2 Order items show why they wait (rate limit, missing login, or just waiting), in German and English; verify with Vitest
-- [ ] 5.3 End-to-end test with a second fake service that uses the device login; verify that the source becomes available after the confirmation
+- [x] 5.3 End-to-end test with a second fake service that uses the device login; verify that the source becomes available after the confirmation
 - [x] 5.4 Manual page `administration/sources` in English and German, `CHANGELOG.md` and `docs/agent-notes.md`; verify with the manual's tests and build
 
 ## 6. Integration
 
-- [ ] 6.1 Run all server, client, fake service and manual checks and `openspec validate --all --strict`; verify that all pass
+- [x] 6.1 Run all server, client, fake service and manual checks and `openspec validate --all --strict`; verify that all pass
 
 ## Workflow follow-up
 
