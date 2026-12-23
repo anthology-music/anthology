@@ -850,11 +850,17 @@ const en: typeof de = {
       states: {
         queued: 'Queued',
         running: 'Downloading',
-        waiting: 'Waiting (rate limit)',
+        waiting: 'Waiting',
         downloaded: 'Downloaded',
         done: 'Done',
         skipped: 'Already present',
         failed: 'Failed',
+      },
+      cancelled: 'Cancelled',
+      cancelledImported: 'Cancelled, downloaded tracks imported',
+      waitingFor: {
+        rate_limited: 'Waiting (rate limit)',
+        login_missing: 'Waiting (login missing)',
       },
       outcomes: {
         new: 'New',
@@ -912,6 +918,34 @@ const en: typeof de = {
       stored: 'Credentials stored',
       saved: 'Logged in.',
       failed: 'The login failed.',
+      logout: 'Log out',
+      loggedOutNow: 'Logged out.',
+      sessionMayExist:
+        'The stored credentials are deleted. The service did not confirm the logout; its session may still exist.',
+      logoutPending:
+        'The stored credentials are deleted. The service is logged out as soon as it answers.',
+      logoutFailed: 'The logout failed.',
+      busy: 'Another login or logout is running. Try again in a moment.',
+      oldSession:
+        'The old session could not be ended yet, so a new login is not possible. Try again later.',
+      incompatible: 'The service has an incompatible version.',
+    },
+    device: {
+      start: 'Log in',
+      again: 'Log in again',
+      open: 'Open this link and confirm the login there:',
+      code: 'Code:',
+      copy: 'Copy',
+      waiting: 'Waiting for the confirmation …',
+      cancel: 'Cancel',
+      cancelFailed: 'Cancelling failed.',
+      noEffect: 'The service does not report a login yet.',
+      outcomes: {
+        done: 'Logged in.',
+        expired: 'The link has expired.',
+        denied: 'The login was refused.',
+        failed: 'The login failed.',
+      },
     },
   },
   search: {

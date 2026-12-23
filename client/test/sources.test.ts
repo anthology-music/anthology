@@ -1,6 +1,6 @@
 import type { ClientMessage } from '@anthology/api-types';
 import { flushPromises } from '@vue/test-utils';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import App from '@/App.vue';
 
@@ -26,6 +26,7 @@ const service = (id: string, overrides: Record<string, unknown> = {}) => ({
   qualities: ['best', 'flac_cd'],
   link_patterns: ['^https://fake\\.example/'],
   login_required: false,
+  login_method: null,
   logged_in: null,
   rate_limited_until: null,
   checked_at: '2026-10-27T10:00:00+00:00',
@@ -50,7 +51,9 @@ const RESOLVED = {
   ],
 };
 
-async function page(path: string, role = 'editor', loginStored = false) {
+type Routes = Parameters<typeof fakeServices>[0];
+
+async function page(path: string, role = 'editor', loginStored = false, extra: Routes = {}) {
   const bodies: Record<string, unknown[]> = { search: [], resolve: [], login: [], order: [] };
   const services = fakeServices(
     {
@@ -110,6 +113,7 @@ async function page(path: string, role = 'editor', loginStored = false) {
           problem: null,
         });
       },
+      ...extra,
     },
     { 'anthology.refreshToken': 'device-1.stored' },
   );
@@ -120,6 +124,20 @@ async function page(path: string, role = 'editor', loginStored = false) {
   socket.receive(welcome());
   await flushPromises();
   return { wrapper, socket, bodies };
+}
+
+/** A changed service row on the subscribed stream. */
+function receiveRow(socket: FakeSocket, row: ReturnType<typeof service>) {
+  const { sub } = socket.sent.find(
+    (message): message is Subscribe =>
+      message.type === 'subscribe' && message.data.stream === 'sources.services',
+  )!;
+  socket.receive({
+    type: 'delta',
+    sub,
+    seq: 2,
+    data: { op: 'upsert', id: row.id, key: row.key, row, total: 1 },
+  });
 }
 
 async function serveServices(
@@ -149,6 +167,7 @@ const unavailable = service('tidal', {
   available: false,
   problem: 'incompatible',
   login_required: true,
+  login_method: 'fields',
   logged_in: false,
 });
 
@@ -256,6 +275,245 @@ describe('sources', () => {
     ).toBe('••••••••');
   });
 
+  describe('device login', () => {
+    const PATH = '/api/v1/sources/services/tidal/login';
+    const device = (overrides: Record<string, unknown> = {}) =>
+      service('tidal', {
+        name: 'Tidal',
+        available: false,
+        problem: 'login_missing',
+        login_required: true,
+        login_method: 'device',
+        logged_in: false,
+        ...overrides,
+      });
+    const pending = (overrides: Record<string, unknown> = {}) => ({
+      state: 'pending',
+      verification_url: 'https://link.example/ABCDE',
+      user_code: null,
+      expires_at: new Date(Date.now() + 300_000).toISOString(),
+      interval: 2,
+      message: null,
+      ...overrides,
+    });
+
+    /** The settings with a device service; ``state`` is what the server answers next. */
+    async function deviceSettings(row = device(), started = pending(), session = 'ended') {
+      const server = {
+        state: { state: 'none' } as Record<string, unknown>,
+        asked: 0,
+        /** Answers that replace the usual ones. */
+        start: null as null | (() => Response),
+        get: null as null | (() => Response),
+        cancel: () => new Response(null, { status: 204 }),
+        logout: () => json({ session }),
+        logoutPending: false,
+      };
+      const shown = await page('/settings', 'admin', false, {
+        [`GET ${PATH}`]: () =>
+          json({
+            login_method: 'device',
+            fields: [],
+            stored: false,
+            stored_fields: [],
+            logged_in: false,
+            problem: 'login_missing',
+            logout_pending: server.logoutPending,
+          }),
+        [`GET ${PATH}/device`]: () => {
+          server.asked += 1;
+          return server.get?.() ?? json(server.state);
+        },
+        [`POST ${PATH}/device`]: () => {
+          if (server.start) return server.start();
+          server.state = started;
+          return json(started);
+        },
+        [`DELETE ${PATH}/device`]: () => server.cancel(),
+        [`DELETE ${PATH}`]: () => server.logout(),
+      });
+      await serveServices(shown.socket, [row]);
+      await vi.waitFor(() => expect(server.asked).toBe(1));
+      await flushPromises();
+      const find = (id: string) => shown.wrapper.find(`[data-testid="${id}-tidal"]`);
+      return { ...shown, server, find };
+    }
+
+    afterEach(() => vi.useRealTimers());
+
+    it('shows the link without an empty code and reports the confirmation', async () => {
+      const { find, server, wrapper } = await deviceSettings();
+      expect(find('login').exists()).toBe(false);
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+      await find('device-start').trigger('click');
+      await vi.waitFor(() => expect(find('device-link').exists()).toBe(true));
+      expect(find('device-link').attributes()).toMatchObject({
+        href: 'https://link.example/ABCDE',
+        target: '_blank',
+        rel: 'noopener noreferrer',
+      });
+      expect(find('device-code').exists()).toBe(false);
+      expect(find('device-login').text()).toMatch(/[45]:\d\d/);
+
+      server.state = { state: 'done' };
+      await vi.advanceTimersByTimeAsync(2_000);
+      await vi.waitFor(() => expect(find('device-outcome').text()).toContain('Angemeldet'));
+
+      // Nobody is asked again once the login has ended.
+      const asked = server.asked;
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(server.asked).toBe(asked);
+      wrapper.unmount();
+    });
+
+    it.each([
+      ['expired', 'abgelaufen'],
+      ['denied', 'abgelehnt'],
+      ['failed', 'fehlgeschlagen'],
+    ])('offers to start again when the login is %s', async (state, text) => {
+      const { find } = await deviceSettings(device(), { ...pending(), state });
+      await find('device-start').trigger('click');
+      await vi.waitFor(() => expect(find('device-outcome').text()).toContain(text));
+      expect(find('device-start').text()).toContain('Erneut anmelden');
+    });
+
+    it('shows a code and stops asking when it is cancelled or closed', async () => {
+      const { find, server, wrapper } = await deviceSettings(
+        device(),
+        pending({ user_code: 'FAKE-1' }),
+      );
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+      await find('device-start').trigger('click');
+      await vi.waitFor(() => expect(find('device-code').text()).toContain('FAKE-1'));
+      await find('device-cancel').trigger('click');
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(server.asked).toBe(1);
+      expect(find('device-start').exists()).toBe(true);
+
+      await find('device-start').trigger('click');
+      await vi.waitFor(() => expect(find('device-link').exists()).toBe(true));
+      wrapper.unmount();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(server.asked).toBe(1);
+    });
+
+    const loggedIn = () => device({ available: true, problem: null, logged_in: true });
+    const fakeTimers = () =>
+      vi.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+      });
+
+    it.each([
+      ['ended', 'Abgemeldet.'],
+      ['pending', 'sobald er antwortet'],
+      ['may_exist', 'möglicherweise noch'],
+    ])('logs out (session: %s)', async (session, text) => {
+      const { find } = await deviceSettings(loggedIn(), pending(), session);
+      expect(find('device-start').exists()).toBe(false);
+      await find('logout').trigger('click');
+      await vi.waitFor(() => expect(find('login-message').text()).toContain(text));
+    });
+
+    it('says that a logout failed', async () => {
+      const { find, server } = await deviceSettings(loggedIn());
+      server.logout = () => json({ detail: 'error' }, 500);
+      await find('logout').trigger('click');
+      await vi.waitFor(() => expect(find('login-message').text()).toContain('fehlgeschlagen'));
+    });
+
+    it('keeps saying that a logout is outstanding until it got through', async () => {
+      const shown = await deviceSettings(device({ logged_in: null }), pending(), 'pending');
+      const { find, server, socket } = shown;
+      server.logoutPending = true;
+      await find('logout').trigger('click');
+      await vi.waitFor(() => expect(find('login-message').text()).toContain('sobald er antwortet'));
+
+      // While the old session cannot be ended, a new login says so.
+      server.start = () => json({ detail: 'upstream_failed' }, 502);
+      await find('device-start').trigger('click');
+      await vi.waitFor(() => expect(find('device-refused').text()).toContain('alte Sitzung'));
+      expect(find('login-message').text()).toContain('sobald er antwortet');
+
+      server.logoutPending = false;
+      receiveRow(socket, device({ checked_at: '2026-10-27T10:05:00+00:00' }));
+      await vi.waitFor(() => expect(find('login-message').exists()).toBe(false));
+      expect(find('source-settings').exists()).toBe(true);
+    });
+
+    it.each(['a login starts', 'the service is logged in'])(
+      'clears the logout message when %s',
+      async (case_) => {
+        const { find, socket } = await deviceSettings(device({ logged_in: null }));
+        await find('logout').trigger('click');
+        await vi.waitFor(() => expect(find('login-message').exists()).toBe(true));
+        if (case_ === 'a login starts') await find('device-start').trigger('click');
+        else receiveRow(socket, loggedIn());
+        await vi.waitFor(() => expect(find('login-message').exists()).toBe(false));
+        expect(find('source-settings').exists()).toBe(true);
+      },
+    );
+
+    it('shows a failed cancel and the login that is still pending', async () => {
+      const { find, server } = await deviceSettings();
+      server.cancel = () => json({ detail: 'unreachable' }, 502);
+      await find('device-start').trigger('click');
+      await vi.waitFor(() => expect(find('device-link').exists()).toBe(true));
+      await find('device-cancel').trigger('click');
+      await vi.waitFor(() => expect(find('device-cancel-failed').exists()).toBe(true));
+      expect(find('device-link').exists()).toBe(true);
+    });
+
+    it('treats a login as expired when its time is over and nothing answers', async () => {
+      const { find, server } = await deviceSettings();
+      fakeTimers();
+      await find('device-start').trigger('click');
+      await vi.waitFor(() => expect(find('device-link').exists()).toBe(true));
+      server.get = () => json({ detail: 'unreachable' }, 502);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(find('device-link').exists()).toBe(true);
+      await vi.advanceTimersByTimeAsync(300_000);
+      await vi.waitFor(() => expect(find('device-outcome').text()).toContain('abgelaufen'));
+      const asked = server.asked;
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(server.asked).toBe(asked);
+    });
+
+    it('offers to start again when a confirmation has no effect', async () => {
+      const { find, server } = await deviceSettings();
+      fakeTimers();
+      await find('device-start').trigger('click');
+      await vi.waitFor(() => expect(find('device-link').exists()).toBe(true));
+      server.state = { state: 'done' };
+      await vi.advanceTimersByTimeAsync(2_000);
+      await vi.waitFor(() => expect(find('device-outcome').text()).toContain('Angemeldet'));
+      expect(find('device-start').exists()).toBe(false);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(find('device-start').exists()).toBe(true);
+      expect(find('device-outcome').text()).toContain('noch keine Anmeldung');
+    });
+
+    it.each([
+      ['an unknown login method', { login_method: 'carrier-pigeon' }],
+      ['an incompatible service', { problem: 'incompatible' }],
+    ])('offers no login for %s', async (_case, overrides) => {
+      const { wrapper, socket } = await page('/settings', 'admin', false, {
+        [`GET ${PATH}`]: () =>
+          json({
+            login_method: 'x',
+            fields: [{ name: 'token', label: 'Token', secret: true }],
+            stored: false,
+            stored_fields: [],
+            logged_in: false,
+            problem: 'login_missing',
+            logout_pending: false,
+          }),
+      });
+      await serveServices(socket, [device(overrides)]);
+      expect(wrapper.find('[data-testid="device-start-tidal"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="login-tidal-token"]').exists()).toBe(false);
+    });
+  });
+
   it('sends the selected tracks as an order', async () => {
     const { wrapper, socket, bodies } = await page('/streaming');
     await serveServices(socket, [service('fake')]);
@@ -276,6 +534,61 @@ describe('sources', () => {
     await vi.waitFor(() =>
       expect(wrapper.find('[data-testid="source-ordered"]').text()).toContain('2 Titel'),
     );
+  });
+
+  it('shows a cancelled order and its items as cancelled, not as failed', async () => {
+    const { wrapper, socket } = await page('/streaming');
+    await serveServices(socket, [service('fake')]);
+    const order = (id: string, status: string) => ({
+      id,
+      key: ['2026-10-28T10:00:00+00:00', id],
+      title: `Album ${id}`,
+      service_name: 'Fake',
+      short: 'FK',
+      status,
+      message: 'cancelled',
+      created_at: '2026-10-28T10:00:00+00:00',
+      finished_at: null,
+      total: 1,
+      done: 0,
+      running: 0,
+      waiting: 0,
+      failed: 1,
+    });
+    await serveServices(socket, [order('a', 'failed'), order('b', 'done')], 'sources.orders');
+    const text = (id: string) => wrapper.find(`[data-testid="order-${id}"]`).text();
+
+    expect(text('a')).toContain('Abgebrochen');
+    expect(text('a')).not.toContain('Fehler');
+    expect(text('a')).not.toContain('importiert');
+    expect(text('b')).toContain('Abgebrochen, geladene Titel importiert');
+
+    await wrapper.find('[data-testid="order-a"]').trigger('click');
+    await serveServices(
+      socket,
+      [
+        {
+          id: 'i1',
+          key: [0, 'i1'],
+          position: 0,
+          title: 'Eisfeld',
+          artist: null,
+          album: null,
+          offered: null,
+          duplicate: 'new',
+          state: 'failed',
+          waiting_reason: null,
+          progress: 0,
+          outcome: null,
+          message: 'cancelled',
+        },
+      ],
+      'sources.order.items',
+    );
+
+    const item = wrapper.find('[data-testid="order-item-0"]').text();
+    expect(item).toContain('Abgebrochen');
+    expect(item).not.toContain('Fehler');
   });
 
   it('lists the orders with their counts and items', async () => {
@@ -326,6 +639,7 @@ describe('sources', () => {
           state: 'done',
           progress: 1,
           outcome: 'new',
+          waiting_reason: null,
           message: null,
         },
         {
@@ -338,15 +652,38 @@ describe('sources', () => {
           offered: null,
           duplicate: 'new',
           state: 'waiting',
+          waiting_reason: 'rate_limited',
           progress: 0.4,
           outcome: null,
           message: null,
         },
+        ...[
+          ['i3', 2, 'login_missing'],
+          ['i4', 3, null],
+        ].map(([id, position, reason]) => ({
+          id,
+          key: [position, id],
+          position,
+          title: `Titel ${position}`,
+          artist: null,
+          album: null,
+          offered: null,
+          duplicate: 'new',
+          state: 'waiting',
+          waiting_reason: reason,
+          progress: 0,
+          outcome: null,
+          message: null,
+        })),
       ],
       'sources.order.items',
     );
 
     expect(wrapper.find('[data-testid="order-item-0"]').text()).toContain('Neu');
     expect(wrapper.find('[data-testid="order-item-1"]').text()).toContain('Ratenbegrenzung');
+    expect(wrapper.find('[data-testid="order-item-2"]').text()).toContain(
+      'Wartet (Anmeldung fehlt)',
+    );
+    expect(wrapper.find('[data-testid="order-item-3"]').text()).toMatch(/Wartet$/);
   });
 });

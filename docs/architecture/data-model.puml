@@ -452,6 +452,7 @@ package "Sources & Jobs" {
     +taskId : String [0..1]
     +createdAt : DateTime
     +finishedAt : DateTime [0..1]
+    +cleanupPending : Boolean
   }
 
   class DownloadOrderItem {
@@ -463,6 +464,7 @@ package "Sources & Jobs" {
     +state : OrderItemState
     +progress : Float
     +file : String [0..1]
+    +waitingReason : WaitingReason [0..1]
     +outcome : ItemOutcome [0..1]
   }
 
@@ -471,6 +473,11 @@ package "Sources & Jobs" {
     IMPORTING
     DONE
     FAILED
+  }
+
+  enum WaitingReason {
+    rate_limited
+    login_missing
   }
 
   enum OrderItemState {
@@ -498,7 +505,10 @@ package "Sources & Jobs" {
     +interface : Integer [0..1]
     +version : String [0..1]
     +capabilities : Json
+    +loginMethod : String [0..1]
     +loginFields : Json [0..1]
+    +logoutPending : Boolean
+    +sessionLeaseUntil : DateTime [0..1]
     +available : Boolean
     +loggedIn : Boolean [0..1]
     +rateLimitedUntil : DateTime [0..1]

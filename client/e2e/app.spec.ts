@@ -407,6 +407,29 @@ test('ordering an album from a source and playing a downloaded track', async ({ 
   await page.getByTestId('player-toggle').click();
 });
 
+test('logging a source in by confirming a link, and out again', async ({ page, request }) => {
+  await signIn(page);
+  await page.goto('/settings');
+  const settings = page
+    .locator('[data-testid^="source-settings-"]')
+    .filter({ hasText: 'Fake Device' });
+  await expect(settings).toContainText('Anmeldung fehlt', { timeout: 30_000 });
+  await settings.locator('[data-testid^="device-start-"]').click();
+  await expect(settings.locator('[data-testid^="device-link-"]')).toHaveAttribute(
+    'href',
+    /^https:\/\/fake\.example\/link\//,
+  );
+
+  // The person confirms on the provider's page.
+  const port = process.env.ANTHOLOGY_E2E_FAKE_DEVICE_PORT ?? '8428';
+  await request.post(`http://127.0.0.1:${port}/test/device-login`, { data: { outcome: 'done' } });
+  await expect(settings).toContainText('Verfügbar', { timeout: 15_000 });
+
+  // Unavailable again for the other tests.
+  await settings.locator('[data-testid^="logout-"]').click();
+  await expect(settings).toContainText('Anmeldung fehlt');
+});
+
 test('downloading a track and an album, untagged while the tagger is absent', async ({ page }) => {
   await signIn(page);
   await page.goto('/local/albums');

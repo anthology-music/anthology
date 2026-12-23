@@ -29,6 +29,11 @@ RATE = 22_050
 @dataclass
 class Settings:
     login: str = ""
+    device_login: bool = False
+    # Keeps the session of a device login across restarts (a service's state volume).
+    session_file: Path | None = None
+    id: str = "fake"
+    name: str = "Fake"
     interface: int = INTERFACE
     delay: float = 0.2
     ffmpeg: str = "ffmpeg"
@@ -37,6 +42,9 @@ class Settings:
     def from_env(cls) -> "Settings":
         return cls(
             login=os.environ.get("ANTHOLOGY_FAKE_SOURCE_LOGIN", ""),
+            device_login=os.environ.get("ANTHOLOGY_FAKE_SOURCE_DEVICE_LOGIN", "") == "true",
+            id=os.environ.get("ANTHOLOGY_FAKE_SOURCE_ID", "fake"),
+            name=os.environ.get("ANTHOLOGY_FAKE_SOURCE_NAME", "Fake"),
             interface=int(os.environ.get("ANTHOLOGY_FAKE_SOURCE_INTERFACE", INTERFACE)),
             delay=float(os.environ.get("ANTHOLOGY_FAKE_SOURCE_DELAY", "0.2")),
             ffmpeg=os.environ.get("ANTHOLOGY_FAKE_SOURCE_FFMPEG", "ffmpeg"),
@@ -49,14 +57,25 @@ class Task:
     items: list[dict[str, Any]]
     state: str = "running"
     waiting_until: datetime | None = None
+    waiting_reason: str | None = None
+
+
+@dataclass
+class DeviceLogin:
+    state: str = "none"
+    number: int = 0
+    expires_at: datetime | None = None
 
 
 @dataclass
 class State:
     logged_in: bool = False
+    device: DeviceLogin = field(default_factory=DeviceLogin)
     rate_limited_until: datetime | None = None
     tasks: dict[str, Task] = field(default_factory=dict)
-    running: set[asyncio.Task] = field(default_factory=set)
+    running: dict[str, asyncio.Task] = field(default_factory=dict)
+    # Tests: the provider cannot be asked to start a device login.
+    provider_down: bool = False
 
 
 class ServiceError(Exception):
@@ -122,39 +141,46 @@ def _tone(path: Path, seconds: int, frequency: float) -> None:
 
 
 def write_track(settings: Settings, target: Path, item: Album, track: Track) -> str:
-    """Write one "downloaded" track (FLAC with tags, or WAV without FFmpeg); returns its name."""
+    """Write one "downloaded" track (FLAC with tags, or WAV without FFmpeg); returns its name.
+    It is written under a temporary name and renamed once complete."""
     target.mkdir(parents=True, exist_ok=True)
     stem = f"{track.number:02d} {track.title}"
     wav = target / f".{stem}.wav"
-    _tone(wav, track.seconds, 220.0 + 55.0 * item.id + 11.0 * track.number)
     ffmpeg = shutil.which(settings.ffmpeg)
-    if ffmpeg is None:
-        name = f"{stem}.wav"
-        wav.rename(target / name)
-        return name
-    name = f"{stem}.flac"
-    tags = {
-        "title": track.title,
-        "artist": item.artist,
-        "album": item.title,
-        "album_artist": item.artist,
-        "track": str(track.number),
-        "disc": "1",
-        "date": str(item.year),
-    }
-    if track.isrc:
-        tags["ISRC"] = track.isrc
-    args = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(wav)]
-    for key, value in tags.items():
-        args += ["-metadata", f"{key}={value}"]
-    subprocess.run([*args, str(target / name)], check=True)  # noqa: S603  (generated tones)
-    wav.unlink()
+    name = f"{stem}.wav" if ffmpeg is None else f"{stem}.flac"
+    part = target / f".{name}.part"
+    try:
+        if ffmpeg is None:
+            _tone(part, track.seconds, 220.0 + 55.0 * item.id + 11.0 * track.number)
+        else:
+            _tone(wav, track.seconds, 220.0 + 55.0 * item.id + 11.0 * track.number)
+            tags = {
+                "title": track.title,
+                "artist": item.artist,
+                "album": item.title,
+                "album_artist": item.artist,
+                "track": str(track.number),
+                "disc": "1",
+                "date": str(item.year),
+            }
+            if track.isrc:
+                tags["ISRC"] = track.isrc
+            args = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(wav)]
+            for key, value in tags.items():
+                args += ["-metadata", f"{key}={value}"]
+            subprocess.run([*args, "-f", "flac", str(part)], check=True)  # noqa: S603
+        part.replace(target / name)
+    finally:
+        wav.unlink(missing_ok=True)
+        part.unlink(missing_ok=True)
     return name
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
-    state = State()
+    needs_login = bool(settings.login) or settings.device_login
+    session_file = settings.session_file
+    state = State(logged_in=bool(session_file and session_file.exists()))
     app = FastAPI(title="Anthology fake source service")
     app.state.fake = state
 
@@ -164,7 +190,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse(body, status_code=error.status)
 
     def require_login() -> None:
-        if settings.login and not state.logged_in:
+        if needs_login and not state.logged_in:
             raise ServiceError(401, "login_required", "log in first")
 
     def now() -> datetime:
@@ -177,8 +203,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {"name": "password", "label": "Passwort", "secret": True},
         ]
         return {
-            "id": "fake",
-            "name": "Fake",
+            "id": settings.id,
+            "name": settings.name,
             "interface": settings.interface,
             "version": "0.1.0",
             "source": "fake",
@@ -189,7 +215,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "link_patterns": [LINK.pattern],
                 "qualities": ["best", "flac_hires", "flac_cd", "aac_256"],
             },
-            "login": {"fields": fields} if settings.login else None,
+            "login": {"method": "device", "fields": []}
+            if settings.device_login
+            else {"method": "fields", "fields": fields}
+            if settings.login
+            else None,
         }
 
     @app.get("/v1/health")
@@ -198,13 +228,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {
             "ok": True,
             "version": "0.1.0",
-            "logged_in": state.logged_in if settings.login else None,
+            "logged_in": state.logged_in if needs_login else None,
             "rate_limited_until": limited.isoformat() if limited and limited > now() else None,
             "message": None,
         }
 
     @app.post("/v1/login")
     async def login(body: dict[str, Any]) -> dict[str, Any]:
+        if settings.device_login:
+            raise ServiceError(422, "invalid_request", "this service uses a device login")
         fields = body.get("fields") or {}
         expected_user, _, expected_secret = settings.login.partition(":")
         if fields.get("username") != expected_user or fields.get("password") != expected_secret:
@@ -212,6 +244,77 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise ServiceError(401, "login_failed", "wrong user name or password")
         state.logged_in = True
         return {"logged_in": True, "message": None}
+
+    def device_login() -> DeviceLogin:
+        if not settings.device_login:
+            raise ServiceError(404, "not_found", "no device login")
+        device = state.device
+        if device.state == "pending" and device.expires_at and device.expires_at <= now():
+            device.state = "expired"
+        return device
+
+    def device_answer(device: DeviceLogin) -> dict[str, Any]:
+        pending = device.state == "pending"
+        code = f"FAKE-{device.number}"
+        return {
+            "state": device.state,
+            "verification_url": f"https://fake.example/link/{code}" if pending else None,
+            "user_code": code if pending else None,
+            "expires_at": device.expires_at.isoformat() if pending and device.expires_at else None,
+            "interval": 2 if pending else None,
+            "message": None,
+        }
+
+    @app.post("/v1/login/device")
+    async def start_device_login() -> dict[str, Any]:
+        device = device_login()
+        if state.provider_down and device.state != "pending":
+            return {**device_answer(DeviceLogin("failed")), "message": "provider unreachable"}
+        if device.state != "pending":
+            state.device = device = DeviceLogin(
+                "pending", device.number + 1, now() + timedelta(minutes=5)
+            )
+        return device_answer(device)
+
+    @app.get("/v1/login/device")
+    async def get_device_login() -> dict[str, Any]:
+        return device_answer(device_login())
+
+    @app.delete("/v1/login/device", status_code=204)
+    async def cancel_device_login() -> None:
+        device = device_login()
+        if device.state == "pending":
+            device.state = "none"
+
+    @app.post("/v1/logout", status_code=204)
+    async def logout() -> None:
+        state.logged_in = False
+        state.device.state = "none"
+        if session_file:
+            session_file.unlink(missing_ok=True)
+
+    @app.post("/test/device-login")
+    async def decide_device_login(body: dict[str, Any]) -> dict[str, Any]:
+        """What the person (or the clock) does with the pending login: done, denied, expired."""
+        device = device_login()
+        if device.state != "pending":
+            raise ServiceError(409, "invalid_request", "no pending login")
+        device.state = str(body.get("outcome", "done"))
+        if device.state == "done":
+            state.logged_in = True
+            if session_file:
+                session_file.touch()
+        return device_answer(device)
+
+    @app.post("/test/provider")
+    async def provider(body: dict[str, Any]) -> dict[str, Any]:
+        state.provider_down = not body.get("reachable", True)
+        return {"reachable": not state.provider_down}
+
+    @app.post("/test/revoke-session")
+    async def revoke_session() -> dict[str, Any]:
+        state.logged_in = False
+        return {"logged_in": False}
 
     @app.post("/v1/search")
     async def search(body: dict[str, Any]) -> dict[str, Any]:
@@ -253,22 +356,45 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         item, track = found
         return {"item": _track_result(item, track), "tracks": [_track(item, track)]}
 
+    def blocked(task: Task) -> bool:
+        """Put the task into ``waiting`` while there is no session or a rate limit."""
+        limited = state.rate_limited_until
+        if needs_login and not state.logged_in:
+            task.waiting_reason, task.waiting_until = "login_required", None
+        elif limited and limited > now():
+            task.waiting_reason, task.waiting_until = "rate_limited", limited
+        else:
+            task.state, task.waiting_reason, task.waiting_until = "running", None, None
+            return False
+        task.state = "waiting"
+        return True
+
+    async def proceed(task: Task, entry: dict[str, Any]) -> None:
+        while blocked(task):
+            entry["state"] = "waiting"
+            await asyncio.sleep(0.05)
+        entry["state"] = "running"
+
     async def run(task: Task) -> None:
         for entry in task.items:
-            while state.rate_limited_until and state.rate_limited_until > now():
-                task.state, task.waiting_until = "waiting", state.rate_limited_until
-                entry["state"] = "waiting"
-                await asyncio.sleep(0.05)
-            task.state, task.waiting_until = "running", None
-            entry["state"] = "running"
+            await proceed(task, entry)
             for step in range(1, 5):
                 await asyncio.sleep(settings.delay / 4)
+                await proceed(task, entry)  # a logout interrupts a running track
                 entry["progress"] = step / 5
             item, track = find_track(entry["ref"])  # type: ignore[misc]
+            writing = asyncio.ensure_future(
+                asyncio.to_thread(write_track, settings, task.target, item, track)
+            )
             try:
-                entry["file"] = await asyncio.to_thread(
-                    write_track, settings, task.target, item, track
-                )
+                try:
+                    entry["file"] = await asyncio.shield(writing)
+                except asyncio.CancelledError:
+                    await asyncio.wait([writing])  # a started file is finished first
+                    if writing.exception() is None:
+                        entry["file"] = writing.result()
+                        entry["state"], entry["progress"] = "done", 1.0
+                    raise
                 entry["state"], entry["progress"] = "done", 1.0
             except (OSError, subprocess.CalledProcessError) as error:
                 entry["state"], entry["message"] = "failed", str(error)
@@ -290,12 +416,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             for ref in refs
         ]
         state.tasks[task_id] = task = Task(target=target, items=items)
-        limited = state.rate_limited_until
-        if limited and limited > now():
-            task.state, task.waiting_until = "waiting", limited
-        running = asyncio.create_task(run(task))
-        state.running.add(running)
-        running.add_done_callback(state.running.discard)
+        blocked(task)
+        state.running[task_id] = running = asyncio.create_task(run(task))
+        running.add_done_callback(lambda _: state.running.pop(task_id, None))
         return {"task_id": task_id}
 
     @app.get("/v1/tasks/{task_id}")
@@ -306,8 +429,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {
             "state": task.state,
             "waiting_until": task.waiting_until.isoformat() if task.waiting_until else None,
+            "waiting_reason": task.waiting_reason,
             "items": task.items,
         }
+
+    @app.delete("/v1/tasks/{task_id}", status_code=204)
+    async def cancel_task(task_id: str) -> None:
+        task = state.tasks.get(task_id)
+        if task is None:
+            raise ServiceError(404, "not_found", f"unknown task {task_id}")
+        if running := state.running.get(task_id):
+            running.cancel()
+            # Answer only once nothing writes into the target any more.
+            await asyncio.wait([running])
+        # The task stays readable, with the tracks it finished.
+        for entry in task.items:
+            if entry["state"] != "done":
+                entry["state"] = "failed"
+        if any(entry["state"] == "failed" for entry in task.items):
+            task.state, task.waiting_reason, task.waiting_until = "failed", None, None
 
     @app.post("/test/rate-limit")
     async def rate_limit(body: dict[str, Any]) -> dict[str, Any]:

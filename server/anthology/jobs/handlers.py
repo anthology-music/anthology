@@ -17,6 +17,9 @@ class ItemResult:
     message: str | None = None
     result: dict[str, Any] | None = None
     failed: bool = False
+    # The item waits for something outside the system: the job frees its slot and the item is
+    # tried again after this many seconds (spec: jobs, Waiting without a slot).
+    wait_seconds: float | None = None
 
 
 @dataclass

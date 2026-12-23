@@ -4,14 +4,16 @@ import asyncio
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
+from datetime import timedelta
 
 import pytest
-from sqlalchemy import func, insert, select
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from anthology.core.changes import ChangeLog
 from anthology.core.config import Settings
 from anthology.db import create_engine, create_sessionmaker
+from anthology.db.types import utcnow
 from anthology.jobs import service
 from anthology.jobs.handlers import HandlerRegistry, ItemContext, ItemResult
 from anthology.jobs.models import FINISHED, Job, JobCounter, JobItem, JobStatus, PriorityClass
@@ -431,3 +433,202 @@ async def test_job_of_a_dead_runner_continues_at_its_first_unfinished_item(
     resumed_at = min(position for owner, position, _ in handler.calls if owner == "B")
     assert resumed_at == done_by_a
     await assert_counters_match(engine)
+
+
+# --- waiting ------------------------------------------------------------------
+
+
+@dataclass
+class WaitingHandler:
+    """Items at ``waiting`` positions ask to wait until the set is emptied."""
+
+    type: str = "fake"
+    parallel_items: int = 1
+    wait: float = 60.0
+    waiting: set[int] = field(default_factory=lambda: {0})
+    jobs: set[uuid.UUID] | None = None  # None: every job waits
+    calls: list[int] = field(default_factory=list)
+    entered: asyncio.Event = field(default_factory=asyncio.Event)
+    proceed: asyncio.Event | None = None
+
+    async def run_item(self, ctx: ItemContext) -> ItemResult:
+        self.calls.append(ctx.position)
+        self.entered.set()
+        if self.proceed is not None:
+            await self.proceed.wait()
+        if ctx.position in self.waiting and (self.jobs is None or ctx.job_id in self.jobs):
+            return ItemResult(message="waiting for it", wait_seconds=self.wait)
+        return ItemResult(message="ok")
+
+
+async def until_deferred(engine: AsyncEngine, job_id: uuid.UUID, seconds: float = 10.0) -> Job:
+    async with asyncio.timeout(seconds):
+        while True:
+            job = await job_of(engine, job_id)
+            if job.status == JobStatus.QUEUED and job.lease_expires_at is not None:
+                if job.lease_owner is None:
+                    return job
+            await asyncio.sleep(0.02)
+
+
+async def until_idle(runner: JobRunner) -> None:
+    async with asyncio.timeout(10):
+        await asyncio.gather(*(task for _, task in runner._running.values()))
+
+
+async def creator_of(engine: AsyncEngine, job_id: uuid.UUID) -> SessionInfo:
+    job = await job_of(engine, job_id)
+    return SessionInfo(job.created_by, uuid.uuid4(), uuid.uuid4(), Role.EDITOR)
+
+
+async def control(engine: AsyncEngine, action, job_id: uuid.UUID) -> None:
+    actor = await creator_of(engine, job_id)
+    async with create_sessionmaker(engine)() as session:
+        await action(session, actor, job_id)
+
+
+async def test_waiting_jobs_free_their_slots(engine, user_id, runners) -> None:
+    handler = WaitingHandler()
+    runner = make_runner(engine, runners, handler)
+    waiting = [await create(engine, user_id, items=2) for _ in range(2)]
+    other = await create(engine, user_id, items=1)
+    handler.jobs = set(waiting)
+
+    await runner.run_once()  # both background slots
+    for job_id in waiting:
+        await until_deferred(engine, job_id)
+    await until_idle(runner)
+    started = await runner.run_once()
+    job = await wait_for_status(engine, other, *FINISHED)
+
+    assert started == [other] and job.status == JobStatus.DONE
+    for job_id in waiting:
+        deferred = await job_of(engine, job_id)
+        assert (deferred.done_items, deferred.failed_items, deferred.progress) == (0, 0, 0.0)
+        first, second = await items_of(engine, job_id)
+        assert first.status == JobStatus.QUEUED and first.message == "waiting for it"
+        assert second.status == JobStatus.QUEUED
+    await assert_counters_match(engine)
+
+
+async def test_a_waiting_job_continues_after_the_wait_and_a_restart(
+    engine, user_id, runners
+) -> None:
+    handler = WaitingHandler(wait=0.3)
+    runner = make_runner(engine, runners, handler)
+    job_id = await create(engine, user_id, items=2)
+    await runner.run_once()
+    await until_deferred(engine, job_id)
+    early = await runner.run_once()
+    await runner.stop()
+
+    handler.waiting = set()
+    restarted = make_runner(engine, runners, handler)
+    await asyncio.sleep(0.4)
+    job = await drive(restarted, job_id, engine)
+
+    assert early == [] and handler.calls == [0, 0, 1]
+    assert job.status == JobStatus.DONE and job.done_items == 2
+    await assert_counters_match(engine)
+
+
+async def test_a_waiting_job_can_be_cancelled_paused_and_resumed(engine, user_id, runners) -> None:
+    handler = WaitingHandler()
+    runner = make_runner(engine, runners, handler)
+    cancelled = await create(engine, user_id, items=1)
+    paused = await create(engine, user_id, items=1)
+    await runner.run_once()
+    for job_id in (cancelled, paused):
+        await until_deferred(engine, job_id)
+    await until_idle(runner)
+
+    await control(engine, service.cancel_job, cancelled)
+    await control(engine, service.pause_job, paused)
+    nothing = await runner.run_once()
+    handler.waiting = set()
+    await control(engine, service.resume_job, paused)
+    job = await drive(runner, paused, engine)
+
+    assert nothing == [] and job.status == JobStatus.DONE
+    assert (await job_of(engine, cancelled)).status == JobStatus.CANCELLED
+    assert (await items_of(engine, cancelled))[0].status == JobStatus.CANCELLED
+    await assert_counters_match(engine)
+
+
+async def test_waiting_items_next_to_finished_ones(engine, user_id, runners) -> None:
+    handler = WaitingHandler(parallel_items=2, waiting={0})
+    runner = make_runner(engine, runners, handler)
+    job_id = await create(engine, user_id, items=2, parallel_items=2)
+
+    await runner.run_once()
+    job = await until_deferred(engine, job_id)
+
+    assert (job.done_items, job.progress) == (1, 0.5)
+    first, second = await items_of(engine, job_id)
+    assert (first.status, second.status) == (JobStatus.QUEUED, JobStatus.DONE)
+
+
+@pytest.mark.parametrize("action", ["pause", "resume", "cancel", "takeover"])
+async def test_a_job_that_changed_while_its_item_ran_is_not_put_back(
+    engine, user_id, runners, action
+) -> None:
+    handler = WaitingHandler(proceed=asyncio.Event())
+    runner = make_runner(engine, runners, handler)
+    other = make_runner(engine, runners, handler)
+    job_id = await create(engine, user_id, items=1)
+    await runner.run_once()
+    await handler.entered.wait()
+
+    if action == "takeover":
+        async with create_sessionmaker(engine)() as session, session.begin():
+            await session.execute(
+                update(Job)
+                .where(Job.id == job_id)
+                .values(lease_owner="other", lease_expires_at=utcnow() + timedelta(seconds=60))
+            )
+    else:
+        await control(
+            engine, service.cancel_job if action == "cancel" else service.pause_job, job_id
+        )
+    if action == "resume":
+        await control(engine, service.resume_job, job_id)
+    held = await other.run_once()
+    handler.proceed.set()
+    await until_idle(runner)
+    job = await job_of(engine, job_id)
+
+    # Nobody else runs the job while its item still does.
+    assert held == []
+    expected = {
+        "pause": (JobStatus.PAUSED, None),
+        "resume": (JobStatus.QUEUED, None),
+        "cancel": (JobStatus.CANCELLED, None),
+        "takeover": (JobStatus.RUNNING, "other"),
+    }[action]
+    assert (job.status, job.lease_owner) == expected
+    if action == "resume":
+        assert job.lease_expires_at is None
+    await assert_counters_match(engine)
+
+
+@pytest.mark.parametrize("stopper", ["cancel_job", "stop_job"])
+async def test_the_domain_hears_of_a_cancelled_job(
+    engine, user_id, monkeypatch: pytest.MonkeyPatch, stopper
+) -> None:
+    monkeypatch.setattr(service, "_on_cancelled", {})
+    heard: list[tuple[uuid.UUID, JobStatus, bool]] = []
+
+    async def listener(session, job: Job) -> None:
+        heard.append((job.id, job.status, session.in_transaction()))
+
+    service.on_cancelled("fake", listener)
+    service.on_cancelled("fake", listener)
+    job_id = await create(engine, user_id, items=1)
+
+    if stopper == "cancel_job":
+        await control(engine, service.cancel_job, job_id)
+    else:
+        async with create_sessionmaker(engine)() as session, session.begin():
+            await service.stop_job(session, job_id)
+
+    assert heard == [(job_id, JobStatus.CANCELLED, True)]

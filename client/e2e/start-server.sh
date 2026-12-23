@@ -27,12 +27,18 @@ uv run python ../client/e2e/import-folder.py "$ANTHOLOGY_IMPORT_ROOTS"
 FAKE_SOURCE_PORT="${ANTHOLOGY_E2E_FAKE_SOURCE_PORT:-8429}"
 uv run anthology-fake-source --port "$FAKE_SOURCE_PORT" &
 FAKE_SOURCE_PID=$!
-export ANTHOLOGY_SOURCE_SERVICES="http://127.0.0.1:$FAKE_SOURCE_PORT"
+# A second one that is logged in by confirming a link; unavailable until a test does so.
+FAKE_DEVICE_PORT="${ANTHOLOGY_E2E_FAKE_DEVICE_PORT:-8428}"
+ANTHOLOGY_FAKE_SOURCE_DEVICE_LOGIN=true ANTHOLOGY_FAKE_SOURCE_ID=fake-device \
+  ANTHOLOGY_FAKE_SOURCE_NAME="Fake Device" \
+  uv run anthology-fake-source --port "$FAKE_DEVICE_PORT" &
+FAKE_DEVICE_PID=$!
+export ANTHOLOGY_SOURCE_SERVICES="http://127.0.0.1:$FAKE_SOURCE_PORT,http://127.0.0.1:$FAKE_DEVICE_PORT"
 # The fake Raumfeld host (tools/fake-raumfeld): a zone whose speakers fetch from this server.
 FAKE_RAUMFELD_PORT="${ANTHOLOGY_E2E_FAKE_RAUMFELD_PORT:-8431}"
 uv run anthology-fake-raumfeld --port "$FAKE_RAUMFELD_PORT" --setup ../client/e2e/raumfeld.json &
 FAKE_RAUMFELD_PID=$!
-trap 'kill "$FAKE_SOURCE_PID" "$FAKE_RAUMFELD_PID" 2>/dev/null' EXIT INT TERM
+trap 'kill "$FAKE_SOURCE_PID" "$FAKE_DEVICE_PID" "$FAKE_RAUMFELD_PID" 2>/dev/null' EXIT INT TERM
 export ANTHOLOGY_RAUMFELD_HOSTS="127.0.0.1:$FAKE_RAUMFELD_PORT"
 SERVER_PORT="${ANTHOLOGY_E2E_SERVER_PORT:-8490}"
 export ANTHOLOGY_OUTPUT_MEDIA_URL="http://127.0.0.1:$SERVER_PORT"

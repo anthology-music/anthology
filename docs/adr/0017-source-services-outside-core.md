@@ -20,6 +20,7 @@ Download adapters for commercial streaming services (Tidal via streamrip, Spotif
 
 - The core talks to all of them through one generic, versioned **source service interface** (`docs/architecture/source-service-api.md`) and has no per-service code. Services are configured with `ANTHOLOGY_SOURCE_SERVICES`; the core detects them at startup and shows only available sources.
 - Services download only into the shared `imports` volume. Duplicate checks, credentials and the acquisition pipeline stay in the core.
+- *Clarified 2026-12-23 (change `source-device-login`):* "credentials" are the login fields an admin enters; the core stores them encrypted. The session a service gets from a login (e.g. OAuth tokens of a device login) stays in that service, in its own state volume, and never passes the interface, which has no authentication of its own.
 
 ## Alternatives considered
 

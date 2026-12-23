@@ -2,6 +2,7 @@
 
 import json
 import uuid
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from sqlalchemy import func, insert, select, text, update
@@ -14,6 +15,17 @@ from anthology.users.models import Role
 from anthology.users.service import SessionInfo
 
 JOBS_CHANNEL = "anthology_jobs"
+
+CancelListener = Callable[[AsyncSession, Job], Awaitable[None]]
+_on_cancelled: dict[str, list[CancelListener]] = {}
+
+
+def on_cancelled(job_type: str, listener: CancelListener) -> None:
+    """Call ``listener`` in the transaction that cancels a job of ``job_type``, so that the
+    domain that created it can end what the job worked on."""
+    listeners = _on_cancelled.setdefault(job_type, [])
+    if listener not in listeners:
+        listeners.append(listener)
 
 
 class JobsError(Exception):
@@ -157,6 +169,9 @@ async def resume_job(session: AsyncSession, actor: SessionInfo, job_id: uuid.UUI
         if job.status != JobStatus.PAUSED:
             raise InvalidTransitionError
         await set_status(session, job, JobStatus.QUEUED)
+        # A waiting job is tried at once; a lease somebody holds stays.
+        if job.lease_owner is None:
+            job.lease_expires_at = None
         if session.bind.dialect.name == "postgresql":
             await session.execute(text(f"SELECT pg_notify('{JOBS_CHANNEL}', '')"))
         return job
@@ -167,9 +182,15 @@ async def cancel_job(session: AsyncSession, actor: SessionInfo, job_id: uuid.UUI
         job = await _controllable(session, actor, job_id)
         if job.status in FINISHED:
             raise InvalidTransitionError
-        await cancel_open_items(session, job.id)
-        await set_status(session, job, JobStatus.CANCELLED)
+        await _cancel(session, job)
         return job
+
+
+async def _cancel(session: AsyncSession, job: Job) -> None:
+    await cancel_open_items(session, job.id)
+    await set_status(session, job, JobStatus.CANCELLED)
+    for listener in _on_cancelled.get(job.type, []):
+        await listener(session, job)
 
 
 async def cancel_open_items(session: AsyncSession, job_id: uuid.UUID) -> None:
@@ -195,8 +216,7 @@ async def stop_job(session: AsyncSession, job_id: uuid.UUID) -> None:
     """Cancel an unfinished job on behalf of the domain that created it (no permission check)."""
     job = await session.get(Job, job_id, with_for_update=True)
     if job is not None and job.status not in FINISHED:
-        await cancel_open_items(session, job.id)
-        await set_status(session, job, JobStatus.CANCELLED)
+        await _cancel(session, job)
 
 
 async def has_unfinished_job(session: AsyncSession, type_: str) -> bool:

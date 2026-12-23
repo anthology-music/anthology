@@ -59,6 +59,105 @@ async def test_login() -> None:
     assert [field["name"] for field in info["login"]["fields"]] == ["username", "password"]
 
 
+async def test_device_login(tmp_path: Path) -> None:
+    session = tmp_path / "session"
+    async with client(device_login=True, session_file=session) as service:
+        info = (await service.get("/v1/info")).json()
+        by_fields = await service.post("/v1/login", json={"fields": {}})
+        nothing = (await service.get("/v1/login/device")).json()
+        started = (await service.post("/v1/login/device")).json()
+        again = (await service.post("/v1/login/device")).json()
+        await service.post("/test/device-login", json={"outcome": "denied"})
+        denied = (await service.get("/v1/login/device")).json()
+        restarted = (await service.post("/v1/login/device")).json()
+        cancelled = await service.delete("/v1/login/device")
+        none = (await service.get("/v1/login/device")).json()
+        await service.post("/v1/login/device")
+        await service.post("/test/device-login", json={"outcome": "done"})
+        done = (await service.get("/v1/login/device")).json()
+        health = (await service.get("/v1/health")).json()
+
+    assert info["login"] == {"method": "device", "fields": []}
+    assert by_fields.status_code == 422 and by_fields.json()["error"] == "invalid_request"
+    assert nothing["state"] == "none"
+    assert started["state"] == "pending" and started == again
+    assert started["verification_url"].startswith("https://")
+    assert denied["state"] == "denied" and denied["verification_url"] is None
+    assert restarted["user_code"] != started["user_code"]
+    assert cancelled.status_code == 204 and none["state"] == "none"
+    assert done["state"] == "done" and health["logged_in"] is True
+
+    # The session outlives the process until the logout.
+    async with client(device_login=True, session_file=session) as service:
+        kept = (await service.get("/v1/health")).json()
+        logout = await service.post("/v1/logout")
+        after = (await service.get("/v1/health")).json()
+    assert kept["logged_in"] is True
+    assert logout.status_code == 204 and after["logged_in"] is False
+    assert not session.exists()
+
+
+async def test_no_device_login_for_fields_and_logout() -> None:
+    async with client(login="anna:geheim") as service:
+        started = await service.post("/v1/login/device")
+        await service.post("/v1/login", json={"fields": {"username": "anna", "password": "geheim"}})
+        await service.post("/v1/logout")
+        health = (await service.get("/v1/health")).json()
+
+    assert started.status_code == 404 and started.json()["error"] == "not_found"
+    assert health["logged_in"] is False
+
+
+async def wait_reason(service: httpx.AsyncClient, task_id: str, reason: str) -> dict:
+    for _ in range(500):
+        task = (await service.get(f"/v1/tasks/{task_id}")).json()
+        if task["waiting_reason"] == reason:
+            return task
+        await asyncio.sleep(0.02)
+    raise AssertionError(f"task does not wait for {reason}")
+
+
+async def test_a_device_login_that_cannot_start() -> None:
+    async with client(device_login=True) as service:
+        await service.post("/test/provider", json={"reachable": False})
+        failed = await service.post("/v1/login/device")
+        await service.post("/test/provider", json={"reachable": True})
+        started = (await service.post("/v1/login/device")).json()
+
+    assert failed.status_code == 200 and failed.json()["state"] == "failed"
+    assert failed.json()["message"] == "provider unreachable"
+    assert failed.json()["verification_url"] is None and started["state"] == "pending"
+
+
+async def test_tasks_wait_while_logged_out_and_can_be_cancelled(tmp_path: Path) -> None:
+    fields = {"fields": {"username": "anna", "password": "geheim"}}
+    order = {"tracks": ["track:201", "track:202"], "target": str(tmp_path / "order")}
+    async with client(login="anna:geheim", ffmpeg="no-ffmpeg-here") as service:
+        refused = await service.post("/v1/download", json=order)
+        await service.post("/v1/login", json=fields)
+        await service.post("/test/rate-limit", json={"seconds": 0.3})
+        task_id = (await service.post("/v1/download", json=order)).json()["task_id"]
+        limited = (await service.get(f"/v1/tasks/{task_id}")).json()
+        await service.post("/v1/logout")
+        waiting = await wait_reason(service, task_id, "login_required")
+        await asyncio.sleep(0.4)
+        still = (await service.get(f"/v1/tasks/{task_id}")).json()
+        await service.post("/v1/login", json=fields)
+        done = await wait_done(service, task_id)
+        other = (await service.post("/v1/download", json=order)).json()["task_id"]
+        cancelled = await service.delete(f"/v1/tasks/{other}")
+        gone = await service.get(f"/v1/tasks/{other}")
+        unknown = await service.delete("/v1/tasks/nothing")
+
+    assert refused.status_code == 401 and refused.json()["error"] == "login_required"
+    assert limited["waiting_reason"] == "rate_limited"
+    assert waiting["waiting_reason"] == still["waiting_reason"] == "login_required"
+    assert done["state"] == "done" and done["waiting_reason"] is None
+    assert cancelled.status_code == 204
+    # A cancelled task stays readable.
+    assert gone.json()["state"] == "failed" and unknown.status_code == 404
+
+
 async def test_search_and_resolve() -> None:
     async with client() as service:
         found = (await service.post("/v1/search", json={"query": "polar", "page_size": 2})).json()
@@ -98,6 +197,7 @@ async def test_download_with_rate_limit(tmp_path: Path) -> None:
     assert done["state"] == "done"
     assert [item["file"] for item in done["items"]] == ["01 Abendrot.wav", "02 Zauber.wav"]
     assert (tmp_path / "order" / "01 Abendrot.wav").stat().st_size > 1000
+    assert not list((tmp_path / "order").glob(".*"))  # no temporary file stays
     assert invalid.status_code == 422
 
 

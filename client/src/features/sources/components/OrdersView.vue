@@ -19,7 +19,7 @@
         >
           <span class="mono orders__short">{{ order.short }}</span>
           <span class="orders__name">{{ order.title }}</span>
-          <span class="text-muted">{{ t(`sources.orders.status.${order.status}`) }}</span>
+          <span class="text-muted">{{ statusLabel(order) }}</span>
           <span class="mono text-muted">{{ order.done }}/{{ order.total }}</span>
         </button>
         <OrderItems v-if="open === order.id" :order-id="order.id" />
@@ -48,6 +48,12 @@ const open = ref<string | null>(null);
 const orders = computed(() =>
   [...subscription.value.rows.values()].map((row) => row as unknown as OrderRow),
 );
+// A cancelled order is stored as failed (or done once its tracks are in the library).
+function statusLabel(order: OrderRow): string {
+  if (order.message !== 'cancelled') return t(`sources.orders.status.${order.status}`);
+  return t(`sources.orders.${order.status === 'done' ? 'cancelledImported' : 'cancelled'}`);
+}
+
 const totals = computed(
   () =>
     Object.fromEntries(

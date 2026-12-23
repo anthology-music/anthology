@@ -15,11 +15,7 @@
         :aria-label="t('sources.orders.progress', { title: item.title })"
       />
       <span class="order-items__state">
-        {{
-          item.outcome
-            ? t(`sources.orders.outcomes.${item.outcome}`)
-            : t(`sources.orders.states.${item.state}`)
-        }}
+        {{ label(item) }}
       </span>
     </li>
   </ul>
@@ -40,6 +36,16 @@ const subscription = useSubscription('sources.order.items', { order_id: props.or
 const items = computed(() =>
   [...subscription.value.rows.values()].map((row) => row as unknown as OrderItemRow),
 );
+
+/** The outcome, else the state; a waiting item says why, if the server knows. */
+function label(item: OrderItemRow): string {
+  if (item.message === 'cancelled') return t('sources.orders.cancelled');
+  if (item.outcome) return t(`sources.orders.outcomes.${item.outcome}`);
+  if (item.state === 'waiting' && item.waiting_reason) {
+    return t(`sources.orders.waitingFor.${item.waiting_reason}`);
+  }
+  return t(`sources.orders.states.${item.state}`);
+}
 </script>
 
 <style scoped>

@@ -15,8 +15,15 @@ uv run anthology-fake-source --port 8429
 | Variable | Default | Meaning |
 |---|---|---|
 | `ANTHOLOGY_FAKE_SOURCE_LOGIN` | empty | `user:secret` makes the service require that login |
+| `ANTHOLOGY_FAKE_SOURCE_DEVICE_LOGIN` | empty | `true` makes the service require a device login |
+| `ANTHOLOGY_FAKE_SOURCE_ID`, `ANTHOLOGY_FAKE_SOURCE_NAME` | `fake`, `Fake` | identity, to run two services |
 | `ANTHOLOGY_FAKE_SOURCE_INTERFACE` | `1` | reported interface version (tests of incompatible services) |
 | `ANTHOLOGY_FAKE_SOURCE_DELAY` | `0.2` | seconds per downloaded track |
 | `ANTHOLOGY_FAKE_SOURCE_FFMPEG` | `ffmpeg` | FFmpeg for FLAC output |
 
 `POST /test/rate-limit {"seconds": n}` makes downloads wait for `n` seconds (tests only).
+`POST /test/device-login {"outcome": "done"}` decides a pending device login (`done`, `denied`,
+`expired`), `POST /test/revoke-session` ends the session as the provider would, and
+`POST /test/provider {"reachable": false}` makes a device login fail to start (tests only).
+A download task waits while the service is logged out and continues after the next login;
+`DELETE /v1/tasks/<id>` cancels it; the cancelled task stays readable.

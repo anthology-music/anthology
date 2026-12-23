@@ -25,8 +25,16 @@
           {{ service.logged_in ? t('sources.settings.loggedIn') : t('sources.settings.loggedOut') }}
         </span>
       </header>
+      <DeviceLogin
+        v-if="service.login_method === 'device' && service.problem !== 'incompatible'"
+        :service="service.id"
+        :logged-in="service.logged_in === true"
+        :logout-pending="logins[service.id]?.logout_pending ?? false"
+        @start="delete messages[service.id]"
+        @refused="load(service.id)"
+      />
       <form
-        v-if="service.login_required && logins[service.id]"
+        v-else-if="hasForm(service)"
         class="source-settings__login"
         @submit.prevent="save(service.id)"
       >
@@ -75,28 +83,45 @@
           @click="editing[service.id] = true"
         />
       </form>
-      <p v-if="messages[service.id]" role="status" :data-testid="`login-message-${service.id}`">
-        {{ t(`sources.settings.${messages[service.id]}`) }}
+      <q-btn
+        v-if="canLogOut(service)"
+        flat
+        no-caps
+        :label="t('sources.settings.logout')"
+        :data-testid="`logout-${service.id}`"
+        @click="logout(service.id)"
+      />
+      <p v-if="message(service.id)" role="status" :data-testid="`login-message-${service.id}`">
+        {{ t(`sources.settings.${message(service.id)}`) }}
       </p>
     </article>
   </section>
 </template>
 
 <script setup lang="ts">
-import type { Schemas } from '@anthology/api-types';
+import type { Schemas, SourceServiceRow } from '@anthology/api-types';
 import { reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { getServices } from '@/services';
 
 import { useSourceServices } from '../services';
+import DeviceLogin from './DeviceLogin.vue';
 
 /** Source services for admins with the login form (spec: sources, Source service login). */
 const { t } = useI18n();
 const { all } = useSourceServices();
 const logins = reactive<Record<string, Schemas['LoginOut']>>({});
 const values = reactive<Record<string, Record<string, string>>>({});
-const messages = reactive<Record<string, 'saved' | 'failed'>>({});
+const LOGOUT_MESSAGES = [
+  'loggedOutNow',
+  'logoutPending',
+  'sessionMayExist',
+  'logoutFailed',
+] as const;
+type Message =
+  (typeof LOGOUT_MESSAGES)[number] | 'saved' | 'failed' | 'busy' | 'oldSession' | 'incompatible';
+const messages = reactive<Record<string, Message>>({});
 const editing = reactive<Record<string, boolean>>({});
 const MASK = '••••••••';
 
@@ -113,6 +138,46 @@ watch(
   { immediate: true },
 );
 
+// Only logins made of fields have a form (null: not checked since the server knows methods).
+const hasForm = (service: SourceServiceRow) =>
+  (service.login_method === 'fields' || service.login_method === null) &&
+  !!logins[service.id]?.fields.length;
+
+// An outstanding logout is said also after a reload.
+const message = (id: string): Message | undefined =>
+  messages[id] ?? (logins[id]?.logout_pending ? 'logoutPending' : undefined);
+
+function clearLogoutMessage(id: string): void {
+  if ((LOGOUT_MESSAGES as readonly string[]).includes(messages[id] ?? '')) delete messages[id];
+}
+
+// A service that becomes logged in makes an earlier logout message wrong.
+watch(
+  () =>
+    all.value
+      .filter((service) => service.logged_in === true)
+      .map((service) => service.id)
+      .join(' '),
+  (now, before) => {
+    const known = new Set(before.split(' '));
+    now.split(' ').forEach((id) => known.has(id) || clearLogoutMessage(id));
+  },
+);
+
+// The server changes the row when an outstanding logout gets through.
+watch(
+  () => all.value.map((service) => `${service.id} ${service.checked_at}`),
+  () => {
+    for (const { id } of all.value) if (logins[id]?.logout_pending) void load(id);
+  },
+);
+
+// An unreachable service may still have a session (`logged_in` is unknown then).
+const canLogOut = (service: SourceServiceRow) =>
+  service.login_method === 'device'
+    ? service.logged_in !== false
+    : service.login_required && (service.logged_in === true || !!logins[service.id]?.stored);
+
 const params = (id: string) => ({ params: { path: { service_id: id } } });
 
 async function load(id: string): Promise<void> {
@@ -121,20 +186,58 @@ async function load(id: string): Promise<void> {
     params(id),
   );
   if (!data) return;
-  values[id] = Object.fromEntries(data.fields.map((field) => [field.name, '']));
+  if (logins[id]?.logout_pending && !data.logout_pending && messages[id] === 'logoutPending') {
+    delete messages[id];
+  }
+  values[id] ??= {};
+  for (const field of data.fields) values[id][field.name] ??= '';
   logins[id] = data;
 }
 
+/** Why the server refused a login: an outstanding logout it could not get through (502), a
+ * login or logout in progress or an incompatible service (409). */
+function refusal(status: number | undefined, detail: unknown): Message {
+  if (status === 502) return 'oldSession';
+  if (status === 409) return detail === 'incompatible' ? 'incompatible' : 'busy';
+  return 'failed';
+}
+
 async function save(id: string): Promise<void> {
-  const { data } = await getServices().api.PUT('/api/v1/sources/services/{service_id}/login', {
-    ...params(id),
-    body: { fields: { ...values[id] } },
-  });
+  delete messages[id];
+  const { data, error, response } = await getServices()
+    .api.PUT('/api/v1/sources/services/{service_id}/login', {
+      ...params(id),
+      body: { fields: { ...values[id] } },
+    })
+    .catch(() => ({ data: undefined, error: undefined, response: undefined }));
   // The values are not kept in the page once they are stored.
   values[id] = Object.fromEntries(Object.keys(values[id] ?? {}).map((name) => [name, '']));
-  if (data) logins[id] = data;
   editing[id] = false;
-  messages[id] = data?.logged_in ? 'saved' : 'failed';
+  if (data) {
+    logins[id] = data;
+    messages[id] = data.logged_in ? 'saved' : 'failed';
+  } else {
+    messages[id] = refusal(response?.status, (error as { detail?: unknown } | undefined)?.detail);
+    await load(id);
+  }
+}
+
+async function logout(id: string): Promise<void> {
+  const { data } = await getServices()
+    .api.DELETE('/api/v1/sources/services/{service_id}/login', params(id))
+    .catch(() => ({ data: undefined }));
+  if (!data) {
+    messages[id] = 'logoutFailed';
+    return;
+  }
+  editing[id] = false;
+  const answers = {
+    ended: 'loggedOutNow',
+    pending: 'logoutPending',
+    may_exist: 'sessionMayExist',
+  } as const;
+  messages[id] = answers[data.session];
+  await load(id);
 }
 </script>
 
