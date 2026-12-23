@@ -15,6 +15,7 @@ All notable changes to Anthology are listed here. The format follows
   - persons with their works, renamed and merged by editors;
   - works in the search with the filters `work:`, `arranger:` and `grade:`, and the search within a work;
   - favorite works.
+- **Source services:** logins confirmed on the provider's page (link and code), as Tidal needs them, and a logout that also ends the session in the service; orders of a logged-out source wait, show why and continue after the login; a cancelled order imports the tracks already downloaded and deletes incomplete files.
 
 ## [0.1.1] - 2026-10-30
 

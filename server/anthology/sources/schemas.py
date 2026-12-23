@@ -8,7 +8,12 @@ from pydantic import BaseModel, Field, model_validator
 from anthology.jobs.models import ItemOutcome
 from anthology.library.models import QualityTier
 from anthology.sources.duplicates import DuplicateStatus
-from anthology.sources.models import OrderItemState, OrderStatus, SourceProblem
+from anthology.sources.models import (
+    OrderItemState,
+    OrderStatus,
+    SourceProblem,
+    WaitingReason,
+)
 from anthology.sync.messages import StreamRow
 
 
@@ -34,6 +39,7 @@ class SourceServiceRow(StreamRow):
     qualities: list[str]
     link_patterns: list[str]
     login_required: bool
+    login_method: str | None
     logged_in: bool | None
     rate_limited_until: datetime | None
     checked_at: datetime
@@ -43,11 +49,33 @@ class LoginOut(BaseModel):
     """The login of a service: field names only, never the stored values; ``stored_fields``
     lets the settings show stored fields masked (spec: Source service login)."""
 
+    login_method: str | None
     fields: list[LoginField]
     stored: bool
     stored_fields: list[str]
     logged_in: bool | None
     problem: SourceProblem | None
+    logout_pending: bool
+
+
+class LogoutOut(BaseModel):
+    """What happened to the session in the service: ``ended``; ``pending``, the logout follows
+    once the service answers; ``may_exist``, the service offers no logout."""
+
+    session: Literal["ended", "pending", "may_exist"]
+
+
+class DeviceLoginOut(BaseModel):
+    """A device login as the service reports it (spec: Device login): the page to confirm it
+    on while it is pending, never a token or the internal device code."""
+
+    state: Literal["none", "pending", "done", "expired", "denied", "failed"]
+    verification_url: str | None = None
+    user_code: str | None = None
+    expires_at: datetime | None = None
+    # Seconds until the client may ask again.
+    interval: int | None = None
+    message: str | None = None
 
 
 class LoginIn(BaseModel):
@@ -174,6 +202,7 @@ class OrderItemRow(StreamRow):
     offered: Offered | None
     duplicate: str
     state: OrderItemState
+    waiting_reason: WaitingReason | None
     progress: float
     outcome: ItemOutcome | None
     message: str | None

@@ -6,3 +6,16 @@
 - For larger changes, plan first and get the OpenSpec proposal agreed before writing code.
 - Prefer reading the affected `openspec/specs/<domain>/spec.md` over searching the whole codebase.
 - Working in `server/` or `client/` loads that folder's `CLAUDE.md` (which imports its `AGENTS.md`).
+
+### Roles for an OpenSpec change
+
+The main session coordinates; the roles are defined in `.claude/agents/`.
+
+1. The main session writes the proposal, design, specs and tasks.
+2. `solution-architect` (Opus) reviews them for completeness and module purity. The main session works in the findings and has the revised artifacts checked again if they changed substantially.
+3. Questions about product behavior go to the maintainer, collected and before the implementation starts; technical questions are settled between the main session and the architect. The maintainer agrees to the proposal.
+4. `fullstack-engineer` (Sonnet) implements the tasks and reports open questions instead of deciding them.
+5. The main session reviews the result against the specs, runs all checks and commits.
+6. The main session archives the change (`/opsx:archive`, a separate commit), so the main specs reflect the new state, and only then opens the pull request.
+
+Small bug fixes and refactorings that need no change proposal do not need the roles.

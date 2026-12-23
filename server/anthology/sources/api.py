@@ -13,11 +13,18 @@ from anthology.api.deps import require_role
 from anthology.db import get_session
 from anthology.sources import duplicates, orders
 from anthology.sources.client import SourceServiceError
-from anthology.sources.models import DownloadOrderItem, OrderItemState, SourceService
+from anthology.sources.models import (
+    DownloadOrderItem,
+    OrderItemState,
+    SourceProblem,
+    SourceService,
+)
 from anthology.sources.schemas import (
+    DeviceLoginOut,
     LoginField,
     LoginIn,
     LoginOut,
+    LogoutOut,
     OrderIn,
     OrderOut,
     ResolvedTrack,
@@ -28,7 +35,7 @@ from anthology.sources.schemas import (
     ServiceResults,
     clean,
 )
-from anthology.sources.service import SourceServices
+from anthology.sources.service import LOGIN_DEVICE, LOGIN_FIELDS, SourceServices
 from anthology.users.models import Role
 from anthology.users.service import SessionInfo
 
@@ -60,7 +67,15 @@ def _unavailable() -> HTTPException:
     return HTTPException(status.HTTP_409_CONFLICT, detail="service_unavailable")
 
 
+def _compatible(row: SourceService) -> None:
+    """A service with another interface version gets no login call."""
+    if row.problem == SourceProblem.INCOMPATIBLE:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="incompatible")
+
+
 def _failed(error: SourceServiceError) -> HTTPException:
+    if error.code == "busy":
+        return HTTPException(status.HTTP_409_CONFLICT, detail="busy")
     if error.code == "unsupported_link":
         return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="no_source_for_link")
     if error.code == "not_found":
@@ -221,11 +236,13 @@ async def order(request: Request, session: Session, current: Editor, body: Order
 async def _login_out(services: SourceServices, row: SourceService) -> LoginOut:
     stored = await services.stored_names(row.service_id)
     return LoginOut(
+        login_method=row.login_method,
         fields=[LoginField.model_validate(clean(LoginField, f)) for f in row.login_fields or []],
         stored=bool(stored),
         stored_fields=stored,
         logged_in=row.logged_in,
         problem=row.problem,
+        logout_pending=row.logout_pending,
     )
 
 
@@ -244,6 +261,10 @@ async def put_login(
     """Store the login fields encrypted and log the service in (spec: Source service login);
     empty fields keep their stored values."""
     row = await _service(session, service_id)
+    _compatible(row)
+    # None: a row that has not been checked since the login method is stored.
+    if row.login_method not in (None, LOGIN_FIELDS):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="no_field_login")
     names = {str(field.get("name")) for field in row.login_fields or []}
     if not names or set(body.fields) - names:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="unknown_fields")
@@ -255,8 +276,56 @@ async def put_login(
     return await _login_out(services, updated)
 
 
-@router.delete("/sources/services/{service_id}/login", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/sources/services/{service_id}/login")
 async def delete_login(
     request: Request, session: Session, _current: Admin, service_id: str
+) -> LogoutOut:
+    """Delete the stored fields and end the session in the service (spec: Source service
+    logout)."""
+    row = await _service(session, service_id)
+    return LogoutOut(session=await _services(request).forget_login(row.id))
+
+
+async def _device_service(session: AsyncSession, service_id: str) -> SourceService:
+    row = await _service(session, service_id)
+    _compatible(row)
+    if row.login_method != LOGIN_DEVICE:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="no_device_login")
+    return row
+
+
+@router.post("/sources/services/{service_id}/login/device")
+async def start_device_login(
+    request: Request, session: Session, _current: Admin, service_id: str
+) -> DeviceLoginOut:
+    """Start a device login, or return the pending one (spec: Device login)."""
+    row = await _device_service(session, service_id)
+    try:
+        return await _services(request).start_device_login(row.id)
+    except SourceServiceError as error:
+        raise _failed(error) from error
+
+
+@router.get("/sources/services/{service_id}/login/device")
+async def get_device_login(
+    request: Request, session: Session, _current: Admin, service_id: str
+) -> DeviceLoginOut:
+    """The latest device login; once it is done, every client sees the source at once."""
+    row = await _device_service(session, service_id)
+    try:
+        return await _services(request).device_login(row.url)
+    except SourceServiceError as error:
+        raise _failed(error) from error
+
+
+@router.delete(
+    "/sources/services/{service_id}/login/device", status_code=status.HTTP_204_NO_CONTENT
+)
+async def cancel_device_login(
+    request: Request, session: Session, _current: Admin, service_id: str
 ) -> None:
-    await _services(request).forget_login((await _service(session, service_id)).id)
+    row = await _device_service(session, service_id)
+    try:
+        await _services(request).client(row.url).cancel_device_login()
+    except SourceServiceError as error:
+        raise _failed(error) from error

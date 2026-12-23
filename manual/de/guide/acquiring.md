@@ -18,6 +18,8 @@ Betreibt deine Installation Quelldienste, können Redaktion und Administratoren 
 2. **Titel anzeigen** eines Ergebnisses. Jeder Titel sagt, ob er **Neu**, **Schon vorhanden** oder ein **Besseres Angebot** als deine Kopie ist.
 3. Wähle die Titel, die **Qualität** und **Auftrag senden**.
 
-Die Bestellung lädt die Titel und importiert sie selbst. **Aufträge** zeigt bei jedem Titel den Zustand – wartet, lädt, wartet auf eine Ratenbegrenzung, fertig – und das Ergebnis: neu, ersetzt, schon vorhanden, nicht besser als vorhanden oder Prüfung nötig.
+Die Bestellung lädt die Titel und importiert sie selbst. **Aufträge** zeigt bei jedem Titel den Zustand – wartet, lädt, wartet (mit Grund: Ratenbegrenzung oder fehlende Anmeldung), fertig – und das Ergebnis: neu, ersetzt, schon vorhanden, nicht besser als vorhanden oder Prüfung nötig.
+
+Ist die Quelle einer Bestellung abgemeldet, wartet die Bestellung und läuft von selbst weiter, sobald ein Administrator sich wieder angemeldet hat; andere Bestellungen hält sie nicht auf. Brichst du eine Bestellung unter **Aufträge** ab, wird sie als **Abgebrochen** angezeigt. Die schon geladenen Titel werden trotzdem importiert – die Bestellung heisst dann **Abgebrochen, geladene Titel importiert** – und unvollständige Dateien gelöscht. Ist die Quelle gerade nicht erreichbar, wird das abgeschlossen, sobald sie antwortet.
 
 **Quellenstatus** zeigt, welche Quellen verfügbar sind und warum eine es nicht ist.

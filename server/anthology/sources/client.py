@@ -3,6 +3,8 @@
 One client per configured URL; the core contains no code for individual services (ADR 0017).
 """
 
+import contextlib
+from datetime import datetime
 from typing import Any
 
 import httpx
@@ -21,6 +23,15 @@ class SourceServiceError(Exception):
         self.status = status
 
 
+def parse_time(value: Any) -> datetime | None:
+    """An ISO 8601 time of a service's answer, or None."""
+    if not value:
+        return None
+    with contextlib.suppress(ValueError):
+        return datetime.fromisoformat(str(value))
+    return None
+
+
 class SourceServiceClient:
     def __init__(self, url: str, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.url = url.rstrip("/")
@@ -29,11 +40,32 @@ class SourceServiceClient:
     async def aclose(self) -> None:
         await self._http.aclose()
 
-    async def _send(self, method: str, path: str, body: dict | None = None) -> dict[str, Any]:
+    async def _request(self, method: str, path: str, body: dict | None = None) -> httpx.Response:
         try:
-            response = await self._http.request(method, path, json=body)
+            return await self._http.request(method, path, json=body)
         except httpx.HTTPError as error:
             raise SourceServiceError("unreachable", str(error) or type(error).__name__) from error
+
+    async def _command(self, method: str, path: str) -> None:
+        """A request whose success is its status alone (any 2xx)."""
+        response = await self._request(method, path)
+        if response.is_success:
+            return
+        try:
+            answer = response.json()
+        except ValueError:
+            answer = None
+        answer = answer if isinstance(answer, dict) else {}
+        raise SourceServiceError(
+            str(answer.get("error", "error")),
+            str(answer.get("message", "")),
+            response.status_code,
+        )
+
+    async def _send(self, method: str, path: str, body: dict | None = None) -> dict[str, Any]:
+        response = await self._request(method, path, body)
+        if response.status_code == httpx.codes.NO_CONTENT:
+            return {}
         try:
             answer = response.json()
         except ValueError as error:
@@ -55,6 +87,18 @@ class SourceServiceClient:
     async def login(self, fields: dict[str, str]) -> dict[str, Any]:
         return await self._send("POST", "/v1/login", {"fields": fields})
 
+    async def start_device_login(self) -> dict[str, Any]:
+        return await self._send("POST", "/v1/login/device")
+
+    async def device_login(self) -> dict[str, Any]:
+        return await self._send("GET", "/v1/login/device")
+
+    async def cancel_device_login(self) -> None:
+        await self._command("DELETE", "/v1/login/device")
+
+    async def logout(self) -> None:
+        await self._command("POST", "/v1/logout")
+
     async def search(
         self, query: str, kinds: list[str], page: int, page_size: int
     ) -> dict[str, Any]:
@@ -70,3 +114,6 @@ class SourceServiceClient:
 
     async def task(self, task_id: str) -> dict[str, Any]:
         return await self._send("GET", f"/v1/tasks/{task_id}")
+
+    async def cancel_task(self, task_id: str) -> None:
+        await self._command("DELETE", f"/v1/tasks/{task_id}")

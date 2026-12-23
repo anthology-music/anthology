@@ -17,7 +17,7 @@ across sessions goes here, so every agent and every maintainer sees the same sta
 
 ## Current state
 
-_Last updated: 2026-11-17_
+_Last updated: 2026-12-23_
 
 - **Milestone 1 (Foundation)** is implemented: server skeleton, sync protocol with progressive
   loading, users and devices, jobs (core and view), client foundation with sign-in, sync layer and
@@ -100,6 +100,13 @@ _Last updated: 2026-11-17_
   Decided with the maintainer: MusicBrainz works automatically without review, persons as
   entities (separate from library artists). Milestone 4 continues with publishers
   (`publisher-adapters-core-split`).
+- **Archived:** `source-device-login`: device logins and
+  logout in the source service interface, needed by Tidal in `anthology-source-streamrip`
+  (next: implement the contract there and check it with a real login). Decided with the
+  maintainer: tokens stay in the service, in a state volume of its own; an order of a
+  logged-out source waits instead of failing; a cancelled order imports its downloaded tracks
+  and its incomplete files are always deleted. It uses migration `0026`; `publishers-core` has
+  to take the next one.
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).
   `effective-quality-duplicate-checks` covers CD import and sources only; it waits for them.
 
@@ -108,6 +115,8 @@ _Last updated: 2026-11-17_
 - One OpenSpec change per branch and pull request; branch name `feat/<change-name>`.
 - Implementation commit (`feat(<domain>): …`), then a separate archive commit
   (`chore(specs): archive <change-name>`) on the same branch before merging.
+- Changes go through the roles in `CLAUDE.md`: architect review of the spec, implementation,
+  acceptance, archive commit, and only then the pull request.
 - Fixes found during CI go into the same branch as `fix(<scope>): …` commits.
 
 ## Notes and pitfalls

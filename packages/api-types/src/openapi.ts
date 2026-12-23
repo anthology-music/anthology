@@ -1462,8 +1462,37 @@ export interface paths {
          */
         put: operations["put_login_api_v1_sources_services__service_id__login_put"];
         post?: never;
-        /** Delete Login */
+        /**
+         * Delete Login
+         * @description Delete the stored fields and end the session in the service (spec: Source service
+         *     logout).
+         */
         delete: operations["delete_login_api_v1_sources_services__service_id__login_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sources/services/{service_id}/login/device": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Device Login
+         * @description The latest device login; once it is done, every client sees the source at once.
+         */
+        get: operations["get_device_login_api_v1_sources_services__service_id__login_device_get"];
+        put?: never;
+        /**
+         * Start Device Login
+         * @description Start a device login, or return the pending one (spec: Device login).
+         */
+        post: operations["start_device_login_api_v1_sources_services__service_id__login_device_post"];
+        /** Cancel Device Login */
+        delete: operations["cancel_device_login_api_v1_sources_services__service_id__login_device_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1892,6 +1921,28 @@ export interface components {
             platform: string;
             type: components["schemas"]["DeviceType"];
         };
+        /**
+         * DeviceLoginOut
+         * @description A device login as the service reports it (spec: Device login): the page to confirm it
+         *     on while it is pending, never a token or the internal device code.
+         */
+        DeviceLoginOut: {
+            /** Expires At */
+            expires_at?: string | null;
+            /** Interval */
+            interval?: number | null;
+            /** Message */
+            message?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "none" | "pending" | "done" | "expired" | "denied" | "failed";
+            /** User Code */
+            user_code?: string | null;
+            /** Verification Url */
+            verification_url?: string | null;
+        };
         /** DeviceOut */
         DeviceOut: {
             /** Current */
@@ -2274,6 +2325,10 @@ export interface components {
             fields: components["schemas"]["LoginField"][];
             /** Logged In */
             logged_in: boolean | null;
+            /** Login Method */
+            login_method: string | null;
+            /** Logout Pending */
+            logout_pending: boolean;
             problem: components["schemas"]["SourceProblem"] | null;
             /** Stored */
             stored: boolean;
@@ -2287,6 +2342,18 @@ export interface components {
             password: string;
             /** Username */
             username: string;
+        };
+        /**
+         * LogoutOut
+         * @description What happened to the session in the service: ``ended``; ``pending``, the logout follows
+         *     once the service answers; ``may_exist``, the service offers no logout.
+         */
+        LogoutOut: {
+            /**
+             * Session
+             * @enum {string}
+             */
+            session: "ended" | "pending" | "may_exist";
         };
         /**
          * LookupStatusOut
@@ -5802,6 +5869,99 @@ export interface operations {
         };
     };
     delete_login_api_v1_sources_services__service_id__login_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                service_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoutOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_device_login_api_v1_sources_services__service_id__login_device_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                service_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceLoginOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_device_login_api_v1_sources_services__service_id__login_device_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                service_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceLoginOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_device_login_api_v1_sources_services__service_id__login_device_delete: {
         parameters: {
             query?: never;
             header?: never;

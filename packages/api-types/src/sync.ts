@@ -43,6 +43,11 @@ export type FavoriteTarget = 'recording' | 'release' | 'artist' | 'work';
 export type SourceProblem = 'unreachable' | 'incompatible' | 'login_failed' | 'login_missing';
 export type OrderStatus = 'downloading' | 'importing' | 'done' | 'failed';
 export type OrderItemState = 'queued' | 'running' | 'waiting' | 'downloaded' | 'done' | 'skipped' | 'failed';
+/**
+ * Why an order item waits (spec: sources, Download orders); None: the service does not
+ * answer.
+ */
+export type WaitingReason = 'rate_limited' | 'login_missing';
 export type ItemOutcome =
   'new' | 'replaced' | 'already_present' | 'not_better_than_existing' | 'needs_review' | 'failed';
 export type WorkType = 'original' | 'arrangement' | 'medley' | 'adaptation';
@@ -556,6 +561,7 @@ export interface SourceServiceRow {
   qualities: string[];
   link_patterns: string[];
   login_required: boolean;
+  login_method: string | null;
   logged_in: boolean | null;
   rate_limited_until: string | null;
   checked_at: string;
@@ -590,6 +596,7 @@ export interface OrderItemRow {
   offered: Offered | null;
   duplicate: string;
   state: OrderItemState;
+  waiting_reason: WaitingReason | null;
   progress: number;
   outcome: ItemOutcome | null;
   message: string | null;

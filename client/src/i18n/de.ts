@@ -854,11 +854,17 @@ export default {
       states: {
         queued: 'Wartet',
         running: 'Lädt',
-        waiting: 'Wartet (Ratenbegrenzung)',
+        waiting: 'Wartet',
         downloaded: 'Geladen',
         done: 'Fertig',
         skipped: 'Schon vorhanden',
         failed: 'Fehler',
+      },
+      cancelled: 'Abgebrochen',
+      cancelledImported: 'Abgebrochen, geladene Titel importiert',
+      waitingFor: {
+        rate_limited: 'Wartet (Ratenbegrenzung)',
+        login_missing: 'Wartet (Anmeldung fehlt)',
       },
       outcomes: {
         new: 'Neu',
@@ -916,6 +922,34 @@ export default {
       stored: 'Zugangsdaten gespeichert',
       saved: 'Angemeldet.',
       failed: 'Die Anmeldung ist fehlgeschlagen.',
+      logout: 'Abmelden',
+      loggedOutNow: 'Abgemeldet.',
+      sessionMayExist:
+        'Die gespeicherten Zugangsdaten sind gelöscht. Der Dienst hat das Abmelden nicht bestätigt; seine Sitzung besteht möglicherweise noch.',
+      logoutPending:
+        'Die gespeicherten Zugangsdaten sind gelöscht. Abgemeldet wird der Dienst, sobald er antwortet.',
+      logoutFailed: 'Das Abmelden ist fehlgeschlagen.',
+      busy: 'Gerade läuft eine andere An- oder Abmeldung. Versuch es gleich noch einmal.',
+      oldSession:
+        'Die alte Sitzung konnte noch nicht beendet werden, daher ist keine neue Anmeldung möglich. Versuch es später noch einmal.',
+      incompatible: 'Der Dienst hat eine inkompatible Version.',
+    },
+    device: {
+      start: 'Anmelden',
+      again: 'Erneut anmelden',
+      open: 'Öffne diesen Link und bestätige dort die Anmeldung:',
+      code: 'Code:',
+      copy: 'Kopieren',
+      waiting: 'Warten auf die Bestätigung …',
+      cancel: 'Abbrechen',
+      cancelFailed: 'Das Abbrechen ist fehlgeschlagen.',
+      noEffect: 'Der Dienst meldet noch keine Anmeldung.',
+      outcomes: {
+        done: 'Angemeldet.',
+        expired: 'Der Link ist abgelaufen.',
+        denied: 'Die Anmeldung wurde abgelehnt.',
+        failed: 'Die Anmeldung ist fehlgeschlagen.',
+      },
     },
   },
   search: {

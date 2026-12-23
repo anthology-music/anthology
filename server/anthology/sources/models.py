@@ -16,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     Uuid,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -31,7 +32,7 @@ class SourceProblem(enum.StrEnum):
     UNREACHABLE = "unreachable"
     INCOMPATIBLE = "incompatible"  # another interface version
     LOGIN_FAILED = "login_failed"
-    LOGIN_MISSING = "login_missing"  # it needs a login and none is stored
+    LOGIN_MISSING = "login_missing"  # it needs a login: none stored, or no session
 
 
 class SourceService(Base):
@@ -50,6 +51,8 @@ class SourceService(Base):
     interface: Mapped[int | None] = mapped_column(Integer)
     version: Mapped[str | None] = mapped_column(String(64))
     capabilities: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # "fields" or "device" (None: no login); other methods are not supported by this core.
+    login_method: Mapped[str | None] = mapped_column(String(32))
     login_fields: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
     # From GET /v1/health.
     available: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -58,6 +61,10 @@ class SourceService(Base):
     problem: Mapped[SourceProblem | None] = mapped_column(str_enum(SourceProblem, "problem"))
     message: Mapped[str | None] = mapped_column(Text)
     checked_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    # A logout the service has not confirmed yet: the source stays logged out until it has.
+    logout_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Held by the one caller that changes the service's session (logout, login).
+    session_lease_until: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
 class SourceCredential(Base):
@@ -96,11 +103,19 @@ class OrderStatus(enum.StrEnum):
 class OrderItemState(enum.StrEnum):
     QUEUED = "queued"
     RUNNING = "running"
-    WAITING = "waiting"  # the service is rate-limited
+    WAITING = "waiting"  # for the service: rate limit, login or the service itself
     DOWNLOADED = "downloaded"  # waiting for the import
     DONE = "done"
     SKIPPED = "skipped"  # already present, not downloaded
     FAILED = "failed"
+
+
+class WaitingReason(enum.StrEnum):
+    """Why an order item waits (spec: sources, Download orders); None: the service does not
+    answer."""
+
+    RATE_LIMITED = "rate_limited"
+    LOGIN_MISSING = "login_missing"
 
 
 class DownloadOrder(Base):
@@ -129,6 +144,8 @@ class DownloadOrder(Base):
     )
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # Cancelled, and the download folder not yet deleted: the service may still write into it.
+    cleanup_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class DownloadOrderItem(Base):
@@ -149,6 +166,9 @@ class DownloadOrderItem(Base):
     offered: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     duplicate: Mapped[str] = mapped_column(String(16))
     state: Mapped[OrderItemState] = mapped_column(str_enum(OrderItemState, "state"))
+    waiting_reason: Mapped[WaitingReason | None] = mapped_column(
+        str_enum(WaitingReason, "waiting_reason")
+    )
     progress: Mapped[float] = mapped_column(Float, default=0.0)
     # Relative to the order folder, once downloaded.
     file: Mapped[str | None] = mapped_column(Text)

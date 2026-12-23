@@ -2,6 +2,7 @@
 with rights, relations without cycles, persons, recording links, the streams, works from a
 faked MusicBrainz, the search and favorites."""
 
+import asyncio
 import uuid
 
 import httpx
@@ -301,8 +302,10 @@ async def test_works_list_counts_and_recording_works(app: FastAPI, client: Async
         await client.patch(
             f"{API}/works/{medley}", headers=editor.headers, json={"title": "Aurora-Medley"}
         )
-        delta = await ws.recv_type("delta")
-        assert delta["data"]["row"]["title"] == "Aurora-Medley"
+        # Changes from before the subscription may still arrive first, with the old title.
+        async with asyncio.timeout(10):
+            while (await ws.recv_type("delta"))["data"]["row"]["title"] != "Aurora-Medley":
+                pass
 
 
 # --- works from MusicBrainz ------------------------------------------------------------------

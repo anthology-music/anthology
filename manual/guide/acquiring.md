@@ -18,6 +18,8 @@ If your installation runs source services, editors and admins can search them or
 2. **Show tracks** of a result. Each track says whether it is **New**, **Already present** or a **Better offer** than the copy you have.
 3. Select the tracks, choose the **Quality**, and **Send order**.
 
-The order downloads the tracks and imports them by itself. **Orders** shows each track's state – queued, downloading, waiting for a rate limit, done – and its outcome: new, replaced, already present, not better than the existing copy, or needs review.
+The order downloads the tracks and imports them by itself. **Orders** shows each track's state – queued, downloading, waiting (with the reason: rate limit or login missing), done – and its outcome: new, replaced, already present, not better than the existing copy, or needs review.
+
+An order whose source is logged out waits and continues by itself once an admin has logged in again; other orders are not held up. If you cancel an order under **Jobs**, it is shown as **Cancelled**. The tracks already downloaded are still imported – the order then reads **Cancelled, downloaded tracks imported** – and incomplete files are deleted. If the source cannot be reached just then, this finishes once it answers.
 
 **Source status** shows which sources are available and why one is not.

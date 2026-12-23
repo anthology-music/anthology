@@ -186,9 +186,13 @@ class JobRunner:
                 if not items:
                     await self._complete_job(job_id)
                     return
-                await asyncio.gather(
+                results = await asyncio.gather(
                     *(self._run_item(handler, job_id, item, params, lost) for item in items)
                 )
+                if waiting := [entry for entry in results if entry is not None]:
+                    if await self._defer(job_id, waiting):
+                        return
+                    break
                 if self._throttle == "gentle":
                     await asyncio.sleep(GENTLE_PAUSE)
             await self._release(job_id)
@@ -225,7 +229,8 @@ class JobRunner:
         item: JobItem,
         params: dict,
         lost: asyncio.Event,
-    ) -> None:
+    ) -> tuple[uuid.UUID, ItemResult] | None:
+        """Run one item; returns it with its result if it asks to wait."""
         await self._update_item(item.id, status=JobStatus.RUNNING, started_at=utcnow())
 
         async def write_progress(progress: float, message: str | None) -> None:
@@ -252,8 +257,41 @@ class JobRunner:
             result = ItemResult(failed=True, message=str(error))
 
         if await check_cancelled():
-            return  # paused, cancelled or taken over: the item stays open
+            return None  # paused, cancelled or taken over: the item stays open
+        if result.wait_seconds is not None:
+            return item.id, result
         await self._finish_item(job_id, item.id, result)
+        return None
+
+    async def _defer(self, job_id: uuid.UUID, waiting: list[tuple[uuid.UUID, ItemResult]]) -> bool:
+        """Put a job back whose items wait: queued, without owner, and claimable again once
+        the shortest wait is over. False if it is no longer this runner's running job."""
+        async with self._sessionmaker() as session, session.begin():
+            now = await self._now(session)
+            delay = timedelta(seconds=min(result.wait_seconds for _, result in waiting))
+            deferred = await session.execute(
+                update(Job)
+                .where(
+                    Job.id == job_id,
+                    Job.lease_owner == self.owner,
+                    Job.status == JobStatus.RUNNING,
+                )
+                .values(status=JobStatus.QUEUED, lease_owner=None, lease_expires_at=now + delay)
+            )
+            if not deferred.rowcount:
+                return False
+            # The same order as a claim, so that the two cannot deadlock.
+            await service.adjust_counter(session, JobStatus.QUEUED, +1)
+            await service.adjust_counter(session, JobStatus.RUNNING, -1)
+            for item_id, result in waiting:
+                await session.execute(
+                    update(JobItem)
+                    .where(JobItem.id == item_id, JobItem.status.not_in(list(FINISHED)))
+                    .values(status=JobStatus.QUEUED, message=result.message)
+                )
+                await service.record_item_change(session, item_id)
+            await service.record_job_change(session, job_id, service.ChangeOperation.UPDATE)
+        return True
 
     async def _update_item(self, item_id: uuid.UUID, **values) -> None:
         async with self._sessionmaker() as session, session.begin():

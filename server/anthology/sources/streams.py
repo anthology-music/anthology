@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from anthology.sources import orders
 from anthology.sources.models import DownloadOrder, DownloadOrderItem, SourceService
 from anthology.sources.schemas import OrderItemRow, OrderRow, SourceServiceRow
+from anthology.sources.service import LOGIN_FIELDS
 from anthology.sync.feed import ChangeEvent
 from anthology.sync.streams import (
     KeyQuery,
@@ -44,7 +45,9 @@ def service_row(service: SourceService) -> Row:
         search=bool(capabilities.get("search", True)),
         qualities=[str(value) for value in capabilities.get("qualities") or []],
         link_patterns=[str(value) for value in capabilities.get("link_patterns") or []],
-        login_required=bool(service.login_fields),
+        login_required=bool(service.login_fields)
+        or service.login_method not in (None, LOGIN_FIELDS),
+        login_method=service.login_method,
         logged_in=service.logged_in,
         rate_limited_until=service.rate_limited_until,
         checked_at=service.checked_at,
@@ -182,6 +185,7 @@ def item_row(item: DownloadOrderItem) -> Row:
         offered=item.offered,
         duplicate=item.duplicate,
         state=item.state,
+        waiting_reason=item.waiting_reason,
         progress=item.progress,
         outcome=item.outcome,
         message=item.message,

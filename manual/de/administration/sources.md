@@ -10,6 +10,20 @@ Quelldienste sind optionale, eigenständige Container, die Musik aus anderen Que
 
 Braucht ein Dienst eine Anmeldung, tragen Administratoren sie unter **Einstellungen › Quellen** ein. Die Werte werden verschlüsselt gespeichert und nie wieder angezeigt.
 
+Bei manchen Diensten bestätigst du die Anmeldung stattdessen auf der Seite des Anbieters:
+
+1. Wähle unter **Einstellungen › Quellen** **Anmelden**.
+2. Öffne den Link, gib den Code ein, falls einer angezeigt wird, und bestätige.
+3. Kurz darauf zeigen die Einstellungen **Angemeldet**, und die Quelle ist für alle verfügbar. Ist der Link abgelaufen, wähle **Erneut anmelden**.
+
+Der Dienst merkt sich diese Anmeldung selbst, in seinem eigenen Volume; ohne dieses Volume musst du sie nach jedem Neustart erneut bestätigen.
+
+Solange eine Anmeldung läuft, zieht **Abbrechen** den Link zurück. Meldet der Dienst kurz nach deiner Bestätigung noch immer keine Anmeldung, wähle **Erneut anmelden**.
+
+**Abmelden** löscht die gespeicherten Werte und beendet die Sitzung im Dienst. Antwortet der Dienst nicht, sagen die Einstellungen, dass er abgemeldet wird, sobald er antwortet; bis dahin bleibt die Quelle nicht verfügbar, und eine neue Anmeldung ist erst möglich, wenn die alte Sitzung beendet ist. Manche Dienste bieten kein Abmelden: Dann sagen die Einstellungen, dass ihre Sitzung möglicherweise noch besteht.
+
+Solange eine Quelle abgemeldet ist, warten ihre unfertigen Bestellungen und laufen nach der nächsten Anmeldung von selbst weiter.
+
 ## Quellen nutzen
 
 Redaktion und Administratoren durchsuchen auf der Seite **Streaming** eine Quelle oder fügen einen Link ein. Anthology zeigt bei jedem Titel, ob du ihn schon hast und in welcher Qualität. Eine Bestellung lädt die Titel im Hintergrund und importiert sie; der Import bestätigt sich selbst, und sein Ergebnis wird pro Titel angezeigt.
