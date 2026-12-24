@@ -101,7 +101,19 @@ jobs:
       - name: Tests (SQLite)
         env:
           ANTHOLOGY_TEST_REQUIRE_FFMPEG: "1"
-        run: uv run pytest
+        run: uv run pytest --cov --cov-report=
+
+      - name: Coverage (SQLite run)
+        run: |
+          {
+            echo "## Server line coverage: $(uv run coverage report --format=total) %"
+            echo "SQLite run only: paths for PostgreSQL only are missing."
+            echo "<details><summary>Per file</summary>"
+            echo
+            uv run coverage report --format=markdown
+            echo
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Tests (PostgreSQL 18)
         env:

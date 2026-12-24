@@ -46,6 +46,17 @@ The source of truth for behavior is `openspec/specs/<domain>/spec.md`.
 
 Requirements use **SHALL/MUST**; every requirement has at least one `#### Scenario:` with **WHEN/THEN**.
 
+## Tests and scenarios
+
+Test levels, notation and limits: `docs/testing.md`.
+
+- Every new scenario needs a test that names it (`<spec> > <requirement> > <scenario>`) or an
+  "only by hand" entry with a reason in `docs/acceptance/checklist.md`.
+- Name a scenario only if the test asserts what its THEN says, under the conditions of its WHEN.
+  References are written with the implementation, before the change is archived.
+- Correcting the heading of an untested scenario moves its entry in `tools/traceability/gaps.txt`;
+  only the tool writes that list, and it only gets shorter.
+
 ## Shared agent notes
 
 `docs/agent-notes.md` is the shared working memory for all agents (Claude Code, opencode and others):
@@ -110,7 +121,7 @@ services/        separate containers with their own licenses:
 deploy/          Podman Quadlet files (primary) and compose.yaml (Podman/Docker)
 docs/            concept, architecture, ADRs, design
 manual/          user manual (VitePress, English and German), published on GitHub Pages
-tools/           test data generator, scripts
+tools/           test data generator, fakes, traceability check, scripts
 ```
 
 ## Commands
@@ -133,6 +144,10 @@ pnpm api-types
 
 # specs
 openspec list && openspec validate --strict
+
+# scenarios and their tests (docs/testing.md)
+cd tools/traceability && uv run traceability check
+cd tools/traceability && uv run pytest && uv run ruff check . && uv run ruff format --check .
 
 # containers (Podman)
 podman build -t anthology-server -f server/Containerfile .

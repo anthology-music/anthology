@@ -39,3 +39,6 @@ ignore = []
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "scenario(key): a scenario of the specs that the test covers (docs/testing.md)",
+]

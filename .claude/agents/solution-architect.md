@@ -11,7 +11,7 @@ Read the change's proposal, design, delta specs and tasks, the main specs it tou
 
 Check:
 
-1. **Completeness:** every behavior in the proposal has a requirement and scenarios, including errors, permissions, unavailable optional services, several clients and server processes; proposal, design, specs and tasks agree; existing requirements that change are listed as modified; every requirement is covered by a task with a verification.
+1. **Completeness:** every behavior in the proposal has a requirement and scenarios, including errors, permissions, unavailable optional services, several clients and server processes; proposal, design, specs and tasks agree; existing requirements that change are listed as modified; every requirement is covered by a task with a verification; every scenario can be proven by an automated test, or the plan says why it is only checked by hand (`docs/testing.md`).
 2. **Module purity:** one domain owns each behavior and each table; cross-domain access only through the other domain's `service.py`; no HTTP in services and no business logic in routes; integrations only as adapters, without special cases in core code; client features stay in their folder; copyleft code stays in its own container.
 3. **Architecture principles** and non-functional requirements of `AGENTS.md`, the migration, and compatibility of versioned interfaces.
 

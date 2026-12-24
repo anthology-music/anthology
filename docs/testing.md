@@ -1,0 +1,116 @@
+# Testing
+
+Which tests Anthology has, what each level has to prove, and how a test says which scenario of
+the specs it proves (change `test-traceability`).
+
+## Test levels
+
+| Level | Proves | Where |
+|---|---|---|
+| Unit | a rule or calculation without database, network or app | `server/tests`, `services/tagger/tests`, `client/test` |
+| Integration | a domain through its API or streams, a view against a faked server, a contract between services, a performance budget of the server | `server/tests`, `services/tagger/tests`, `client/test` |
+| System | a user's way through the running application; an installation | `client/e2e`, `deploy/smoke-test.sh` |
+| Acceptance | the application with real devices and services | [checklist per release](acceptance/checklist.md), by a person |
+
+One level is usually enough: test a behavior where it is decided. Add a second level when the
+first cannot see what the user gets, for example a view that has to show what the server
+reports, or a way through several domains that only works when they are wired together.
+Unit and integration tests share folders; nothing marks a test with its level.
+
+## Scenarios and tests
+
+Every scenario of `openspec/specs/` needs at least one automated test or an "only by hand" entry
+with a reason. A scenario is named by `<spec> > <requirement> > <scenario>`, exactly as in the
+headings.
+
+Python (server and tagger), on the test function:
+
+```python
+@pytest.mark.scenario("sources > Device login > Login expired")
+async def test_device_login_expired(...): ...
+```
+
+A long name may be split into adjacent string literals. The marker stands on test functions
+only, not in `pytestmark`, on classes or in `pytest.param`.
+
+TypeScript (Vitest and Playwright), in comments directly above the test:
+
+```ts
+// @scenario sources > Device login > Login expired
+it('offers to start again when the login is expired', ...);
+```
+
+A test may name several scenarios, and a scenario may have several tests.
+
+A reference says that the test asserts what the scenario's THEN says, under the conditions of
+its WHEN. If it covers only a part, leave the reference out: an honest gap is better than a wrong
+reference. The tool cannot judge this; the reviews do (architect, acceptance of a change).
+
+References are written with the implementation, before the change is archived. While a change is
+open, references to the scenarios of its delta specs are valid ("pending"); only the scenarios of
+the main specs need a test.
+
+Not read: the tests of `tools/*/tests` (they prove fakes and generators, not Anthology) and the
+smoke test (a shell script).
+
+## The check
+
+`tools/traceability/` reads the specs, the tests and the acceptance checklist. It runs no test
+and needs no database:
+
+```
+cd tools/traceability
+uv run traceability check
+```
+
+It compares with the merge base with `origin/main` (`--base <commit>` for another one,
+`--no-base` for none). It fails on
+
+- a reference to a scenario that does not exist;
+- a scenario without a test that is not in the list of known gaps and not marked "only by hand";
+- a list entry whose scenario has a test by now, is marked "only by hand" or no longer exists;
+- an entry added to the list;
+- headings it cannot read: the same scenario twice in one spec, `>` between spaces inside a
+  heading, a `####` heading that is not a scenario, a main spec without scenarios;
+- references that prove nothing: on a test that never runs (`skip` without a condition,
+  `it.skip`, `it.todo`, `test.fixme`, `describe.skip`), a marker on something pytest does not
+  collect, a comment that no test follows.
+
+Tests skipped under a condition count (those for PostgreSQL only run in CI).
+
+The report shows per spec where the scenarios are tested, the "only by hand" entries, the new
+scenarios of open changes, tests that name many scenarios, and scenarios whose text changed under
+the same heading: look at their tests.
+
+### The list of known gaps
+
+`tools/traceability/gaps.txt` holds the scenarios without a test. It may only get shorter; the
+tool writes it, not a person.
+
+```
+cd tools/traceability
+uv run traceability update
+```
+
+removes closed entries and carries out moves. A move is the one way to a new entry: the heading of
+a listed scenario is corrected and its text stays the same (apart from white space). Correcting
+the heading and changing the text of an untested scenario take two pull requests, or a test.
+`uv run traceability init` creates the list once and refuses if the base already has one.
+
+### CI
+
+The workflow `traceability` runs on every pull request and on pushes to `main`, with the tool's
+lint and tests and `openspec validate --all --strict`. Its job is named **scenario
+traceability**: require this status on `main` (repository settings), otherwise a red check does
+not prevent a merge.
+
+## Coverage
+
+CI measures the line coverage of the server (SQLite run; paths for PostgreSQL only are missing)
+and of the client and shows both in the job summaries. There is no minimum, and nothing is sent
+to an external service. Locally:
+
+```
+cd server && uv run pytest -m "not performance" --cov
+pnpm --filter client test --coverage
+```

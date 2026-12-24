@@ -90,6 +90,9 @@ async def order_items(app: FastAPI, order_id: uuid.UUID) -> list[DownloadOrderIt
         )
 
 
+@pytest.mark.scenario("sources > Download orders > Album order with one present track")
+@pytest.mark.scenario("sources > Downloads enter the library > New track")
+@pytest.mark.scenario("sources > Downloads enter the library > Source shown")
 async def test_an_album_order_enters_the_library(
     settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -278,6 +281,8 @@ async def test_import_results_become_item_outcomes(app: FastAPI, client, tmp_pat
     assert order.status == OrderStatus.DONE and order.finished_at is not None
 
 
+@pytest.mark.scenario("sources > Respect source limits > Rate limit reached")
+@pytest.mark.scenario("sources > Download orders > Service rate-limited")
 async def test_rate_limited_orders_wait_and_lost_tasks_are_requested_again(
     settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -476,6 +481,7 @@ async def item_changes(app: FastAPI) -> int:
 TRACKS = ["track:201", "track:202"]
 
 
+@pytest.mark.scenario("sources > Download orders > Source logged out during an order")
 async def test_an_order_of_a_logged_out_source_waits_for_the_login(
     settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -509,6 +515,8 @@ async def test_an_order_of_a_logged_out_source_waits_for_the_login(
 
 
 @pytest.mark.parametrize("core_knows", [True, False])
+@pytest.mark.scenario("sources > Download orders > Source logged out during an order")
+@pytest.mark.scenario("sources > Download orders > Waiting for the login at the last track")
 async def test_the_session_ends_during_a_task_at_the_last_track(
     settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, core_knows: bool
 ) -> None:
@@ -627,6 +635,8 @@ async def only_first_imported(app: FastAPI, order: DownloadOrder) -> DownloadOrd
 
 
 @pytest.mark.parametrize("case", ["downloading", "waiting"])
+@pytest.mark.scenario("sources > Download orders > Downloaded tracks of a cancelled order")
+@pytest.mark.scenario("sources > Download orders > Incomplete files of a cancelled order")
 async def test_a_cancelled_order_imports_its_downloaded_tracks(
     settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
@@ -802,6 +812,7 @@ async def test_a_failing_clean_up_affects_neither_others_nor_the_logout(
 
 
 @pytest.mark.parametrize("back", ["later", "never"])
+@pytest.mark.scenario("sources > Download orders > Service unreachable during the cancel")
 async def test_the_clean_up_waits_for_an_unreachable_service(
     settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, back: str
 ) -> None:
@@ -851,6 +862,7 @@ async def test_the_clean_up_imports_first_after_a_crash(
     assert crashed.status == OrderStatus.FAILED
 
 
+@pytest.mark.scenario("sources > Download orders > Waiting order cancelled")
 async def test_a_cancelled_order_without_downloaded_tracks_ends(
     settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

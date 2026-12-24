@@ -101,6 +101,8 @@ async def rows(app: FastAPI, token: str) -> list[dict]:
         return await ws.rows("s", meta["data"]["total"])
 
 
+@pytest.mark.scenario("sources > Source adapters > Adding a new source")
+@pytest.mark.scenario("sources > Source status > Listener checks why Tidal is missing")
 async def test_detection_and_status_for_every_user(
     app: FastAPI, client: AsyncClient, settings: Settings
 ) -> None:
@@ -121,6 +123,10 @@ async def test_detection_and_status_for_every_user(
     await services.stop()
 
 
+@pytest.mark.scenario("sources > Credential protection > Client requests source settings")
+@pytest.mark.scenario("sources > Source service login > Login entered")
+@pytest.mark.scenario("sources > Source service login > Only the password changed")
+@pytest.mark.scenario("sources > Source service login > Service restarted")
 async def test_logins_are_encrypted_and_renewed(
     app: FastAPI, client: AsyncClient, settings: Settings
 ) -> None:
@@ -184,6 +190,10 @@ async def test_logins_are_encrypted_and_renewed(
     await services.stop()
 
 
+@pytest.mark.scenario("sources > Device login > Login confirmed")
+@pytest.mark.scenario("sources > Device login > Settings closed during the login")
+@pytest.mark.scenario("sources > Device login session > Service restarted")
+@pytest.mark.scenario("sources > Source service logout > Logged out")
 async def test_device_login_until_logout(
     app: FastAPI, client: AsyncClient, settings: Settings, tmp_path: Path
 ) -> None:
@@ -242,6 +252,7 @@ async def test_device_login_until_logout(
     await services.stop()
 
 
+@pytest.mark.scenario("sources > Device login > Not an admin")
 async def test_device_login_ends_and_roles(
     app: FastAPI, client: AsyncClient, settings: Settings
 ) -> None:
@@ -292,6 +303,7 @@ async def test_device_login_ends_and_roles(
         ({"state": "done", "access_token": "geheim", "device_code": "geheim"}, "done"),
     ],
 )
+@pytest.mark.scenario("sources > Device login > Unsafe link")
 def test_device_answers_are_checked(answer: dict, state: str) -> None:
     out = device.read_answer(answer)
 
@@ -321,6 +333,7 @@ def minimal_service(login: dict, *, logged_in: bool) -> FastAPI:
     return service
 
 
+@pytest.mark.scenario("sources > Device login > Unknown login method")
 async def test_unknown_login_method(app: FastAPI, client: AsyncClient, settings: Settings) -> None:
     admin = await setup_admin(client)
     unknown = minimal_service({"method": "carrier-pigeon"}, logged_in=False)
@@ -333,6 +346,8 @@ async def test_unknown_login_method(app: FastAPI, client: AsyncClient, settings:
     await services.stop()
 
 
+@pytest.mark.scenario("sources > Source service logout > Logged out")
+@pytest.mark.scenario("sources > Source service logout > Service unreachable")
 async def test_logout_of_field_logins(
     app: FastAPI, client: AsyncClient, settings: Settings
 ) -> None:
@@ -371,6 +386,8 @@ async def test_logout_of_field_logins(
     await services.stop()
 
 
+@pytest.mark.scenario("sources > Device login > Second admin")
+@pytest.mark.scenario("sources > Device login > Unknown login method")
 async def test_device_login_is_refused_where_it_cannot_work(
     app: FastAPI, client: AsyncClient, settings: Settings
 ) -> None:
@@ -471,6 +488,7 @@ async def missed_logout(client: AsyncClient, admin, transport: Swappable, path: 
 
 
 @pytest.mark.parametrize("method", ["fields", "device"])
+@pytest.mark.scenario("sources > Source service logout > Service back after a logout")
 async def test_a_missed_logout_is_repeated(
     app: FastAPI, client: AsyncClient, settings: Settings, method: str
 ) -> None:
@@ -496,6 +514,7 @@ async def test_a_missed_logout_is_repeated(
 
 
 @pytest.mark.parametrize("method", ["fields", "device"])
+@pytest.mark.scenario("sources > Source service logout > New login while a logout is outstanding")
 async def test_a_new_login_ends_the_old_session_first(
     app: FastAPI, client: AsyncClient, settings: Settings, method: str
 ) -> None:
@@ -520,6 +539,7 @@ async def test_a_new_login_ends_the_old_session_first(
 
 
 @pytest.mark.parametrize("method", ["fields", "device"])
+@pytest.mark.scenario("sources > Source service logout > Old session cannot be ended")
 async def test_a_login_is_refused_while_the_old_session_cannot_be_ended(
     app: FastAPI, client: AsyncClient, settings: Settings, method: str
 ) -> None:
@@ -564,6 +584,7 @@ async def test_a_login_is_refused_while_the_old_session_cannot_be_ended(
         (200, False, "ended"),
     ],
 )
+@pytest.mark.scenario("sources > Source service logout > Service without logout")
 async def test_logout_answers(
     app: FastAPI,
     client: AsyncClient,
@@ -585,6 +606,7 @@ async def test_logout_answers(
     await services.stop()
 
 
+@pytest.mark.scenario("sources > Source service logout > Logout by others")
 async def test_logout_of_an_incompatible_service(
     app: FastAPI, client: AsyncClient, settings: Settings
 ) -> None:
@@ -619,6 +641,7 @@ def other_process(app: FastAPI, services: SourceServices, transport: Swappable) 
     return second
 
 
+@pytest.mark.scenario("sources > Source service logout > Check running during the logout")
 async def test_a_check_during_a_logout(
     app: FastAPI, client: AsyncClient, settings: Settings
 ) -> None:
@@ -638,6 +661,7 @@ async def test_a_check_during_a_logout(
     await services.stop()
 
 
+@pytest.mark.scenario("sources > Source service logout > Check running during the logout")
 async def test_a_check_overtaken_by_a_logout_is_repeated(
     app: FastAPI, client: AsyncClient, settings: Settings
 ) -> None:
@@ -703,6 +727,7 @@ async def test_two_admins_start_after_a_missed_logout(
     await services.stop()
 
 
+@pytest.mark.scenario("sources > Source service logout > Check running during the logout")
 async def test_a_repeated_login_overtaken_by_a_logout(
     app: FastAPI, client: AsyncClient, settings: Settings
 ) -> None:
@@ -800,6 +825,8 @@ def statuses(answer: dict) -> list[tuple]:
     ]
 
 
+@pytest.mark.scenario("sources > Search and links > Pasting a link")
+@pytest.mark.scenario("sources > Search and links > Link of no available source")
 async def test_links_show_the_duplicate_status(
     app: FastAPI, client: AsyncClient, settings: Settings
 ) -> None:

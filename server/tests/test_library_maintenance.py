@@ -383,6 +383,7 @@ async def test_run_and_confirm_api(app: FastAPI, library: Path) -> None:
     assert editor_confirm.status_code == 403
 
 
+@pytest.mark.scenario("jobs > Scheduled maintenance > Nightly run")
 async def test_scheduled_run_uses_the_stored_options(app: FastAPI) -> None:
     user = await admin(app)
     zone = ZoneInfo("UTC")
