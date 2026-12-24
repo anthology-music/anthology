@@ -19,7 +19,7 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.1.4",
     "tinytag>=2.3.2",
     "tzdata>=2026.5",
-    "uvicorn[standard]>=0.54.0",
+    "uvicorn[standard]>=0.58.0",
 ]
 
 [project.scripts]
