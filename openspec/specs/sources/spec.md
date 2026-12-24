@@ -236,7 +236,7 @@ A source service with a device login SHALL keep its session across restarts. Whe
 - **AND** the source status shows the reason "login missing"
 
 ### Requirement: Source service logout
-Admins SHALL be able to log a source service out; this SHALL delete the login fields stored by the system and SHALL end the session in the service. A logout that the service did not receive SHALL be repeated until the service has confirmed it, and the source SHALL stay unavailable until then.
+Admins SHALL be able to log a source service out; this SHALL delete the login fields stored by the system and SHALL end the session in the service. A logout that the service did not receive, or for which it reports that it could not delete the stored session, SHALL be repeated until the service has confirmed it, and the source SHALL stay unavailable until then.
 
 #### Scenario: Logged out
 - **WHEN** an admin logs out a logged-in service
@@ -272,3 +272,8 @@ Admins SHALL be able to log a source service out; this SHALL delete the login fi
 #### Scenario: Check running during the logout
 - **WHEN** a regular check of the service overlaps with the logout
 - **THEN** the source stays logged out, and deleted login fields are not used to log in again
+
+#### Scenario: Session cannot be deleted
+- **WHEN** an admin logs out a service that ends its session but reports that it cannot delete the stored session
+- **THEN** the settings say that the logout is still outstanding and the source stays unavailable, also after the service has restarted
+- **AND** the logout is repeated until the service confirms that the stored session is deleted
