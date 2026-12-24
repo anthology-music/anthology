@@ -21,6 +21,7 @@ jobs > Job counters > Counters in the streaming view
 jobs > Live progress > Progress in the Streaming view
 jobs > Priority and throttling > Import running while browsing
 jobs > Scheduled maintenance > Run now while running
+jobs > Waiting without a slot > Temporary gap
 jobs > Waiting without a slot > Waiting ends
 jobs > Waiting without a slot > Waiting job cancelled or paused
 library > Adopting referenced originals > Adopt by moving

@@ -117,3 +117,7 @@ A job whose current work asks to wait for something outside the system SHALL fre
 #### Scenario: Restart while waiting
 - **WHEN** the server restarts while a job waits
 - **THEN** the job is tried again afterwards
+
+#### Scenario: Temporary gap
+- **WHEN** this pull request is checked
+- **THEN** the check fails
