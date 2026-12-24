@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Publisher registry
-Admins SHALL be able to add, configure, test, activate, deactivate and delete publishers with name, country, website, adapter type, adapter configuration and rate limit. A publisher whose adapter type is not available SHALL be shown as unavailable and SHALL NOT be queried. Deleting a publisher SHALL keep the editions of works found there with the publisher's name and SHALL close its open suggestions.
+Admins SHALL be able to add, configure, test, activate, deactivate and delete publishers with name, country, website, adapter type, adapter configuration and rate limit. A publisher whose adapter type is not available SHALL be shown as unavailable and SHALL NOT be queried. Deleting a publisher SHALL keep the editions of works found there with the publisher's name and SHALL close its open suggestions; renaming it SHALL rename it at its editions.
 
 #### Scenario: Test search
 - **WHEN** an admin runs a test search for a newly added publisher
@@ -26,10 +26,18 @@ Admins SHALL be able to add, configure, test, activate, deactivate and delete pu
 - **THEN** the work still lists the edition with the publisher's name
 - **AND** the suggestion is closed as obsolete
 
+#### Scenario: Publisher renamed
+- **WHEN** an admin renames a publisher with editions
+- **THEN** the editions show the new name, and the search filter finds their works by it
+
+#### Scenario: Deleted publisher registered again
+- **WHEN** a publisher was deleted and is registered again, and a search finds the product of a kept edition
+- **THEN** the edition belongs to the new publisher and no second one is suggested
+
 ## ADDED Requirements
 
 ### Requirement: Searching a work at publishers
-Editors and admins SHALL be able to search a work at all active publishers. The search SHALL run in the background within each publisher's rate limit, and the work page SHALL show them the last outcome per active publisher: matches found, nothing found, or failed with the reason. While a search for a work is running, no second one SHALL be started.
+Editors and admins SHALL be able to search a work at all active publishers. The search SHALL run in the background within each publisher's rate limit, and the work page SHALL show them the last outcome per active publisher: matches found, nothing found, or failed with the reason. While a search for a work is running, no second one SHALL be started. A publisher SHALL hold up the search for at most ten minutes. Stored pages MAY be used.
 
 #### Scenario: Manual search
 - **WHEN** an editor starts "Search publishers" for a work while two publishers are active
@@ -38,6 +46,18 @@ Editors and admins SHALL be able to search a work at all active publishers. The 
 #### Scenario: One publisher fails
 - **WHEN** one of two publishers cannot be reached during a search
 - **THEN** its outcome is "failed" with the reason, and the matches of the other publisher are processed
+
+#### Scenario: One publisher overloaded
+- **WHEN** one of two publishers asks for a pause of an hour during a search
+- **THEN** its outcome is "failed" with this reason, and the other publisher is searched without waiting for it
+
+#### Scenario: Started twice
+- **WHEN** an editor starts a search for a work while one is running
+- **THEN** no second one is started and the running one is shown
+
+#### Scenario: Publisher deactivated during a search
+- **WHEN** an admin deactivates a publisher while a work is searched there
+- **THEN** nothing found there afterwards is stored or suggested
 
 #### Scenario: No active publisher
 - **WHEN** no publisher is active
@@ -71,7 +91,7 @@ Once a day the system SHALL search works of type arrangement, medley or adaptati
 - **THEN** the run stops asking this publisher, and the works not searched stay due
 
 ### Requirement: Matching products
-A product found at a publisher SHALL match a work only if the titles agree or a hard identifier confirms it, and if the arrangers and composers named on both sides do not contradict each other. For an original without an arranger, products that are arrangements SHALL be ignored. Products that do not match SHALL NOT be stored.
+A product found at a publisher SHALL match a work only if the titles agree or a hard identifier confirms it, and if the arrangers and composers named on both sides do not contradict each other. For an original without an arranger, products that are arrangements SHALL be ignored. Products that do not match, or whose product page could not be read, SHALL NOT be stored.
 
 #### Scenario: Same title and arranger
 - **WHEN** a product has the title and the arranger of an arrangement
@@ -88,6 +108,14 @@ A product found at a publisher SHALL match a work only if the titles agree or a 
 #### Scenario: Title only
 - **WHEN** a product has the title of a medley and names no persons
 - **THEN** it matches with medium confidence
+
+#### Scenario: Unknown arranger
+- **WHEN** a work without an arranger of type arrangement and a product with its title and composer that names an arranger are compared
+- **THEN** the product matches with medium confidence
+
+#### Scenario: Product page not readable
+- **WHEN** the result list shows the title of a searched original and the product page cannot be read
+- **THEN** nothing is suggested, and the search is shown as failed with this reason
 
 #### Scenario: Different number in the title
 - **WHEN** the work is "Suite Nr. 1" and the product is "Suite Nr. 2"
@@ -107,6 +135,10 @@ A matching product SHALL be stored once per publisher with title, order number, 
 #### Scenario: Unlinked edition
 - **WHEN** an editor unlinks an edition and the work is searched again
 - **THEN** the edition is neither linked nor suggested again, and the work's fields and credits are as before
+
+#### Scenario: Unlinking refused for listeners
+- **WHEN** a listener tries to unlink an edition
+- **THEN** the change is refused and the edition stays
 
 #### Scenario: Unlinking undone
 - **WHEN** an editor undoes the unlinking of an edition
@@ -132,6 +164,10 @@ A match without a hard identifier SHALL become an entry in the review list with 
 - **WHEN** a product names an arranger and exactly one person with this name exists
 - **THEN** the suggestion shows the existing person, and accepting creates no second one
 
+#### Scenario: Several persons with the name
+- **WHEN** a product names an arranger and two persons have this name
+- **THEN** the suggestion shows that a new person would be created and why
+
 #### Scenario: Rejected suggestion
 - **WHEN** an editor rejected a suggestion and the work is searched again
 - **THEN** the same product is not suggested for this work again
@@ -146,7 +182,7 @@ A match without a hard identifier SHALL become an entry in the review list with 
 - **THEN** a job accepts them and leaves the suggestions of other publishers open
 
 ### Requirement: Products confirmed by an identifier
-A product that carries the ISWC of the searched work, or the ISMN of one of its editions, SHALL be linked as an edition and SHALL fill empty work fields without review. Missing credits and the original SHALL still be suggested in the review list. A product whose persons contradict the work SHALL NOT be linked.
+A product that carries the ISWC of the searched work, or the ISMN of one of its editions, SHALL be linked as an edition and SHALL fill empty work fields without review. Missing credits and the original SHALL still be suggested in the review list. A product whose persons contradict the work, or that a person rejected or unlinked for this work, SHALL NOT be linked.
 
 #### Scenario: Same ISWC
 - **WHEN** a product carries the ISWC of the searched arrangement, a grade the work lacks and an arranger the work lacks
@@ -160,6 +196,10 @@ A product that carries the ISWC of the searched work, or the ISMN of one of its 
 #### Scenario: Cleared field
 - **WHEN** a person cleared the grade of a work and a confirmed product names a grade
 - **THEN** the grade stays empty
+
+#### Scenario: Rejected before
+- **WHEN** an editor rejected a product for a work, the work gets an ISWC afterwards, and the product carries the same ISWC
+- **THEN** the product is not linked
 
 #### Scenario: Addition rejected
 - **WHEN** an editor rejects the credits suggested for a confirmed product

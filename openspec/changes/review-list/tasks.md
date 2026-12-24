@@ -21,7 +21,7 @@
 - [x] 3.3 `IMPORT_TITLE` for `needs_review` items: confirm, or separate into a recording of its own in the import's mode; verify both decisions and `source_changed` when the source file changed (closes `library-import-folders` 7.2)
 - [x] 3.4 `IMPORT_REPLACEMENT` for `suspicious_quality` items: accepting replaces the original with checksum verification; verify accept, reject and a stale entry after another replacement (closes `quality-based-replacement` 5.1)
 - [x] 3.5 `QUALITY_FINDING` with spectrogram endpoint (FFmpeg `showspectrumpic`, cached) and the stored human decision; verify both answers, that a re-run keeps the decision and that `too_quiet` and high-confidence results create no entry (closes `quality-analysis-core` 5.1)
-- [ ] 3.6 (waits for `works`/`publishers`) `WORK_ASSIGNMENT` entries from publisher searches and the LLM extractor
+- [ ] 3.6 (comes with `publisher-editions`) `WORK_ASSIGNMENT` entries from publisher searches; those of the LLM extractor belong to `publisher-adapters-core-split`
 - [ ] 3.7 (waits for `sources`) `DOWNLOAD_REPLACEMENT` entries for inconclusive downloads (`effective-quality-duplicate-checks`)
 - [ ] 3.8 (waits for `sheet-music`) `SHEET_OMR` entries, one per sheet, closed on release
 - [x] 3.9 `review_backfill` job for results from before this change; verify that it runs once and creates no duplicates

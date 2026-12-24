@@ -4,15 +4,15 @@ Every test names the scenario it proves (`docs/testing.md`).
 
 ## 1. Data model and works
 
-- [ ] 1.1 Migration `0028_publisher_editions` and models: `publications`, `publication_works`, `publisher_searches`, review type and origin, `search_documents.publisher`; update `docs/architecture/data-model.puml`; verify upgrade and downgrade on SQLite and PostgreSQL and that the diagram renders
-- [ ] 1.2 `works.service`: `find_persons`, `find_works`, `fill_empty`; verify with tests for "Last, First", several persons of one name, a cleared field, and the provenance and audit rows of both sources
+- [ ] 1.1 Migration `0028_publisher_editions` and models: `publications`, `publication_works`, `publisher_searches`, review type and origin, `search_documents.publisher`, `works.title_key`, `persons.name_key`, `publishers.catalogue_job_id`; update `docs/architecture/data-model.puml`; verify upgrade, downgrade and upgrade again on SQLite and PostgreSQL (with search triggers and review rows) and that the diagram renders
+- [ ] 1.2 `works.service`: `on_deleted`, `find_persons`, `find_works`, `fill_empty`, `closes_cycle`, `touched`, `lock_creation`; verify with tests for "Last, First", several persons of one name, a cleared field, and the provenance and audit rows of both sources
 
 ## 2. Searching and matching (server)
 
-- [ ] 2.1 `publishers/matching.py` and the building of the query; verify with a table of cases for each rule of the design
-- [ ] 2.2 Publications: store, recognise again (link, order number), link, unlink, undo, the listener for deleted works, keeping editions when a publisher is deleted; verify with tests
-- [ ] 2.3 `WorkAssignmentHandler` and the creation of entries, with persons, originals, suppression and the publisher as `source`; tick the publisher part of task 3.6 of `review-list` and move the LLM part to `publisher-adapters-core-split`; verify with tests for accept, reject, obsolete, cycle, confirmed products and the bulk decision of one publisher
-- [ ] 2.4 Jobs `publisher_search` and `publisher_catalogue` with schedule, due selection, waiting, stop after three failures, and changes of the publisher during a job; verify with the fake publisher and a fake clock, also with two processes
+- [ ] 2.1 `Hit.complete` in both adapters, `publishers/matching.py` and the building of the query; verify with a table of cases for each rule of the design
+- [ ] 2.2 Publications: store, recognise again (link, order number), link, unlink, undo, the hook for deleted works, renaming and deleting a publisher, taking over kept editions; verify with tests
+- [ ] 2.3 `WorkAssignmentHandler` and the creation of entries, with persons, originals, suppression and the publisher as `source` (counts with a group filter, `close_source`); name `works > Review list > Medium-confidence candidate` in its test; tick task 3.6 of `review-list`; verify with tests for accept, reject, obsolete, cycle, confirmed products, a rejection before the confirmation, the bulk decision of one publisher, and two decisions at the same time on PostgreSQL
+- [ ] 2.4 Jobs `publisher_search` and `publisher_catalogue` with schedule, due selection, waiting, the ten minutes per publisher, the stop after three failures, and changes of the publisher during a job; `jobs.service.is_unfinished`; verify with the fake publisher and a fake clock, also with two processes
 - [ ] 2.5 Streams `publishers.editions` and `publishers.searches` and the REST routes with their roles; verify with protocol and API tests for all three roles
 - [ ] 2.6 Search filter `publisher` with the raised index version; verify on SQLite and PostgreSQL and with the existing performance tests
 - [ ] 2.7 Update `docs/architecture/sync-protocol.md`, `docs/architecture/search-syntax.md` and `server/AGENTS.md`; regenerate `packages/api-types`

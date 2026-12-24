@@ -10,6 +10,7 @@
 
 - [ ] 2.1 Implement the CSV/Excel catalogue import as a built-in entry point in `server/anthology/publishers/` (structured data and HTML selectors came with `publisher-registry`); verify with tests against generated catalogues
 - [ ] 2.2 Hide and skip the LLM extractor when no provider is configured; verify with a test that it is neither selectable nor called
+- [ ] 2.3 (with the LLM extractor) Its hits become `work_assignment` entries of `publisher-editions`, always reviewed, never confirmed by an identifier; verify with a test
 
 ## 3. Profiles and plugins
 
