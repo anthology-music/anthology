@@ -40,6 +40,23 @@ openspec init        # select Claude Code and OpenCode
 openspec list
 ```
 
+### Lines of code
+
+Without blank lines, comments, documentation, configuration and generated code; updated before each pull request with `uv run tools/line-count/line_count.py`.
+
+<!-- line-count:start -->
+| Language | Files | Lines of code | of these in tests |
+|---|---:|---:|---:|
+| Python | 338 | 44,124 | 14,262 |
+| Vue | 103 | 10,023 | 0 |
+| TypeScript | 100 | 9,452 | 5,346 |
+| JavaScript | 8 | 273 | 0 |
+| CSS | 3 | 225 | 0 |
+| Shell | 4 | 89 | 34 |
+| HTML | 1 | 13 | 0 |
+| **Total** | **557** | **64,199** | **19,642** |
+<!-- line-count:end -->
+
 ## Running
 
 Anthology runs as one pod of OCI containers. **Podman is the primary platform** (rootless, managed by Quadlet); Docker works via Compose. The images are packages of this repository on ghcr.io, for `linux/amd64` and `linux/arm64`, and work with Docker and Podman alike. Every [release](https://github.com/anthology-music/anthology/releases) also offers an installation package for Compose and one for Quadlet with the images pinned to that release.
