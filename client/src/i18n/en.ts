@@ -80,7 +80,8 @@ const en: typeof de = {
       total: 'Total',
       done: 'Done',
       running: 'Running',
-      waiting: 'Waiting',
+      queued: 'Queued',
+      paused: 'Paused',
       failed: 'Failed',
     },
     status: {

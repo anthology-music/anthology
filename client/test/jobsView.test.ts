@@ -72,17 +72,19 @@ const counter = (wrapper: Awaited<ReturnType<typeof streamingPage>>['wrapper'], 
   wrapper.find(`[data-testid="job-counter-${key}"]`).text();
 
 describe('jobs view', () => {
+  // @scenario jobs > Job counters > Counters in the streaming view
   it('shows the counters before any row arrives', async () => {
     const { wrapper, socket } = await streamingPage('admin');
     const sub = subscription(socket, 'jobs')!.sub;
 
-    sendMeta(socket, sub, 7, { queued: 1, paused: 1, running: 2, done: 2, failed: 1 });
+    sendMeta(socket, sub, 11, { queued: 3, paused: 1, running: 2, done: 4, failed: 1 });
     await flushPromises();
 
-    expect(counter(wrapper, 'total')).toBe('7');
-    expect(counter(wrapper, 'done')).toBe('2');
+    expect(counter(wrapper, 'total')).toBe('11');
+    expect(counter(wrapper, 'done')).toBe('4');
     expect(counter(wrapper, 'running')).toBe('2');
-    expect(counter(wrapper, 'waiting')).toBe('2');
+    expect(counter(wrapper, 'queued')).toBe('3');
+    expect(counter(wrapper, 'paused')).toBe('1');
     expect(counter(wrapper, 'failed')).toBe('1');
     expect(wrapper.findAll('.job-row')).toHaveLength(0);
     expect(wrapper.findAll('.vlist__skeleton').length).toBeGreaterThan(0);

@@ -17,7 +17,6 @@ covers > Placeholder > Album without cover
 covers > Sizes and delivery > Cover on Raumfeld
 covers > Sizes and delivery > Track list thumbnails
 jobs > Background execution > Client closes during download
-jobs > Job counters > Counters in the streaming view
 jobs > Live progress > Progress in the Streaming view
 jobs > Priority and throttling > Import running while browsing
 jobs > Scheduled maintenance > Run now while running

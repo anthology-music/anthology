@@ -20,7 +20,8 @@ const tiles = computed(() => [
   { key: 'total', value: props.total ?? 0 },
   { key: 'done', value: props.counters.done ?? 0 },
   { key: 'running', value: props.counters.running ?? 0 },
-  { key: 'waiting', value: (props.counters.queued ?? 0) + (props.counters.paused ?? 0) },
+  { key: 'queued', value: props.counters.queued ?? 0 },
+  { key: 'paused', value: props.counters.paused ?? 0 },
   { key: 'failed', value: props.counters.failed ?? 0 },
 ]);
 </script>
@@ -61,7 +62,8 @@ const tiles = computed(() => [
   color: var(--color-status-running);
 }
 
-[data-status='waiting'] .job-counters__value {
+[data-status='queued'] .job-counters__value,
+[data-status='paused'] .job-counters__value {
   color: var(--color-status-waiting);
 }
 
