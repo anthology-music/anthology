@@ -62,8 +62,7 @@
         :data-testid="`source-${item.id}`"
         @click="service = item.id"
       >
-        <span class="mono source-search__short">{{ item.short }}</span
-        >{{ item.name }}
+        <span class="mono source-search__short">{{ item.short }}</span>{{ item.name }}
       </q-btn>
       <SourceStatus :services="all" />
     </div>
