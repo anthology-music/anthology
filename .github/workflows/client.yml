@@ -56,7 +56,17 @@ jobs:
         run: pnpm lint
 
       - name: Tests
-        run: pnpm test
+        run: pnpm test --coverage
+
+      - name: Coverage
+        run: |
+          {
+            node -e '
+              const { total } = require("./client/coverage/coverage-summary.json");
+              console.log(`## Client line coverage: ${total.lines.pct} %`);
+              console.log(`${total.lines.covered} of ${total.lines.total} lines in src/`);
+            '
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build
         run: pnpm build

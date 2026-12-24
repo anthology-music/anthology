@@ -254,6 +254,7 @@ async def test_items_run_sequentially_unless_the_job_type_allows_parallelism(
     assert handler.max_active == 1
 
 
+@pytest.mark.scenario("jobs > Parallel execution > Throttle level gentle")
 async def test_gentle_runs_one_background_job_per_process(engine, user_id, runners) -> None:
     runner = make_runner(engine, runners, FakeHandler(seconds=0.3), throttle="gentle")
     jobs = [await create(engine, user_id, items=1) for _ in range(3)]
@@ -264,6 +265,7 @@ async def test_gentle_runs_one_background_job_per_process(engine, user_id, runne
     assert (await job_of(engine, jobs[1])).status == JobStatus.QUEUED
 
 
+@pytest.mark.scenario("jobs > Parallel execution > Interactive job while background jobs run")
 async def test_interactive_jobs_do_not_wait_for_background_slots(engine, user_id, runners) -> None:
     runner = make_runner(engine, runners, FakeHandler(seconds=0.5), throttle="gentle")
     background = await create(engine, user_id, items=1)
@@ -405,6 +407,8 @@ async def test_two_runners_never_run_the_same_job(settings: Settings, engine, us
         await other_engine.dispose()
 
 
+@pytest.mark.scenario("jobs > Job control > Server restart")
+@pytest.mark.scenario("jobs > Takeover after a process failure > Process crash during a job")
 async def test_job_of_a_dead_runner_continues_at_its_first_unfinished_item(
     settings: Settings, engine, user_id, runners
 ):
@@ -487,6 +491,7 @@ async def control(engine: AsyncEngine, action, job_id: uuid.UUID) -> None:
         await action(session, actor, job_id)
 
 
+@pytest.mark.scenario("jobs > Waiting without a slot > More waiting jobs than slots")
 async def test_waiting_jobs_free_their_slots(engine, user_id, runners) -> None:
     handler = WaitingHandler()
     runner = make_runner(engine, runners, handler)
@@ -511,6 +516,7 @@ async def test_waiting_jobs_free_their_slots(engine, user_id, runners) -> None:
     await assert_counters_match(engine)
 
 
+@pytest.mark.scenario("jobs > Waiting without a slot > Restart while waiting")
 async def test_a_waiting_job_continues_after_the_wait_and_a_restart(
     engine, user_id, runners
 ) -> None:

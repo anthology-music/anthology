@@ -11,6 +11,7 @@ Rules for the Python server. The root `AGENTS.md` applies as well.
 - Full tag reading/writing goes through the **tagger service** (`services/tagger`, client in `anthology/tagging/tagger_client.py`). **Never import mutagen, streamrip or PyMuPDF here** (license – see root `AGENTS.md`).
 - Streaming sources (Tidal, Spotify, YouTube) are optional source services from separate repositories (ADR 0017). The server integrates them only through the generic adapter for `docs/architecture/source-service-api.md`; never import spotDL, yt-dlp, streamrip or tidalapi here.
 - Tests: **pytest** + **pytest-asyncio** + **httpx**. Lint/format: **ruff**.
+- A test names the scenarios it proves with `@pytest.mark.scenario("<spec> > <requirement> > <scenario>")` on the test function (`docs/testing.md`); line coverage: `uv run pytest -m "not performance" --cov`.
 
 ## Module layout
 

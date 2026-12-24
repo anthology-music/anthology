@@ -407,6 +407,8 @@ test('ordering an album from a source and playing a downloaded track', async ({ 
   await page.getByTestId('player-toggle').click();
 });
 
+// @scenario sources > Device login > Login confirmed
+// @scenario sources > Source service logout > Logged out
 test('logging a source in by confirming a link, and out again', async ({ page, request }) => {
   await signIn(page);
   await page.goto('/settings');

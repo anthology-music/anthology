@@ -136,6 +136,7 @@ async def test_first_check_computes_the_time_then_runs_once(
     assert row.next_run_at == utc(2026, 10, 25, 2)  # 03:00 CET after the clock change
 
 
+@pytest.mark.scenario("jobs > Scheduled maintenance > Nightly run")
 async def test_two_processes_create_exactly_one_job(settings: Settings, tmp_path: Path) -> None:
     async with await admin_app(settings, tmp_path) as app, client_for(app) as client:
         await setup_admin(client)
@@ -234,6 +235,8 @@ async def test_migration_creates_the_maintenance_schedule(engine) -> None:
 # --- API ---------------------------------------------------------------------------------------
 
 
+@pytest.mark.scenario("jobs > Maintenance configuration > Change the schedule")
+@pytest.mark.scenario("jobs > Maintenance configuration > Editor")
 async def test_schedule_api_defaults_change_and_roles(settings: Settings, tmp_path: Path) -> None:
     settings = settings.model_copy(update={"time_zone": "Europe/Berlin"})
     async with await admin_app(settings, tmp_path) as app, client_for(app) as client:

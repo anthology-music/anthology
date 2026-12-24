@@ -1,0 +1,70 @@
+name: traceability
+
+# Every scenario of the specs has a test that names it, or is in the list of known gaps
+# (docs/testing.md). No path filters and every base branch: the job can be a required status for
+# main. The push run catches two pull requests that are each green and break together.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: traceability-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scenario-traceability:
+    # The name of the required status; keep it stable.
+    name: scenario traceability
+    # GitHub-hosted standard runner only (see AGENTS.md, CI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/traceability
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # A pull request is checked out as its merge commit; its first parent is the base.
+          fetch-depth: 2
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.0"
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Scenarios and their tests
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          uv sync --frozen
+          if [ "$EVENT" = pull_request ]; then
+            git rev-parse --verify --quiet HEAD^2 >/dev/null ||
+              { echo "not a merge commit: the base of the pull request is unknown"; exit 1; }
+            uv run traceability check --base HEAD^1 --summary "$GITHUB_STEP_SUMMARY"
+          else
+            uv run traceability check --no-base --summary "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Lint and test the tool
+        if: ${{ !cancelled() }}
+        run: |
+          uv sync --frozen
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run pytest
+
+      - name: Validate the specs
+        if: ${{ !cancelled() }}
+        working-directory: .
+        env:
+          OPENSPEC_TELEMETRY: "0"
+        run: npx -y @fission-ai/openspec@1.14.3 validate --all --strict

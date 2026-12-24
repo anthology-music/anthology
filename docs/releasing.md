@@ -17,7 +17,10 @@ release is a pre-release.
 4. **Manual:** the user manual describes the release in English and German (it is published with
    the tag; see `manual/`).
 5. **Pull request:** merge the changes above into `main` with green CI.
-6. **Tag:** on the merged `main`: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+6. **Acceptance before the tag:** run the entries "before the tag" of the
+   [acceptance checklist](acceptance/checklist.md) with the image of the release commit or of a
+   release candidate. A failed entry blocks the release.
+7. **Tag:** on the merged `main`: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
 ## What the tag does
 
@@ -37,6 +40,9 @@ The workflow `images` (`.github/workflows/images.yml`):
   and an installation from the Compose package (`deploy/smoke-test.sh http://localhost:8400`),
   also on an SELinux host (Fedora): the CI smoke tests run on Ubuntu without SELinux.
 - Settings › About Anthology of the installation shows `X.Y.Z` and the commit.
+- Run the entries "after the release" of the [acceptance checklist](acceptance/checklist.md) and
+  commit the result of all entries as `docs/acceptance/X.Y.Z.md` in a pull request
+  ([template](acceptance/result-template.md)).
 
 ## Once per repository
 

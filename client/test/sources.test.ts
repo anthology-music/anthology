@@ -172,6 +172,8 @@ const unavailable = service('tidal', {
 });
 
 describe('sources', () => {
+  // @scenario sources > Source adapters > Adding a new source
+  // @scenario sources > Search and links > Pasting a link
   it('searches the available sources and shows the tracks with their duplicate status', async () => {
     const { wrapper, socket, bodies } = await page('/streaming');
     await serveServices(socket, [service('fake', { name: 'Fake' }), unavailable]);
@@ -200,6 +202,7 @@ describe('sources', () => {
     expect(wrapper.find('[data-testid="resolved-selected"]').text()).toContain('2 ausgewählt');
   });
 
+  // @scenario sources > Search and links > Link of no available source
   it('opens links and reports links no source can open', async () => {
     const { wrapper, socket, bodies } = await page('/streaming');
     await serveServices(socket, [service('fake')]);
@@ -222,6 +225,7 @@ describe('sources', () => {
     ]);
   });
 
+  // @scenario sources > Source status > Listener checks why Tidal is missing
   it('shows every user why a source is missing, only in the opened status', async () => {
     const { wrapper, socket } = await page('/streaming', 'listener');
     await serveServices(socket, [service('fake', { name: 'Fake' }), unavailable]);
@@ -241,6 +245,8 @@ describe('sources', () => {
     ).toContain('Verfügbar');
   });
 
+  // @scenario sources > Source service login > Login entered
+  // @scenario sources > Source service login > Stored fields masked
   it('shows stored login fields masked and changes only what is entered', async () => {
     const { wrapper, socket, bodies } = await page('/settings', 'admin', true);
     await serveServices(socket, [unavailable]);
@@ -341,6 +347,8 @@ describe('sources', () => {
 
     afterEach(() => vi.useRealTimers());
 
+    // @scenario sources > Device login > Login confirmed
+    // @scenario sources > Device login > Link without a separate code
     it('shows the link without an empty code and reports the confirmation', async () => {
       const { find, server, wrapper } = await deviceSettings();
       expect(find('login').exists()).toBe(false);
@@ -366,6 +374,7 @@ describe('sources', () => {
       wrapper.unmount();
     });
 
+    // @scenario sources > Device login > Login expired
     it.each([
       ['expired', 'abgelaufen'],
       ['denied', 'abgelehnt'],
@@ -403,6 +412,8 @@ describe('sources', () => {
         toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
       });
 
+    // @scenario sources > Source service logout > Service unreachable
+    // @scenario sources > Source service logout > Service without logout
     it.each([
       ['ended', 'Abgemeldet.'],
       ['pending', 'sobald er antwortet'],
@@ -421,6 +432,7 @@ describe('sources', () => {
       await vi.waitFor(() => expect(find('login-message').text()).toContain('fehlgeschlagen'));
     });
 
+    // @scenario sources > Source service logout > Old session cannot be ended
     it('keeps saying that a logout is outstanding until it got through', async () => {
       const shown = await deviceSettings(device({ logged_in: null }), pending(), 'pending');
       const { find, server, socket } = shown;
@@ -453,6 +465,7 @@ describe('sources', () => {
       },
     );
 
+    // @scenario sources > Device login > Cancelling fails
     it('shows a failed cancel and the login that is still pending', async () => {
       const { find, server } = await deviceSettings();
       server.cancel = () => json({ detail: 'unreachable' }, 502);
@@ -492,6 +505,7 @@ describe('sources', () => {
       expect(find('device-outcome').text()).toContain('noch keine Anmeldung');
     });
 
+    // @scenario sources > Device login > Unknown login method
     it.each([
       ['an unknown login method', { login_method: 'carrier-pigeon' }],
       ['an incompatible service', { problem: 'incompatible' }],

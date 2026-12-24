@@ -158,6 +158,20 @@ async def test_tasks_wait_while_logged_out_and_can_be_cancelled(tmp_path: Path) 
     assert gone.json()["state"] == "failed" and unknown.status_code == 404
 
 
+async def test_held_tasks_write_no_further_track(tmp_path: Path) -> None:
+    order = {"tracks": ["track:201", "track:202"], "target": str(tmp_path / "order")}
+    async with client(ffmpeg="no-ffmpeg-here") as service:
+        await service.post("/test/hold", json={"after": 0})
+        task_id = (await service.post("/v1/download", json=order)).json()["task_id"]
+        await asyncio.sleep(0.3)
+        held = (await service.get(f"/v1/tasks/{task_id}")).json()
+        await service.post("/test/hold", json={"after": None})
+        done = await wait_done(service, task_id)
+
+    assert [item["state"] for item in held["items"]] == ["running", "queued"]
+    assert done["state"] == "done"
+
+
 async def test_search_and_resolve() -> None:
     async with client() as service:
         found = (await service.post("/v1/search", json={"query": "polar", "page_size": 2})).json()

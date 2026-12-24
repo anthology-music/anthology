@@ -115,6 +115,7 @@ describe('jobs view', () => {
     expect(wrapper.find('[data-testid="job-a"] .job-status__text').text()).toBe('Fertig');
   });
 
+  // @scenario jobs > Attribution > Shared job list
   it('shows each job with creator, count, progress and status as icon plus text', async () => {
     const { wrapper, socket } = await streamingPage('admin');
     const sub = subscription(socket, 'jobs')!.sub;

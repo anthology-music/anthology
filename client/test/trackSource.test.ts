@@ -29,6 +29,7 @@ const track = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe('track source', () => {
+  // @scenario sources > Downloads enter the library > Source shown
   it('shows where a downloaded track comes from and when it was retrieved', async () => {
     fakeServices();
     const wrapper = await mountWithApp(TrackRow, {

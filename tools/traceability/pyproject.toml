@@ -1,0 +1,43 @@
+[project]
+name = "anthology-traceability"
+version = "0.1.0"
+description = "Compares the scenarios of the specs with the tests that name them"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+traceability = "anthology_traceability.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "ruff>=0.17.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["anthology_traceability"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "RUF"]
+# The en dash separates scenario and reason in the acceptance checklist.
+allowed-confusables = ["–"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["anthology_traceability", "conftest"]
+
+[tool.ruff.lint.per-file-ignores]
+# git with fixed arguments (S603, S607); asserts in tests (S101).
+"anthology_traceability/base.py" = ["S603", "S607"]
+"tests/**" = ["S101", "S603", "S607"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

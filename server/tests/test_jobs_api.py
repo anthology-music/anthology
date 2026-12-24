@@ -101,6 +101,8 @@ async def test_creator_pauses_resumes_and_cancels(demo_client: AsyncClient) -> N
     assert cancelled.json()["status"] == "cancelled"
 
 
+@pytest.mark.scenario("jobs > Job control rights > Another user tries to cancel")
+@pytest.mark.scenario("jobs > Job control rights > Admin cancels any job")
 async def test_other_editors_cannot_control_a_job_but_admins_can(
     demo_client: AsyncClient,
 ) -> None:
@@ -134,6 +136,7 @@ async def test_resuming_a_running_job_is_rejected(demo_client: AsyncClient) -> N
 # --- streams ---------------------------------------------------------------------------
 
 
+@pytest.mark.scenario("jobs > Attribution > Shared job list")
 async def test_jobs_stream_shows_newest_first_with_creator_and_counters(
     demo_app: FastAPI, demo_client: AsyncClient
 ) -> None:

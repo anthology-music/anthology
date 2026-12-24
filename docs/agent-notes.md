@@ -17,7 +17,7 @@ across sessions goes here, so every agent and every maintainer sees the same sta
 
 ## Current state
 
-_Last updated: 2026-12-23_
+_Last updated: 2026-12-24_
 
 - **Milestone 1 (Foundation)** is implemented: server skeleton, sync protocol with progressive
   loading, users and devices, jobs (core and view), client foundation with sign-in, sync layer and
@@ -107,6 +107,14 @@ _Last updated: 2026-12-23_
   logged-out source waits instead of failing; a cancelled order imports its downloaded tracks
   and its incomplete files are always deleted. It uses migration `0026`; `publishers-core` has
   to take the next one.
+- **Archived:** `test-traceability`: tests name the
+  scenarios they prove (`docs/testing.md`), `tools/traceability/` checks it in CI, and
+  `tools/traceability/gaps.txt` lists the scenarios without a test (it only gets shorter; the
+  first references are in `sources` and `jobs`). Decided with the maintainer: a corrected heading
+  moves its entry without a test, a failed acceptance entry before the tag blocks a release, and
+  the maintainer makes the job `scenario traceability` a required status on `main`. Cover all
+  scenarios of a requirement that a change touches. Open changes planned without references (such
+  as `publishers-core`) add them with their implementation.
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).
   `effective-quality-duplicate-checks` covers CD import and sources only; it waits for them.
 
@@ -146,6 +154,8 @@ _Last updated: 2026-12-23_
   without it, deleting many rows scans the referencing table once per row.
 - Right after a bulk load PostgreSQL has no statistics; avoid correlated `UPDATE`s over large
   fresh tables (compute values while loading instead).
+- A `.venv` created outside the dev container may not run in it (missing `libpython`); leave it
+  and set `UV_PROJECT_ENVIRONMENT` to a scratch folder.
 - `pkill -f <pattern>` also matches the shell running it when the pattern is in the command.
 - No `session.begin_nested()` (savepoints): with aiosqlite they left a transaction open and
   other writers ran into "database is locked". Validate first, then write.
