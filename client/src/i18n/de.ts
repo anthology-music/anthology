@@ -79,7 +79,8 @@ export default {
       total: 'Gesamt',
       done: 'Fertig',
       running: 'Laufen',
-      waiting: 'Wartend',
+      queued: 'Wartend',
+      paused: 'Pausiert',
       failed: 'Fehler',
     },
     status: {
