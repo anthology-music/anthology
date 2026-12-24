@@ -15,8 +15,8 @@ Start after `source-device-login` is merged.
 
 ## 3. CI and coverage
 
-- [ ] 3.1 Workflow `traceability.yml` (design decision 7) with the report as summary; verify with a run of this pull request, and with a temporary pull request against its branch that adds a gap and fails
-- [ ] 3.2 Coverage of server and client in the job summaries, its output ignored by Git and Prettier; check the licenses of the new development dependencies and their transitive packages by hand and record the result in the pull request; verify that the jobs stay within their time limits
+- [x] 3.1 Workflow `traceability.yml` (design decision 7) with the report as summary; verify with a run of this pull request, and with a temporary pull request against its branch that adds a gap and fails
+- [x] 3.2 Coverage of server and client in the job summaries, its output ignored by Git and Prettier; check the licenses of the new development dependencies and their transitive packages by hand and record the result in the pull request; verify that the jobs stay within their time limits
 
 ## 4. Acceptance
 
