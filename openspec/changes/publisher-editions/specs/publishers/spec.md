@@ -87,7 +87,7 @@ Once a day the system SHALL search works of type arrangement, medley or adaptati
 - **THEN** the daily run searches them at the second one
 
 #### Scenario: Publisher not reachable
-- **WHEN** three searches in a row fail at a publisher
+- **WHEN** three searches in a row fail because the publisher cannot be reached or refuses requests
 - **THEN** the run stops asking this publisher, and the works not searched stay due
 
 ### Requirement: Matching products
