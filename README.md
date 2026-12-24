@@ -69,6 +69,10 @@ Then open `http://<host>:8400`. Details (volumes, backups, HTTPS, updates): [`do
 
 All signed-in users of an installation can see and play all stored sheet music (scores and parts); there is no public sharing. As an operator you are responsible for the legal conditions of the sheet music you store (e.g. licences from publishers) and must restrict who gets an account accordingly.
 
+## Security
+
+Please report vulnerabilities privately, as described in [`SECURITY.md`](SECURITY.md), not in a public issue.
+
 ## License
 
 MIT – see [`LICENSE`](LICENSE). Components with copyleft licenses run in their own containers under `services/` with their own licenses – see `docs/adr/0004-license.md` and `docs/adr/0005-containers-podman.md`.

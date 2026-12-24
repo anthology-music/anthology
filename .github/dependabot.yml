@@ -1,0 +1,54 @@
+# Version updates once a week, minor and patch updates of an ecosystem in one pull request.
+# An update of the server, the client or the manual may also need
+# `tools/licenses/generate.py` (THIRD_PARTY_LICENSES.md, checked by the workflow `licenses`).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - "/"
+      - "/.github/actions/*"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "ci"
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: uv
+    directories:
+      - "/server"
+      - "/services/tagger"
+      - "/tools/fake-raumfeld"
+      - "/tools/fake-source-service"
+      - "/tools/library-generator"
+      - "/tools/traceability"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "build"
+      include: scope
+    groups:
+      python:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # The pnpm workspace: client, manual and packages share the lockfile in the root.
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "build"
+      include: scope
+    groups:
+      javascript:
+        patterns: ["*"]
+        update-types: [minor, patch]

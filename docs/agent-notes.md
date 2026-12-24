@@ -101,8 +101,8 @@ _Last updated: 2026-12-24_
   entities (separate from library artists). Milestone 4 continues with publishers
   (`publisher-adapters-core-split`).
 - **Archived:** `source-device-login`: device logins and
-  logout in the source service interface, needed by Tidal in `anthology-source-streamrip`
-  (next: implement the contract there and check it with a real login). Decided with the
+  logout in the source service interface, needed by Tidal in `anthology-source-streamrip`,
+  which implements it. Decided with the
   maintainer: tokens stay in the service, in a state volume of its own; an order of a
   logged-out source waits instead of failing; a cancelled order imports its downloaded tracks
   and its incomplete files are always deleted. It uses migration `0026`; `publishers-core` has
@@ -112,7 +112,7 @@ _Last updated: 2026-12-24_
   `tools/traceability/gaps.txt` lists the scenarios without a test (it only gets shorter; the
   first references are in `sources` and `jobs`). Decided with the maintainer: a corrected heading
   moves its entry without a test, a failed acceptance entry before the tag blocks a release, and
-  the maintainer makes the job `scenario traceability` a required status on `main`. Cover all
+  the maintainer makes the checks listed in `docs/testing.md` (CI) required on `main`. Cover all
   scenarios of a requirement that a change touches. Open changes planned without references (such
   as `publishers-core`) add them with their implementation.
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).

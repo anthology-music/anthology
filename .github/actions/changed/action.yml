@@ -1,0 +1,42 @@
+name: Changed paths
+description: >-
+  Tells whether a pull request changes one of the given paths. Workflows with required checks
+  start on every pull request and skip their jobs with this result: a workflow that a path filter
+  keeps from starting would leave its required check pending and block the merge. Needs a checkout
+  with fetch-depth 2. On other events the result is always true.
+inputs:
+  paths:
+    description: Git glob patterns, one per line (`server/**`)
+    required: true
+outputs:
+  run:
+    description: "`true` if the jobs of the workflow have to run, otherwise `false`"
+    value: ${{ steps.changed.outputs.run }}
+runs:
+  using: composite
+  steps:
+    - id: changed
+      shell: bash
+      env:
+        PATHS: ${{ inputs.paths }}
+      run: |
+        if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+          echo "run=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        # A pull request is checked out as its merge commit; its first parent is the base.
+        git rev-parse --verify --quiet HEAD^2 >/dev/null ||
+          { echo "not a merge commit: the base of the pull request is unknown"; exit 1; }
+        patterns=()
+        while IFS= read -r path; do
+          if [ -n "$path" ]; then patterns+=(":(top,glob)$path"); fi
+        done <<< "$PATHS"
+        [ "${#patterns[@]}" -gt 0 ] || { echo "no paths given"; exit 1; }
+        changed=$(git diff --name-only --no-renames HEAD^1 HEAD -- "${patterns[@]}")
+        if [ -n "$changed" ]; then
+          printf 'Changed paths of this workflow:\n%s\n' "$changed"
+          echo "run=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "No path of this workflow changed: its jobs are skipped."
+          echo "run=false" >> "$GITHUB_OUTPUT"
+        fi
