@@ -114,9 +114,9 @@ _Last updated: 2026-12-25_
   the maintainer makes the checks listed in `docs/testing.md` (CI) required on `main`. Cover all
   scenarios of a requirement that a change touches. Open changes planned without references
   add them with their implementation.
-- **In progress:** `publisher-registry` (registry, generic adapters, safe requests, test search,
-  settings section for admins, manual; branch `feat/publisher-registry`), the first half of the
-  former draft `publishers-core`; `publisher-editions` follows with the search for works.
+- **Publisher registry** is implemented (change `publisher-registry`: registry, generic adapters,
+  safe requests, test search, settings section for admins, manual). **Next:** `publisher-editions`,
+  the search for works with the registered publishers.
   Decided for `publisher-registry`: a `link` selector reads `href` by itself, and a failed test
   search after deactivating needs a new successful one. Decided with the maintainer for
   `publisher-editions`:
