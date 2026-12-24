@@ -20,7 +20,7 @@ The service keeps this login itself, in its own volume; without that volume you 
 
 While a login is pending, **Cancel** withdraws the link. If the service still reports no login shortly after you confirmed, choose **Log in again**.
 
-**Log out** deletes the stored values and ends the session in the service. If the service does not answer, the settings say that it is logged out as soon as it does; until then the source stays unavailable, and a new login is only possible once the old session has ended. Some services offer no logout: then the settings say that their session may still exist.
+**Log out** deletes the stored values and ends the session in the service. Until the service has confirmed the logout, the settings say so, the logout is repeated, the source stays unavailable, and a new login is only possible once the old session has ended. This happens if the service does not answer, or if it cannot delete its stored session; in the latter case, check that the state volume of the service is writable. Some services offer no logout: then the settings say that their session may still exist.
 
 While a source is logged out, its unfinished orders wait and continue by themselves after the next login.
 

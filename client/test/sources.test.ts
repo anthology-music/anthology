@@ -416,7 +416,7 @@ describe('sources', () => {
     // @scenario sources > Source service logout > Service without logout
     it.each([
       ['ended', 'Abgemeldet.'],
-      ['pending', 'sobald er antwortet'],
+      ['pending', 'noch nicht bestätigt; es wird wiederholt, sobald er antwortet, bis es gelingt'],
       ['may_exist', 'möglicherweise noch'],
     ])('logs out (session: %s)', async (session, text) => {
       const { find } = await deviceSettings(loggedIn(), pending(), session);

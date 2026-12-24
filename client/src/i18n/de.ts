@@ -927,7 +927,7 @@ export default {
       sessionMayExist:
         'Die gespeicherten Zugangsdaten sind gelöscht. Der Dienst hat das Abmelden nicht bestätigt; seine Sitzung besteht möglicherweise noch.',
       logoutPending:
-        'Die gespeicherten Zugangsdaten sind gelöscht. Abgemeldet wird der Dienst, sobald er antwortet.',
+        'Die gespeicherten Zugangsdaten sind gelöscht. Der Dienst hat das Abmelden noch nicht bestätigt; es wird wiederholt, sobald er antwortet, bis es gelingt.',
       logoutFailed: 'Das Abmelden ist fehlgeschlagen.',
       busy: 'Gerade läuft eine andere An- oder Abmeldung. Versuch es gleich noch einmal.',
       oldSession:

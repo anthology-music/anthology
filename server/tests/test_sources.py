@@ -440,11 +440,13 @@ async def test_device_login_is_refused_where_it_cannot_work(
 ANNA = {"fields": {"username": "anna", "password": "geheim"}}
 
 
-async def logged_in(app: FastAPI, client: AsyncClient, settings: Settings, method: str) -> tuple:
+async def logged_in(
+    app: FastAPI, client: AsyncClient, settings: Settings, method: str, **service
+) -> tuple:
     """A logged-in fake service of ``method``: admin, services, transport, row id, login path."""
     admin = await setup_admin(client)
     options = {"device_login": True} if method == "device" else {"login": "anna:geheim"}
-    services, transports = await connect(app, settings, {FAKE: fake(**options)})
+    services, transports = await connect(app, settings, {FAKE: fake(**options, **service)})
     (row,) = await rows(app, admin.access_token)
     path = f"/api/v1/sources/services/{row['id']}/login"
     if method == "device":
@@ -461,6 +463,11 @@ async def logged_in(app: FastAPI, client: AsyncClient, settings: Settings, metho
 async def confirm(transport: Swappable) -> None:
     async with httpx.AsyncClient(transport=transport, base_url=FAKE) as service:
         await service.post("/test/device-login", json={"outcome": "done"})
+
+
+async def session_storage(transport: Swappable, *, writable: bool) -> None:
+    async with httpx.AsyncClient(transport=transport, base_url=FAKE) as service:
+        await service.post("/test/session-storage", json={"writable": writable})
 
 
 async def session_of(transport: Swappable) -> bool:
@@ -572,6 +579,53 @@ async def test_a_login_is_refused_while_the_old_session_cannot_be_ended(
     await services.check(FAKE)
 
     assert (await state(app)).logout_pending is False
+    await services.stop()
+
+
+@pytest.mark.parametrize("method", ["fields", "device"])
+@pytest.mark.scenario("sources > Source service logout > Session cannot be deleted")
+async def test_a_session_that_cannot_be_deleted(
+    app: FastAPI, client: AsyncClient, settings: Settings, tmp_path: Path, method: str
+) -> None:
+    kept = {"session_file": tmp_path / "session"} if method == "device" else {}
+    admin, services, transport, _row_id, path = await logged_in(
+        app, client, settings, method, **kept
+    )
+    await session_storage(transport, writable=False)
+
+    answer = await client.delete(path, headers=admin.headers)
+    assert answer.json() == {"session": "pending"}
+    assert await session_of(transport) is False
+
+    if method == "device":  # the restarted service loads the session that is left
+        transport.app = fake(device_login=True, **kept)
+        await session_storage(transport, writable=False)
+        assert await session_of(transport) is True
+    for _check in range(2):
+        transport.calls.clear()
+        assert await services.check(FAKE) is False
+        marked = await state(app)
+        assert transport.session_calls() == ["POST /v1/logout"]
+        assert marked.logout_pending is True and marked.available is False
+        assert marked.problem == "login_missing"
+    assert await session_of(transport) is False
+
+    if method == "device":
+        refused = await client.post(f"{path}/device", headers=admin.headers)
+    else:
+        refused = await client.put(path, headers=admin.headers, json=ANNA)
+    shown = await client.get(path, headers=admin.headers)
+    assert refused.status_code == 502 and refused.json()["detail"] == "logout_incomplete"
+    assert shown.json()["logout_pending"] is True and await stored(app) is None
+
+    await session_storage(transport, writable=True)
+    transport.calls.clear()
+    await services.check(FAKE)
+
+    assert transport.session_calls() == ["POST /v1/logout"]
+    assert (await state(app)).logout_pending is False
+    if method == "device":
+        assert not kept["session_file"].exists()
     await services.stop()
 
 

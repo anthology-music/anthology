@@ -424,6 +424,8 @@ class SourceServices:
             result: SessionEnd = "ended"
         except SourceServiceError as error:
             logger.info("logout at %s failed: %s", row.url, error.code)
+            if error.code == "logout_incomplete":  # a stored session is left
+                raise
             logged_out = await self._reports_logged_out(row.url, lease)
             if error.status in (404, 405):  # no logout offered: nothing to repeat
                 result = "ended" if logged_out else "may_exist"

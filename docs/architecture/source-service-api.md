@@ -23,7 +23,7 @@ The end-to-end tests also use 8428, for a second fake service with a device logi
 ## Common rules
 
 - Requests and answers are JSON (`Content-Type: application/json`). Unknown fields are ignored on both sides, so a service may add fields; removing or changing a field needs `/v2`.
-- Errors answer with an HTTP status ≥ 400 and `{"error": "<code>", "message": "<text>"}`. Codes: `not_found` (unknown ref or task), `unsupported_link`, `login_required`, `login_failed`, `rate_limited` (with `retry_after` in seconds), `invalid_request`, `upstream_failed`.
+- Errors answer with an HTTP status ≥ 400 and `{"error": "<code>", "message": "<text>"}`. Codes: `not_found` (unknown ref or task), `unsupported_link`, `login_required`, `login_failed`, `rate_limited` (with `retry_after` in seconds), `invalid_request`, `upstream_failed`, `logout_incomplete` (only `POST /v1/logout`).
 - Qualities are named `best`, `flac_hires`, `flac_cd`, `aac_320`, `mp3_320`, `aac_256`, `opus_160`, `aac_128`.
 - An **offered quality** describes what a download would deliver: `format` (`flac`, `alac`, `aac`, `mp3`, `opus`, `vorbis`, `wav`), `lossless` (boolean), `bitrate_kbps` (lossy, else `null`), `sample_rate_hz`, `bit_depth` (lossless, else `null`).
 - Times are ISO 8601 with time zone.
@@ -94,7 +94,11 @@ The core applies these limits: `interval` is kept between 1 and 60 seconds, `use
 
 ### `POST /v1/logout`
 
-Ends the session, deletes everything stored of it, cancels a pending device login and answers `204`, also when the service is logged out. A logout always deletes the local session and answers `204`, also when the provider cannot be asked to revoke it. Required for `device`, recommended for `fields`. `404` or `405` means "not supported": the core tells the admin that the session may still exist and does not ask again. After any other failure the core keeps the source logged out and repeats the logout.
+Ends the session, deletes everything stored of it and cancels a pending device login. Required for `device`, recommended for `fields`.
+
+The service answers `204` only if nothing of the session is stored any more, also when the provider cannot be asked to revoke it and when the service was logged out already. If the stored session cannot be deleted (e.g. the state volume is read-only or broken), the service ends the session in its memory, reports `logged_in: false` and answers `500` with `logout_incomplete` and a `message`. Every further logout tries the deletion again, also when the service is logged out. As long as anything of the session is stored after a logout, the service answers `logout_incomplete`, whatever else failed; a failed revocation alone is still `204`.
+
+The core keeps a logout answered with `logout_incomplete` outstanding and repeats it, whatever `logged_in` says. `404` or `405` means "not supported": the core tells the admin that the session may still exist and does not ask again. After any other failure the core repeats the logout, unless `health` reports `logged_in: false` and no device login is pending.
 
 A logout does not cancel download tasks: they wait (`login_required`) and continue after the next login.
 
