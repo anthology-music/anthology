@@ -108,6 +108,56 @@ async def test_no_device_login_for_fields_and_logout() -> None:
     assert health["logged_in"] is False
 
 
+@pytest.mark.parametrize("method", ["fields", "device"])
+async def test_a_session_that_cannot_be_deleted(tmp_path: Path, method: str) -> None:
+    session = tmp_path / "session"
+    options = (
+        {"device_login": True, "session_file": session}
+        if method == "device"
+        else {"login": "anna:geheim"}
+    )
+    async with client(**options) as service:
+        await service.post("/test/session-storage", json={"writable": False})
+        nothing = await service.post("/v1/logout")
+        if method == "device":
+            await service.post("/v1/login/device")
+            await service.post("/test/device-login", json={"outcome": "done"})
+            await service.post("/v1/login/device")
+        else:
+            fields = {"username": "anna", "password": "geheim"}
+            await service.post("/v1/login", json={"fields": fields})
+        failed = await service.post("/v1/logout")
+        repeated = await service.post("/v1/logout")
+        health = (await service.get("/v1/health")).json()
+        if method == "device":
+            pending = (await service.get("/v1/login/device")).json()
+            assert pending["state"] == "none" and session.exists()
+        await service.post("/test/session-storage", json={"writable": True})
+        deleted = await service.post("/v1/logout")
+        await service.post("/test/session-storage", json={"writable": False})
+        again = await service.post("/v1/logout")
+
+    assert nothing.status_code == 204
+    for answer in (failed, repeated):
+        assert answer.status_code == 500 and answer.json()["error"] == "logout_incomplete"
+    assert health["logged_in"] is False
+    assert deleted.status_code == again.status_code == 204 and not session.exists()
+
+
+async def test_a_left_over_session_is_loaded_again(tmp_path: Path) -> None:
+    session = tmp_path / "session"
+    session.touch()
+    async with client(device_login=True, session_file=session) as service:
+        await service.post("/test/session-storage", json={"writable": False})
+        failed = await service.post("/v1/logout")
+    async with client(device_login=True, session_file=session) as service:
+        health = (await service.get("/v1/health")).json()
+        deleted = await service.post("/v1/logout")
+
+    assert failed.status_code == 500 and health["logged_in"] is True
+    assert deleted.status_code == 204 and not session.exists()
+
+
 async def wait_reason(service: httpx.AsyncClient, task_id: str, reason: str) -> dict:
     for _ in range(500):
         task = (await service.get(f"/v1/tasks/{task_id}")).json()

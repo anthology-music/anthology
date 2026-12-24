@@ -1,6 +1,7 @@
 import json
 import uuid
 
+import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -13,6 +14,8 @@ from anthology.core.changes import (
     record_change,
 )
 from anthology.db import create_sessionmaker
+
+pytestmark = pytest.mark.usefixtures("clean_db")
 
 
 async def test_change_and_audit_are_part_of_the_transaction(engine: AsyncEngine) -> None:

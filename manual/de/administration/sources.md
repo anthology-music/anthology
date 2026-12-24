@@ -20,7 +20,7 @@ Der Dienst merkt sich diese Anmeldung selbst, in seinem eigenen Volume; ohne die
 
 Solange eine Anmeldung läuft, zieht **Abbrechen** den Link zurück. Meldet der Dienst kurz nach deiner Bestätigung noch immer keine Anmeldung, wähle **Erneut anmelden**.
 
-**Abmelden** löscht die gespeicherten Werte und beendet die Sitzung im Dienst. Antwortet der Dienst nicht, sagen die Einstellungen, dass er abgemeldet wird, sobald er antwortet; bis dahin bleibt die Quelle nicht verfügbar, und eine neue Anmeldung ist erst möglich, wenn die alte Sitzung beendet ist. Manche Dienste bieten kein Abmelden: Dann sagen die Einstellungen, dass ihre Sitzung möglicherweise noch besteht.
+**Abmelden** löscht die gespeicherten Werte und beendet die Sitzung im Dienst. Solange der Dienst das Abmelden nicht bestätigt hat, sagen die Einstellungen das, das Abmelden wird wiederholt, die Quelle bleibt nicht verfügbar, und eine neue Anmeldung ist erst möglich, wenn die alte Sitzung beendet ist. Das passiert, wenn der Dienst nicht antwortet oder seine gespeicherte Sitzung nicht löschen kann; prüfe im zweiten Fall, ob das State-Volume des Dienstes beschreibbar ist. Manche Dienste bieten kein Abmelden: Dann sagen die Einstellungen, dass ihre Sitzung möglicherweise noch besteht.
 
 Solange eine Quelle abgemeldet ist, warten ihre unfertigen Bestellungen und laufen nach der nächsten Anmeldung von selbst weiter.
 

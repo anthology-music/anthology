@@ -120,11 +120,12 @@ async def test_unavailable_or_slow_tagger_plays_the_untagged_transcode(
     data = await _library(app, tmp_path)
     transcoder = app.state.transcoder
     transcoder.tagger = tagger
-    monkeypatch.setattr(transcoding, "TAGGING_TIMEOUT", 0.2)
     transcode = await _transcode(app, data["original"])
 
-    copy = await transcoder.tagged(transcode, data["track"].id)
-    transcoder.tagger = FakeTagger()
+    with monkeypatch.context() as short:
+        short.setattr(transcoding, "TAGGING_TIMEOUT", 0.2)
+        copy = await transcoder.tagged(transcode, data["track"].id)
+    transcoder.tagger = FakeTagger()  # with the usual time, also on a slow machine
     later = await transcoder.tagged(transcode, data["track"].id)
 
     assert copy is None

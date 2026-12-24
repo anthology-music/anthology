@@ -70,6 +70,10 @@ class DeviceLogin:
 @dataclass
 class State:
     logged_in: bool = False
+    # A session was stored since the last deletion (a session file is another copy of it).
+    stored: bool = False
+    # Tests: the stored session cannot be deleted.
+    storage_writable: bool = True
     device: DeviceLogin = field(default_factory=DeviceLogin)
     rate_limited_until: datetime | None = None
     tasks: dict[str, Task] = field(default_factory=dict)
@@ -245,7 +249,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if fields.get("username") != expected_user or fields.get("password") != expected_secret:
             state.logged_in = False
             raise ServiceError(401, "login_failed", "wrong user name or password")
-        state.logged_in = True
+        state.logged_in = state.stored = True
         return {"logged_in": True, "message": None}
 
     def device_login() -> DeviceLogin:
@@ -293,6 +297,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def logout() -> None:
         state.logged_in = False
         state.device.state = "none"
+        stored = state.stored or bool(session_file and session_file.exists())
+        if stored and not state.storage_writable:
+            raise ServiceError(500, "logout_incomplete", "the stored session cannot be deleted")
+        state.stored = False
         if session_file:
             session_file.unlink(missing_ok=True)
 
@@ -304,7 +312,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise ServiceError(409, "invalid_request", "no pending login")
         device.state = str(body.get("outcome", "done"))
         if device.state == "done":
-            state.logged_in = True
+            state.logged_in = state.stored = True
             if session_file:
                 session_file.touch()
         return device_answer(device)
@@ -313,6 +321,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def provider(body: dict[str, Any]) -> dict[str, Any]:
         state.provider_down = not body.get("reachable", True)
         return {"reachable": not state.provider_down}
+
+    @app.post("/test/session-storage")
+    async def session_storage(body: dict[str, Any]) -> dict[str, Any]:
+        state.storage_writable = bool(body.get("writable", True))
+        return {"writable": state.storage_writable}
 
     @app.post("/test/revoke-session")
     async def revoke_session() -> dict[str, Any]:

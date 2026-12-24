@@ -59,8 +59,9 @@ class LoginOut(BaseModel):
 
 
 class LogoutOut(BaseModel):
-    """What happened to the session in the service: ``ended``; ``pending``, the logout follows
-    once the service answers; ``may_exist``, the service offers no logout."""
+    """What happened to the session in the service: ``ended``; ``pending``, the logout is
+    repeated until the service confirms it (it cannot be reached, refuses it or could not delete
+    its stored session); ``may_exist``, the service offers no logout."""
 
     session: Literal["ended", "pending", "may_exist"]
 

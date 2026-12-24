@@ -923,7 +923,7 @@ const en: typeof de = {
       sessionMayExist:
         'The stored credentials are deleted. The service did not confirm the logout; its session may still exist.',
       logoutPending:
-        'The stored credentials are deleted. The service is logged out as soon as it answers.',
+        'The stored credentials are deleted. The service has not confirmed the logout yet; it is repeated as soon as the service answers, until it succeeds.',
       logoutFailed: 'The logout failed.',
       busy: 'Another login or logout is running. Try again in a moment.',
       oldSession:
