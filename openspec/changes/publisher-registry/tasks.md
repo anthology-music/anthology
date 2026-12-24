@@ -18,7 +18,7 @@ Every test names the scenario it proves (`docs/testing.md`).
 
 - [ ] 3.1 Adapter protocol and entry points, `structured_data` and `html_selectors` with validation and normalisation; verify the scenarios of "Generic adapters without code", "Adapter types > Configurable adapter without code" (existing gap) and unit tests for ISMN, duration, broken and deeply nested JSON-LD
 - [ ] 3.2 Registry service, REST API and stream `publishers.list`; verify the scenarios of "Publisher registry" and "Activation gate", all roles, a duplicate name and the audit entries
-- [ ] 3.3 Job `publisher_test` with waiting, time limit, cancellation, unexpected errors, masked addresses and a publisher deleted or changed meanwhile; verify the scenarios of "Test search", two processes starting a test at once, and that job titles and `job.items` contain neither an address nor the search term
+- [ ] 3.3 Job `publisher_test` with waiting, time limit, cancellation, unexpected errors, masked addresses and a publisher deleted or changed meanwhile; verify the scenarios of "Test search", a short overload after which the test continues and ends with hits, two processes starting a test at once, and that job titles and `job.items` contain neither an address nor the search term
 - [ ] 3.4 Update `docs/architecture/sync-protocol.md`, `server/AGENTS.md` (publisher adapters; outgoing requests to addresses entered by users go through `PublisherClient`), `docs/install.md` and the deployment files (`ANTHOLOGY_PUBLISHERS_PRIVATE_HOSTS`); regenerate `packages/api-types`
 
 ## 4. Client, manual and walkthrough

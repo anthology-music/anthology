@@ -76,7 +76,7 @@ The table keeps its name; `target` grows from 32 to 64 characters for `publisher
 
 `get(url)` returns a page or raises one of `RobotsDisallowed`, `Refused(reason)`, `NotMetadata`, `TooLarge`, `Overloaded(seconds)`, `Failed(reason)`, `Wait(seconds)`.
 
-**Every outcome is stored**, not only pages, because a job item that waited for its slot starts again from the beginning: without it, a redirect or an unusable page would be requested again on every run. Pages and redirects are kept for 30 days, refusals and failures for one hour. A stored outcome is answered again without a request; the caller can ask to ignore outcomes from before a point in time.
+**Every outcome is stored**, not only pages, because a job item that waited for its slot starts again from the beginning: without it, a redirect or an unusable page would be requested again on every run. Pages and redirects are kept for 30 days, refusals and failures for one hour. A stored outcome is answered again without a request; the caller can ask to ignore outcomes from before a point in time. `Wait` and `Overloaded` are not stored, also not for robots.txt: the moved slot already keeps every process away, and the address is requested again after the pause.
 
 Steps:
 
