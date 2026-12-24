@@ -16,12 +16,7 @@ covers > Manual covers are protected > Manual cover and new automatic cover
 covers > Placeholder > Album without cover
 covers > Sizes and delivery > Cover on Raumfeld
 covers > Sizes and delivery > Track list thumbnails
-jobs > Background execution > Client closes during download
-jobs > Live progress > Progress in the Streaming view
 jobs > Priority and throttling > Import running while browsing
-jobs > Scheduled maintenance > Run now while running
-jobs > Waiting without a slot > Waiting ends
-jobs > Waiting without a slot > Waiting job cancelled or paused
 library > Adopting referenced originals > Adopt by moving
 library > Adopting referenced originals > Checksum mismatch
 library > Adopting referenced originals > Hardlink is not an adoption
@@ -190,20 +185,9 @@ sheet-music > Playback with follow-along > Transposing instrument
 sheet-music > Practice mode > Practice with the band
 sheet-music > Preferred symbolic input > MusicXML upload
 sheet-music > Sheets per work > Upload a clarinet part
-sources > Credential protection > Device login completed
-sources > Device login > Login cancelled
-sources > Device login session > Session revoked
-sources > Download orders > Other orders meanwhile
-sources > Duplicate check before download > Track already present
 sources > Initial sources > Core installation only
-sources > Initial sources > Tidal album order
 sources > Media mode > Spotify does not offer video
-sources > Optional source services > Incompatible interface version
-sources > Optional source services > Tidal service added later
-sources > Optional source services > Tidal service not installed
-sources > Search and links > Searching all sources
 sources > Source adapters > Capabilities from the service
-sources > Source status > Reasons not shown unasked
 sync-protocol > Authentication timeout > Silent connection
 sync-protocol > Backpressure > Slow mobile client
 sync-protocol > Change log retention > Retention elapsed

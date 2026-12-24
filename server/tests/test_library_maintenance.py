@@ -354,6 +354,7 @@ async def test_old_runs_are_pruned(app: FastAPI) -> None:
 # --- API ---------------------------------------------------------------------------------------
 
 
+@pytest.mark.scenario("jobs > Scheduled maintenance > Run now while running")
 async def test_run_and_confirm_api(app: FastAPI, library: Path) -> None:
     async with client_for(app) as client:
         owner = await setup_admin(client)
@@ -367,6 +368,7 @@ async def test_run_and_confirm_api(app: FastAPI, library: Path) -> None:
             f"/api/v1/maintenance/runs/{running.id}/confirm", headers=owner.headers
         )
         await run_job(app, uuid.UUID(started.json()["job_id"]))
+        ended = await latest(app)
         unknown = await client.post(
             f"/api/v1/maintenance/runs/{uuid.uuid4()}/confirm", headers=owner.headers
         )
@@ -378,6 +380,8 @@ async def test_run_and_confirm_api(app: FastAPI, library: Path) -> None:
     assert started.status_code == 202 and started.json()["job_id"]
     assert again.status_code == 409 and again.json()["detail"] == "maintenance_running"
     assert running.trigger == MaintenanceTrigger.MANUAL
+    # The refused request left the active run alone: it ends normally.
+    assert ended.id == running.id and ended.finished_at is not None
     assert not_held.status_code == 409 and not_held.json()["detail"] == "not_held"
     assert unknown.status_code == 404
     assert editor_confirm.status_code == 403

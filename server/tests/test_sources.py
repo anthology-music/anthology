@@ -290,6 +290,130 @@ async def test_device_login_ends_and_roles(
     await services.stop()
 
 
+@pytest.mark.scenario("sources > Device login > Login cancelled")
+async def test_a_cancelled_login_link_is_dead_for_every_admin(
+    app: FastAPI, client: AsyncClient, settings: Settings
+) -> None:
+    admin = await setup_admin(client)
+    await create_user(client, admin, "berta", role="admin")
+    second = await login(client, "berta")
+    services, transports = await connect(app, settings, {FAKE: fake(device_login=True)})
+    (row,) = await rows(app, admin.access_token)
+    path = f"/api/v1/sources/services/{row['id']}/login/device"
+
+    first = await client.post(path, headers=admin.headers)
+    await client.delete(path, headers=admin.headers)
+    async with httpx.AsyncClient(transport=transports[FAKE], base_url=FAKE) as service:
+        confirmed = await service.post("/test/device-login", json={"outcome": "done"})
+    await services.check(FAKE)
+    after_cancel = await state(app)
+    seen = [(await client.get(path, headers=a.headers)).json() for a in (admin, second)]
+    again = await client.post(path, headers=second.headers)
+    await confirm(transports[FAKE])
+    done = await client.get(path, headers=admin.headers)
+
+    assert confirmed.status_code == 409  # nothing is left to confirm
+    assert after_cancel.available is False and after_cancel.problem == "login_missing"
+    assert [(answer["state"], answer["verification_url"]) for answer in seen] == [
+        ("none", None)
+    ] * 2
+    assert again.json()["state"] == "pending"
+    assert again.json()["verification_url"] != first.json()["verification_url"]
+    assert done.json()["state"] == "done" and (await state(app)).available is True
+    await services.stop()
+
+
+@pytest.mark.scenario("sources > Credential protection > Device login completed")
+async def test_a_completed_login_answers_with_its_state_only(
+    app: FastAPI, client: AsyncClient, settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("DEBUG")
+    admin, services, transport, _row_id, path = await logged_in(app, client, settings, "device")
+    async with httpx.AsyncClient(transport=transport, base_url=FAKE) as service:
+        from_service = (await service.get("/v1/login/device")).json()
+    from_api = (await client.get(f"{path}/device", headers=admin.headers)).json()
+    # A service that breaks the contract: what it says too much goes no further.
+    transport.failing["GET /v1/login/device"] = (
+        200,
+        {**from_service, "access_token": "geheim-1", "device_code": "geheim-2"},
+    )
+    talkative = (await client.get(f"{path}/device", headers=admin.headers)).json()
+    row = await state(app)
+    kept = [str(getattr(row, column.key)) for column in SourceService.__table__.columns]
+
+    only_state = {
+        "state": "done",
+        "verification_url": None,
+        "user_code": None,
+        "expires_at": None,
+        "interval": None,
+        "message": None,
+    }
+    assert from_service == from_api == talkative == only_state
+    assert await stored(app) is None
+    assert "geheim" not in caplog.text and "geheim" not in " ".join(kept)
+    await services.stop()
+
+
+@pytest.mark.scenario("sources > Device login session > Session revoked")
+async def test_a_revoked_session_takes_the_source_out(
+    app: FastAPI, client: AsyncClient, settings: Settings
+) -> None:
+    admin, services, transport, row_id, _path = await logged_in(app, client, settings, "device")
+    await create_user(client, admin, "kid")
+    kid = await login(client, "kid")
+    async with httpx.AsyncClient(transport=transport, base_url=FAKE) as service:
+        await service.post("/test/revoke-session")
+    await services.check(FAKE)
+
+    search = await client.post(
+        "/api/v1/sources/search", headers=admin.headers, json={"query": "polar"}
+    )
+    link = await client.post(
+        "/api/v1/sources/resolve",
+        headers=admin.headers,
+        json={"url": "https://fake.example/album/1"},
+    )
+    order = await client.post(
+        "/api/v1/sources/orders",
+        headers=admin.headers,
+        json={"service": str(row_id), "ref": "album:1", "tracks": ["track:101"]},
+    )
+    (shown,) = await rows(app, kid.access_token)
+
+    assert search.json() == []
+    assert link.status_code == 422 and link.json()["detail"] == "no_source_for_link"
+    assert order.status_code == 409
+    assert shown["available"] is False and shown["problem"] == "login_missing"
+    await services.stop()
+
+
+@pytest.mark.scenario("sources > Optional source services > Tidal service not installed")
+@pytest.mark.scenario("sources > Optional source services > Tidal service added later")
+async def test_a_service_appears_with_the_configuration_alone(
+    app: FastAPI, client: AsyncClient, settings: Settings
+) -> None:
+    admin = await setup_admin(client)
+    tidal = fake(id="streamrip", name="Tidal")
+
+    async def start(fakes: dict[str, FastAPI]) -> tuple[list[str], list[int]]:
+        """The sources after a start with ``fakes``, and the results each finds."""
+        services, _ = await connect(app, settings, fakes)
+        shown = [row["name"] for row in await rows(app, admin.access_token) if row["available"]]
+        found = await client.post(
+            "/api/v1/sources/search", headers=admin.headers, json={"query": "polar"}
+        )
+        await services.stop()
+        return shown, [len(answer["results"]) for answer in found.json()]
+
+    without = await start({FAKE: fake()})
+    added = await start({FAKE: fake(), OTHER: tidal})
+    removed = await start({FAKE: fake()})
+
+    assert without == removed == (["Fake"], [4])
+    assert added == (["Fake", "Tidal"], [4, 4])
+
+
 @pytest.mark.parametrize(
     ("answer", "state"),
     [
