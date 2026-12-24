@@ -22,6 +22,7 @@ updates:
     directories:
       - "/server"
       - "/services/tagger"
+      - "/tools/fake-publisher"
       - "/tools/fake-raumfeld"
       - "/tools/fake-source-service"
       - "/tools/library-generator"

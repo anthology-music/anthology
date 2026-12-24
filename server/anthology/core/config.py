@@ -10,6 +10,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
 SERVER_ROOT = Path(__file__).resolve().parents[2]
+# Sent to other services, so that their operators can find the software's authors.
+PROJECT_URL = "https://github.com/anthology-music/anthology"
 
 
 class Settings(BaseSettings):
@@ -89,6 +91,9 @@ class Settings(BaseSettings):
     # Size limit of the cover thumbnails (spec: covers, Sizes and delivery).
     thumbnail_cache_mb: float = 512.0
     omr_url: str = ""
+    # Hosts (host or host:port), comma-separated, that publishers may use although their
+    # addresses are not public (spec: publishers, Protection of the internal network).
+    publishers_private_hosts: str = ""
     source_services: str = ""
 
     @model_validator(mode="after")

@@ -9,11 +9,13 @@ dependencies = [
     "alembic>=1.20.0",
     "argon2-cffi>=25.1.0",
     "asyncpg>=0.32.0",
+    "beautifulsoup4>=4.13",
     "cryptography>=48.0.0",
     "fastapi>=0.143.0",
     "httpx>=0.28.1",
     "numpy>=2.5.4",
     "pillow>=12.0.0",
+    "protego>=0.4",
     "pydantic-settings>=2.15.0",
     "pyjwt>=2.15.1",
     "sqlalchemy[asyncio]>=2.1.4",
@@ -29,8 +31,14 @@ anthology = "anthology.cli:main"
 [project.entry-points."anthology.outputs"]
 raumfeld = "anthology.playback.outputs.raumfeld:RaumfeldAdapter"
 
+# Publisher adapters (spec: publishers, Generic adapters without code); plugins register here too.
+[project.entry-points."anthology.publishers"]
+structured_data = "anthology.publishers.adapters.structured_data:StructuredDataAdapter"
+html_selectors = "anthology.publishers.adapters.html_selectors:HtmlSelectorsAdapter"
+
 [dependency-groups]
 dev = [
+    "anthology-fake-publisher",
     "anthology-fake-raumfeld",
     "anthology-fake-source",
     "anthology-library-generator",
@@ -77,6 +85,7 @@ source = ["anthology"]
 concurrency = ["greenlet", "thread"]
 
 [tool.uv.sources]
+anthology-fake-publisher = { path = "../tools/fake-publisher", editable = true }
 anthology-fake-raumfeld = { path = "../tools/fake-raumfeld", editable = true }
 anthology-fake-source = { path = "../tools/fake-source-service", editable = true }
 anthology-library-generator = { path = "../tools/library-generator", editable = true }

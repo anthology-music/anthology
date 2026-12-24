@@ -1,4 +1,4 @@
-"""Lookup cache and the shared request schedule per external service (spec: metadata-lookup)."""
+"""Lookup cache and identified entities (spec: metadata-lookup)."""
 
 import uuid
 from datetime import datetime
@@ -22,15 +22,6 @@ class LookupCache(Base):
     response_json: Mapped[str | None] = mapped_column(Text)
     fetched_at: Mapped[datetime] = mapped_column(UTCDateTime)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime, index=True)
-
-
-class LookupSchedule(Base):
-    """The next free request slot of a rate-limited service, shared by all server processes."""
-
-    __tablename__ = "lookup_schedule"
-
-    target: Mapped[str] = mapped_column(String(32), primary_key=True)
-    next_slot_at: Mapped[datetime] = mapped_column(UTCDateTime)
 
 
 class ExternalRef(Base):

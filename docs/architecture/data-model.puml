@@ -674,6 +674,7 @@ package "Sources & Jobs" {
     DUPLICATE_SCAN
     QUALITY_ANALYSIS
     PUBLISHER_SEARCH
+    PUBLISHER_TEST
     REVIEW_BULK
     TAGGING_BULK
     TAGGING_UNDO
@@ -922,14 +923,15 @@ package "Users & Devices" {
     +expiresAt : DateTime
   }
 
-  class LookupSchedule {
+  class RequestSlot <<table lookup_schedule>> {
     +target : String
     +nextSlotAt : DateTime
   }
-  note right of LookupSchedule
+  note right of RequestSlot
     Next free request slot per
-    rate-limited service, shared by
-    all server processes.
+    rate-limited target (a public
+    service or a publisher), shared
+    by all server processes.
   end note
 
   class ExternalRef {
@@ -1176,14 +1178,52 @@ package "Works & Publishers" {
   class Publisher {
     +id : UUID
     +name : String
+    +sortName : String
     +country : String [0..1]
-    +website : String [0..1]
-    +adapterType : PublisherAdapterType
+    +website : String
+    +adapterType : String
     +adapterConfigJson : String
     +profileRef : String [0..1]
     +active : Boolean
     +rateLimitPerMin : Integer
     +lastQueriedAt : DateTime [0..1]
+    +configVersion : Integer
+    +termsConfirmedAt : DateTime [0..1]
+  }
+  note right of Publisher
+    adapterType is the entry point name
+    of a publisher adapter (ADR 0011).
+    termsConfirmedBy refers to a User.
+  end note
+
+  class PublisherTest {
+    +jobId : UUID [0..1]
+    +queryTitle : String
+    +queryPerson : String [0..1]
+    +configVersion : Integer
+    +website : String
+    +adapterType : String
+    +adapterConfigJson : String
+    +startedAt : DateTime
+    +state : PublisherTestState
+    +code : String [0..1]
+    +detail : String [0..1]
+    +hitsJson : String
+    +requestsJson : String
+  }
+
+  class PublisherPage {
+    +urlHash : String
+    +url : String
+    +outcome : PageOutcome
+    +reason : String [0..1]
+    +status : Integer [0..1]
+    +redirectUrl : String [0..1]
+    +contentType : String [0..1]
+    +body : Bytes [0..1]
+    +robots : String [0..1]
+    +fetchedAt : DateTime
+    +expiresAt : DateTime
   }
 
   class Publication {
@@ -1228,12 +1268,21 @@ package "Works & Publishers" {
     LINK
   }
 
-  enum PublisherAdapterType {
-    STRUCTURED_DATA
-    HTML_SELECTORS
-    PLUGIN
-    LLM
-    CSV_IMPORT
+  enum PublisherTestState {
+    RUNNING
+    OK
+    NOTHING_FOUND
+    FAILED
+  }
+
+  enum PageOutcome {
+    PAGE
+    REDIRECT
+    ROBOTS_DISALLOWED
+    REFUSED
+    NOT_METADATA
+    TOO_LARGE
+    FAILED
   }
 
   enum Confidence {
@@ -1539,6 +1588,9 @@ Recording "1" -- "0..*" RecordingWork
 RecordingWork "0..*" -- "1" Work
 Work "1" *-- "0..*" WorkCredit
 WorkCredit "0..*" -- "1" Person
+Publisher "1" *-- "0..1" PublisherTest : last >
+Publisher "1" *-- "0..*" PublisherPage
+Publisher "0..*" -- "0..1" User : terms confirmed by >
 Publisher "1" *-- "0..*" Publication
 Publication "0..*" -- "1" Work : edition of >
 ReviewItem "0..*" -- "0..1" User : decided by >

@@ -10,12 +10,13 @@ from fastapi import FastAPI
 from sqlalchemy import delete, select, update
 
 from anthology.core.config import Settings
+from anthology.core.request_slots import RequestSlot
 from anthology.db.types import utcnow
 from anthology.jobs.models import Job, JobStatus
 from anthology.library import service as library
 from anthology.library.models import Recording
 from anthology.metadata_lookup import refresh
-from anthology.metadata_lookup.models import ExternalRef, LookupCache, LookupSchedule
+from anthology.metadata_lookup.models import ExternalRef, LookupCache
 from anthology.metadata_lookup.service import LookupService
 from anthology.review.models import ReviewItem, ReviewType
 from anthology.tagging import service as tagging
@@ -40,7 +41,7 @@ def web() -> FakeWeb:
 async def lookups(app: FastAPI, settings: Settings, web: FakeWeb):
     async with app.state.sessionmaker() as session, session.begin():
         await session.execute(delete(LookupCache))
-        await session.execute(update(LookupSchedule).values(next_slot_at=web.clock()))
+        await session.execute(update(RequestSlot).values(next_slot_at=web.clock()))
     service = LookupService(
         settings,
         app.state.sessionmaker,

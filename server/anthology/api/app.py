@@ -44,6 +44,11 @@ from anthology.playback.outputs import api as outputs_api
 from anthology.playback.outputs import streams as outputs_streams
 from anthology.playback.outputs.player import Media
 from anthology.playback.outputs.registry import Outputs, load_adapters, media_base
+from anthology.publishers import api as publishers_api
+from anthology.publishers import jobs as publishers_jobs
+from anthology.publishers.adapters.base import load_adapters as load_publisher_adapters
+from anthology.publishers.service import PublisherAccess
+from anthology.publishers.streams import PublishersStream
 from anthology.quality_analysis import api as quality_analysis_api
 from anthology.quality_analysis import review as quality_review
 from anthology.quality_analysis import service as quality_analysis
@@ -88,6 +93,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     logging.basicConfig(level=settings.log_level)
     # Readiness checks inspect the migration state on every call; keep Alembic quiet.
     logging.getLogger("alembic").setLevel(logging.WARNING)
+    # httpx logs every requested URL at INFO; search URLs of publishers may contain keys.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -157,6 +164,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         app.state.outputs = outputs
         feed.subscribe(outputs.on_change)
+        publishers = PublisherAccess(sessionmaker, settings, app.state.publisher_adapters)
+        app.state.publishers = publishers
+        app.state.job_handlers.get(publishers_jobs.PublisherTestHandler.type).bind(publishers)
         sources = SourceServices(sessionmaker, settings, app.state.source_transport)
         app.state.sources = sources
         app.state.job_handlers.get(source_orders.JOB_TYPE).bind(sessionmaker, sources, settings)
@@ -233,12 +243,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await scheduler.stop()
             await runner.stop()
             await background.stop()
+            await publishers.aclose()  # after the runner: a test search may be running
             await tagger.aclose()
             await engine.dispose()
 
     app = FastAPI(title="Anthology", version=__version__, lifespan=lifespan)
     app.state.review_handlers = _review_handlers()
-    app.state.streams = _streams(settings, app.state.review_handlers)
+    app.state.publisher_adapters = load_publisher_adapters()
+    app.state.streams = _streams(settings, app.state.review_handlers, app.state.publisher_adapters)
     # Tests: HTTP transports of the source services (e.g. the fake service in process).
     app.state.source_transport = None
     # Tests: output adapters (e.g. Raumfeld against the fake host); None loads the installed.
@@ -264,6 +276,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(personal_data_api.router, prefix=API_PREFIX)
     app.include_router(sources_api.router, prefix=API_PREFIX)
     app.include_router(works_api.router, prefix=API_PREFIX)
+    app.include_router(publishers_api.router, prefix=API_PREFIX)
     if settings.web_dir is not None:
         mount_web(app, settings.web_dir)  # last: its fallback must not shadow API routes
     return app
@@ -326,6 +339,7 @@ def _job_handlers(settings: Settings) -> HandlerRegistry:
     registry.register(source_orders.SourceDownloadHandler())
     registry.register(covers_jobs.CoversFetchHandler())
     registry.register(works_jobs.WorksFetchHandler())
+    registry.register(publishers_jobs.PublisherTestHandler())
     for handler in library_import_jobs.HANDLERS:
         registry.register(handler())
     if settings.dev_demo:
@@ -356,13 +370,16 @@ def _review_handlers() -> review.HandlerRegistry:
     return registry
 
 
-def _streams(settings: Settings, review_handlers: review.HandlerRegistry) -> StreamRegistry:
+def _streams(
+    settings: Settings, review_handlers: review.HandlerRegistry, publisher_adapters: dict
+) -> StreamRegistry:
     registry = StreamRegistry()
     registry.register(UsersStream())
     registry.register(MyDevicesStream())
     registry.register(JobsStream())
     registry.register(JobItemsStream())
     registry.register(ServicesStream())
+    registry.register(PublishersStream(publisher_adapters))
     for stream in (
         *LIBRARY_STREAMS,
         *LIBRARY_IMPORT_STREAMS,

@@ -23,22 +23,22 @@ from typing import Any
 from urllib.parse import urlencode
 
 import httpx
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from anthology import __version__
-from anthology.core.config import Settings
+from anthology.core.config import PROJECT_URL, Settings
+from anthology.core.request_slots import Clock, Schedule, Sleep
 from anthology.core.services import Observation, ServiceState
 from anthology.db.types import utcnow
-from anthology.metadata_lookup.models import ExternalRef, LookupCache, LookupSchedule
+from anthology.metadata_lookup.models import ExternalRef, LookupCache
 
 logger = logging.getLogger(__name__)
 
 COVER_ART_ARCHIVE = "https://coverartarchive.org"
 ACOUSTID = "https://api.acoustid.org"
-PROJECT_URL = "https://github.com/anthology-music/anthology"
 
 # Requests per second of each rate-limited target (spec: Respectful use of public services).
 # The Cover Art Archive has no published limit; it gets the MusicBrainz rate to be safe.
@@ -84,10 +84,6 @@ class LookupResult:
     cached: bool
 
 
-Clock = Callable[[], datetime]
-Sleep = Callable[[float], Awaitable[None]]
-
-
 def user_agent(settings: Settings) -> str:
     """MusicBrainz asks for application, version and a contact."""
     return f"Anthology/{__version__} ( {settings.musicbrainz_contact or PROJECT_URL} )"
@@ -100,64 +96,6 @@ def request_text(path: str, params: dict[str, Any]) -> str:
 
 
 # --- rate limit and priority ---------------------------------------------------------------
-
-
-class Schedule:
-    """Reserves request slots per target in the database (shared by all processes).
-
-    A reservation moves ``next_slot_at`` with a compare-and-swap update, so two processes never
-    get the same slot, on PostgreSQL and SQLite alike.
-    """
-
-    def __init__(self, sessionmaker: async_sessionmaker, clock: Clock, sleep: Sleep) -> None:
-        self._sessionmaker = sessionmaker
-        self._clock = clock
-        self._sleep = sleep
-
-    async def wait_for_slot(self, target: str) -> None:
-        interval = timedelta(seconds=1 / RATES[target])
-        while True:
-            current = await self._next_slot(target)
-            now = self._clock()
-            slot = max(now, current)
-            if await self._swap(target, current, slot + interval):
-                break
-        wait = (slot - now).total_seconds()
-        if wait > 0:
-            await self._sleep(wait)
-
-    async def back_off(self, target: str, seconds: float) -> None:
-        """Delay every process's next request to ``target`` (the service reported overload)."""
-        while True:
-            current = await self._next_slot(target)
-            later = self._clock() + timedelta(seconds=seconds)
-            if current >= later or await self._swap(target, current, later):
-                return
-
-    async def _next_slot(self, target: str) -> datetime:
-        async with self._sessionmaker() as session, session.begin():
-            row = await session.get(LookupSchedule, target, populate_existing=True)
-            if row is not None:
-                return row.next_slot_at
-            # The migration creates every target's row; recreate it if it was removed.
-            insert = pg_insert if session.bind.dialect.name == "postgresql" else sqlite_insert
-            await session.execute(
-                insert(LookupSchedule)
-                .values(target=target, next_slot_at=self._clock())
-                .on_conflict_do_nothing(index_elements=["target"])
-            )
-            return (
-                await session.get_one(LookupSchedule, target, populate_existing=True)
-            ).next_slot_at
-
-    async def _swap(self, target: str, expected: datetime, new: datetime) -> bool:
-        async with self._sessionmaker() as session, session.begin():
-            result = await session.execute(
-                update(LookupSchedule)
-                .where(LookupSchedule.target == target, LookupSchedule.next_slot_at == expected)
-                .values(next_slot_at=new)
-            )
-            return result.rowcount == 1
 
 
 class Turns:
@@ -187,7 +125,7 @@ class Turns:
             if future.done():  # the caller gave up
                 continue
             try:
-                await self._schedule.wait_for_slot(self.target)
+                await self._schedule.wait_for_slot(self.target, 1 / RATES[self.target])
             except Exception as error:
                 if not future.done():
                     future.set_exception(LookupFailed(f"no request slot: {error}"))

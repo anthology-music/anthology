@@ -146,11 +146,8 @@ playback > Resume > Reload during playback
 playback > Server-side control of network outputs > Client closed during Raumfeld playback
 playback > Starting playback > Play from a track
 playback > Starting playback > Play next
-publishers > Adapter types > Configurable adapter without code
 publishers > Cost-aware fallback > Structured data available
-publishers > Fair use of publisher sites > Disallowed path
 publishers > LLM adapter safeguards > Evidence not on page
-publishers > Publisher registry > Test search
 publishers > Separate plugin package > Adapter package removed
 quality-analysis > Analysis on acquisition > Candidate analysed once
 quality-analysis > Analysis on acquisition > New album without duplicates

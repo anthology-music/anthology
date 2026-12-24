@@ -32,6 +32,7 @@ jobs:
           paths: |
             manual/**
             docs/architecture/source-service-api.md
+            tools/fake-publisher/**
             pnpm-lock.yaml
             .github/workflows/pages.yml
             .github/actions/**

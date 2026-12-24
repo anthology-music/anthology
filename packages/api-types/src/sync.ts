@@ -54,6 +54,7 @@ export type WorkType = 'original' | 'arrangement' | 'medley' | 'adaptation';
 export type CreditRole = 'composer' | 'lyricist' | 'arranger';
 export type RelationType = 'arrangement_of' | 'medley_contains' | 'part_of';
 export type Origin = 'musicbrainz' | 'user';
+export type TestState = 'running' | 'ok' | 'nothing_found' | 'failed';
 
 export interface SyncProtocol {
   client?: ClientMessage;
@@ -103,6 +104,7 @@ export interface SyncProtocol {
     'works.person'?: PersonRow;
     'works.person.works'?: PersonWorkRow;
     'search.works'?: WorkRow;
+    'publishers.list'?: PublisherRow;
   };
   /**
    * Typed content of untyped row fields (e.g. review evidence).
@@ -705,6 +707,19 @@ export interface PersonWorkRow {
   key: unknown[];
   role: CreditRole;
   work: WorkRow;
+}
+export interface PublisherRow {
+  id: string;
+  key: unknown[];
+  name: string;
+  country: string | null;
+  website: string;
+  adapter_type: string;
+  status: 'active' | 'inactive' | 'unavailable';
+  rate_limit_per_min: number;
+  last_queried_at: string | null;
+  test_state: TestState | null;
+  test_code: string | null;
 }
 export interface RecordingMatchEvidence {
   subject: RecordingSide;
