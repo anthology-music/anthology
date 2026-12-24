@@ -642,3 +642,82 @@ test('a medley with an original from the library and a missing one', async ({ pa
   await page.goto(`/local/search?q=${encodeURIComponent('work:Frühling')}`);
   await expect(page.getByTestId('search-group-work')).toContainText('Frühling');
 });
+
+const SERVER = `http://localhost:${process.env.ANTHOLOGY_E2E_SERVER_PORT ?? 8490}`;
+const FAKE_PUBLISHER = `http://127.0.0.1:${process.env.ANTHOLOGY_E2E_FAKE_PUBLISHER_PORT ?? 8432}`;
+
+// @scenario publishers > Publisher registry > Test search
+test('adding a publisher, testing it, confirming its terms and activating it', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/settings');
+  await page.getByTestId('publisher-add').click();
+  const editor = page.getByTestId('publisher-editor');
+  await editor.getByLabel('Name', { exact: true }).fill('Example Winds');
+  await editor.getByLabel('Website').fill(FAKE_PUBLISHER);
+  await editor.getByLabel('Anfragen pro Minute').fill('60');
+  await editor.getByLabel('Such-URL').fill(`${FAKE_PUBLISHER}/search?q={query}`);
+  await page.getByTestId('publisher-save').click();
+
+  const activate = page.getByTestId('publisher-activate');
+  await expect(activate).toBeDisabled();
+  await page.getByTestId('publisher-test').getByLabel('Werktitel').fill('Harbor');
+  await page.getByTestId('publisher-test-start').click();
+  // At 60 requests per minute: robots.txt, the search and three product pages.
+  await expect(page.getByTestId('publisher-hit')).toHaveCount(3, { timeout: 30_000 });
+  const first = page.getByTestId('publisher-hit').first();
+  await expect(first).toContainText('Harbor Lights');
+  await expect(first).toContainText('Ben Sample');
+  await expect(first).toContainText('4:30');
+  await expect(first.getByRole('link')).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(page.getByTestId('publisher-activation-state')).toContainText('Inaktiv');
+
+  await expect(activate).toBeDisabled();
+  await page.getByTestId('publisher-terms').click();
+  await activate.click();
+  await expect(page.getByTestId('publisher-activation-state')).toContainText('Aktiv');
+  await expect(page.getByTestId('publisher-Example Winds')).toContainText('Aktiv');
+});
+
+// @scenario publishers > Publisher registry > Only admins
+test('editors and listeners get no publisher administration', async ({ browser, page }) => {
+  await signIn(page);
+  const login = async (username: string, password: string) => {
+    const answer = await page.request.post(`${SERVER}/api/v1/auth/login`, {
+      data: { username, password, device: { name: 'e2e', type: 'web' } },
+    });
+    return { Authorization: `Bearer ${(await answer.json()).access_token}` };
+  };
+  const admin = await login(ADMIN.username, ADMIN.password);
+
+  for (const role of ['editor', 'listener']) {
+    const account = { username: `publisher-${role}`, password: 'another good password' };
+    const created = await page.request.post(`${SERVER}/api/v1/users`, {
+      headers: admin,
+      data: { ...account, display_name: role, role },
+    });
+    expect(created.status()).toBe(201);
+
+    const headers = await login(account.username, account.password);
+    for (const answer of [
+      await page.request.get(`${SERVER}/api/v1/publishers/adapters`, { headers }),
+      await page.request.post(`${SERVER}/api/v1/publishers`, {
+        headers,
+        data: { name: 'X', website: FAKE_PUBLISHER, adapter_type: 'structured_data' },
+      }),
+    ]) {
+      expect(answer.status()).toBe(403);
+    }
+
+    const context = await browser.newContext();
+    const other = await context.newPage();
+    await other.goto('/login');
+    await other.getByLabel('Benutzername').fill(account.username);
+    await other.getByLabel('Passwort').fill(account.password);
+    await other.getByRole('button', { name: 'Anmelden' }).click();
+    await expect(other).toHaveURL(/\/local\/albums$/);
+    await other.goto('/settings');
+    await expect(other.locator('#my-devices-title')).toBeVisible();
+    await expect(other.locator('#publishers-title')).toHaveCount(0);
+    await context.close();
+  }
+});

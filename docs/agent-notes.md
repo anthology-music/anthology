@@ -17,7 +17,7 @@ across sessions goes here, so every agent and every maintainer sees the same sta
 
 ## Current state
 
-_Last updated: 2026-12-24_
+_Last updated: 2026-12-25_
 
 - **Milestone 1 (Foundation)** is implemented: server skeleton, sync protocol with progressive
   loading, users and devices, jobs (core and view), client foundation with sign-in, sync layer and
@@ -114,9 +114,12 @@ _Last updated: 2026-12-24_
   the maintainer makes the checks listed in `docs/testing.md` (CI) required on `main`. Cover all
   scenarios of a requirement that a change touches. Open changes planned without references
   add them with their implementation.
-- **In progress:** `publisher-registry` (registry, generic adapters, safe requests, test search),
-  the first half of the former draft `publishers-core`; `publisher-editions` follows with the
-  search for works. Decided with the maintainer for `publisher-editions`:
+- **In progress:** `publisher-registry` (registry, generic adapters, safe requests, test search,
+  settings section for admins, manual; branch `feat/publisher-registry`), the first half of the
+  former draft `publishers-core`; `publisher-editions` follows with the search for works.
+  Decided for `publisher-registry`: a `link` selector reads `href` by itself, and a failed test
+  search after deactivating needs a new successful one. Decided with the maintainer for
+  `publisher-editions`:
   - a search for an original ignores hits that are arrangements of it (suggesting a new work: issue #72);
   - a hit confirmed by ISWC or ISMN is linked and fills empty fields without review; credits and
     the original go to the review list;

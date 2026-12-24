@@ -30,7 +30,7 @@ Admins SHALL be able to import a publisher profile (name, country, website, adap
 
 #### Scenario: Import a ready-made profile
 - **WHEN** an admin imports a profile for a publisher from `anthology-publishers`
-- **THEN** the publisher is created with the profile's settings and is inactive until a test search succeeds
+- **THEN** the publisher is created with the profile's settings and is inactive until a test search succeeds and an admin has confirmed the publisher's terms of use
 
 #### Scenario: Newer profile version available
 - **WHEN** a newer version of an imported profile becomes available

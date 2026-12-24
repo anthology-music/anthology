@@ -23,11 +23,11 @@ Every test names the scenario it proves (`docs/testing.md`).
 
 ## 4. Client, manual and walkthrough
 
-- [ ] 4.1 `client/src/features/publishers/` with the settings section for admins (list, editor from the adapter's fields with errors at the field, test search with progress, hits and requests, terms, activate/deactivate), texts in both languages; verify with Vitest, also that editors do not see it
-- [ ] 4.2 End-to-end test with `tools/fake-publisher`: add a publisher, test it, confirm the terms and activate it; verify with Playwright
-- [ ] 4.3 Manual pages in English and German (publishers, configuration), stating that the operator is responsible for the terms of use and that works are not searched yet; walkthrough with screenshots of the editor and the test search; `client/AGENTS.md`, `CHANGELOG.md`, `docs/agent-notes.md`; verify the manual's tests, screenshot check and build
+- [x] 4.1 `client/src/features/publishers/` with the settings section for admins (list, editor from the adapter's fields with errors at the field, test search with progress, hits and requests, terms, activate/deactivate), texts in both languages; verify with Vitest, also that editors do not see it
+- [x] 4.2 End-to-end test with `tools/fake-publisher`: add a publisher, test it, confirm the terms and activate it; verify with Playwright
+- [x] 4.3 Manual pages in English and German (publishers, configuration), stating that the operator is responsible for the terms of use and that works are not searched yet; walkthrough with screenshots of the editor and the test search; `client/AGENTS.md`, `CHANGELOG.md`, `docs/agent-notes.md`; verify the manual's tests, screenshot check and build
 
 ## 5. Completion
 
-- [ ] 5.1 Adjust the open change `publisher-adapters-core-split`: task 2.1 is only CSV/Excel import now, and its profile scenario also names the confirmation of the terms of use
-- [ ] 5.2 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests
+- [x] 5.1 Adjust the open change `publisher-adapters-core-split`: task 2.1 is only CSV/Excel import now, and its profile scenario also names the confirmation of the terms of use
+- [x] 5.2 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests

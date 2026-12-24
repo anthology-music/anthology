@@ -13,6 +13,7 @@ Der Server wird mit Umgebungsvariablen eingerichtet, die mit `ANTHOLOGY_` beginn
 | `ANTHOLOGY_ACOUSTID_API_KEY` | – | schaltet Fingerabdruck-Abfragen bei AcoustID frei |
 | `ANTHOLOGY_MUSICBRAINZ_URL` | – | ein lokaler MusicBrainz-Spiegel (ohne Ratenbegrenzung) |
 | `ANTHOLOGY_SOURCE_SERVICES` | – | URLs der Quelldienste, durch Kommas getrennt |
+| `ANTHOLOGY_PUBLISHERS_PRIVATE_HOSTS` | – | Hosts von [Verlagen](./publishers), die interne Adressen haben dürfen (`host` oder `host:port`, durch Kommas getrennt); Link-Local-Adressen bleiben abgelehnt |
 | `ANTHOLOGY_RAUMFELD_HOSTS` | – | Adressen von Raumfeld-Hosts, wenn die Suche sie nicht findet |
 | `ANTHOLOGY_OUTPUT_MEDIA_URL` | – | die Adresse des Servers, wie die Lautsprecher sie sehen |
 | `ANTHOLOGY_TRANSCODE_CACHE_GB` | `20` | Grösse des Umwandlungs-Caches |

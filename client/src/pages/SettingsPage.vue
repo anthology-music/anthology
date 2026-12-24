@@ -8,6 +8,7 @@
       <OutputSettings />
       <UserAdministration v-if="auth.isAdmin" />
       <SourceSettings v-if="auth.isAdmin" />
+      <PublisherSettings v-if="auth.isAdmin" />
       <IdentificationSettings v-if="auth.isAdmin || auth.user?.role === 'editor'" />
       <QualitySettings v-if="auth.isAdmin || auth.user?.role === 'editor'" />
       <ChangeHistory v-if="auth.canEdit" />
@@ -33,6 +34,7 @@ import IdentificationSettings from '@/features/library/components/Identification
 import MaintenanceSettings from '@/features/library/components/MaintenanceSettings.vue';
 import OutputSettings from '@/features/playback/components/OutputSettings.vue';
 import PlaybackSettings from '@/features/playback/components/PlaybackSettings.vue';
+import PublisherSettings from '@/features/publishers/components/PublisherSettings.vue';
 import QualitySettings from '@/features/quality-analysis/components/QualitySettings.vue';
 import SourceSettings from '@/features/sources/components/SourceSettings.vue';
 import ChangeHistory from '@/features/tagging/components/ChangeHistory.vue';

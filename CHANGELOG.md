@@ -15,6 +15,7 @@ All notable changes to Anthology are listed here. The format follows
   - persons with their works, renamed and merged by editors;
   - works in the search with the filters `work:`, `arranger:` and `grade:`, and the search within a work;
   - favorite works.
+- **Publishers (admins):** register the websites of music publishers with a generic adapter (structured data or HTML selectors), run a test search and activate them after confirming their terms of use. Requests follow `robots.txt` and a rate limit and cannot reach the operator's network. Works are not searched with publishers yet.
 - **Source services:** logins confirmed on the provider's page (link and code), as Tidal needs them, and a logout that also ends the session in the service and is repeated while the service cannot delete its stored session; orders of a logged-out source wait, show why and continue after the login; a cancelled order imports the tracks already downloaded and deletes incomplete files.
 
 ### Fixed

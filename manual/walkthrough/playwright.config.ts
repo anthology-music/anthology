@@ -5,7 +5,8 @@ const clientPort = process.env.ANTHOLOGY_E2E_CLIENT_PORT ?? '9090';
 
 /**
  * The walkthrough that takes the manual's screenshots (ADR 0023) against the end-to-end server:
- * a fresh database with a generated library, the fake source service and the fake Raumfeld host
+ * a fresh database with a generated library, the fake source service, the fake publisher site and the fake
+ * Raumfeld host
  * (client/e2e/start-server.sh). Needs ANTHOLOGY_E2E_DATABASE_URL and uv, like the end-to-end tests.
  */
 export default defineConfig({
