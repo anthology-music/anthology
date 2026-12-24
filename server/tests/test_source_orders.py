@@ -604,6 +604,140 @@ async def test_orders_waiting_for_an_unreachable_service_hold_no_slot(
     assert [item.outcome for item in done] == [ItemOutcome.NEW, ItemOutcome.NEW]
 
 
+@pytest.mark.scenario("sources > Download orders > Other orders meanwhile")
+async def test_other_sources_do_not_wait_for_a_login(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with waiting_app(settings, tmp_path, monkeypatch, other={"id": "other"}) as context_:
+        app, client, admin, services, transports = context_
+        stuck = [await place(app, client, admin, [f"track:{n}01"], FAKE) for n in (1, 2, 3)]
+        await post(transports[FAKE], "/test/revoke-session")
+        await services.check(FAKE)
+        for order in stuck:
+            await work(app, waits(app, order, WaitingReason.LOGIN_MISSING, count=1))
+
+        while_reachable = await finished(app, await place(app, client, admin, ["track:102"], OTHER))
+        transports[FAKE].down = True
+        await services.check(FAKE)
+        while_down = await finished(app, await place(app, client, admin, ["track:103"], OTHER))
+        still = [(await current(app, order))[1].status for order in stuck]
+
+    assert [item.outcome for item in while_reachable + while_down] == [ItemOutcome.NEW] * 2
+    assert not set(still) & {JobStatus.DONE, JobStatus.FAILED, JobStatus.CANCELLED}
+
+
+@pytest.mark.scenario("sources > Duplicate check before download > Track already present")
+async def test_a_present_track_is_not_downloaded(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with waiting_app(settings, tmp_path, monkeypatch) as context_:
+        app, client, admin, _services, transports = context_
+        async with app.state.sessionmaker() as session, session.begin():
+            # In the library as FLAC; the source offers AAC 256.
+            _release, [present] = await album(session, "Öhler", "Bergwind", ["Abendrot"])
+            await session.execute(
+                update(Recording)
+                .where(Recording.id == present.recording_id)
+                .values(duration_ms=8_000)
+            )
+        order = await place(app, client, admin, ["track:201", "track:202"])
+        items = await finished(app, order)
+        requested = [
+            entry["ref"]
+            for task in transports[FAKE].app.state.fake.tasks.values()
+            for entry in task.items
+        ]
+        async with app.state.sessionmaker() as session:
+            outcomes = list(
+                await session.scalars(
+                    select(JobItem.outcome)
+                    .where(JobItem.job_id == order.job_id)
+                    .order_by(JobItem.position)
+                )
+            )
+
+    assert [item.offered["format"] for item in items] == ["aac", "aac"]
+    assert requested == ["track:202"]
+    assert items[0].state == OrderItemState.SKIPPED
+    assert outcomes[0] == ItemOutcome.ALREADY_PRESENT
+
+
+@pytest.mark.scenario("sources > Initial sources > Tidal album order")
+async def test_an_album_link_becomes_a_job_with_an_item_per_track(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The fake stands for the Tidal service: the core knows only the interface."""
+    require_ffmpeg()
+    monkeypatch.setattr(orders, "POLL_SECONDS", 0.02)
+    async with import_app(settings, tmp_path / "imports", tmp_path / "library") as app:
+        async with client_for(app) as client:
+            admin = await setup_admin(client)
+            services, transport = await connect(app, id="streamrip", name="Tidal")
+            await hold(transport, 1)
+            resolved = await client.post(
+                "/api/v1/sources/resolve",
+                headers=admin.headers,
+                json={"url": "https://fake.example/album/1"},
+            )
+            tracks = [track["ref"] for track in resolved.json()["tracks"]]
+            order = await place(app, client, admin, tracks)
+
+            async def second_running() -> bool:
+                return (await current(app, order))[2][1].progress > 0
+
+            await work(app, second_running)
+            _row, job, during = await current(app, order)
+            async with app.state.sessionmaker() as session:
+                titles = list(
+                    await session.scalars(
+                        select(JobItem.title)
+                        .where(JobItem.job_id == job.id)
+                        .order_by(JobItem.position)
+                    )
+                )
+            await hold(transport, None)
+            done = await finished(app, order)
+            await services.stop()
+
+    assert job.title == "Tidal: Polarnacht"
+    assert titles == ["Eisfeld", "Treibeis", "Driftlinie"]
+    first, second, third = [item.progress for item in during]
+    assert first == 1.0 and 0 < second < 1 and third == 0
+    assert [item.progress for item in done] == [1.0] * 3
+
+
+@pytest.mark.scenario("jobs > Background execution > Client closes during download")
+async def test_a_download_continues_without_a_client(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with waiting_app(settings, tmp_path, monkeypatch) as context_:
+        app, _client, admin, _services, transports = context_
+
+        async def reopened(order: DownloadOrder) -> tuple[str, list[str]]:
+            """What a client sees that is opened now: the job and the order's items."""
+            async with ws_connect(app) as ws:
+                await ws.hello(admin.access_token)
+                meta = await ws.subscribe("j", "jobs")
+                listed = await ws.rows("j", meta["data"]["total"])
+                (job,) = [row for row in listed if row["id"] == str(order.job_id)]
+                meta = await ws.subscribe("i", "sources.order.items", order_id=str(order.id))
+                items = await ws.rows("i", meta["data"]["total"])
+            return job["status"], [item["state"] for item in items]
+
+        async with client_for(app) as closing, ws_connect(app) as ws:
+            await ws.hello(admin.access_token)
+            await ws.subscribe("j", "jobs")
+            order = await place(app, closing, admin, TRACKS)
+        await first_downloaded(app, order, transports[FAKE])
+        during = await reopened(order)
+        await hold(transports[FAKE], None)
+        await finished(app, order)
+        after = await reopened(order)
+
+    assert during[0] == "running" and during[1][0] == "downloaded" and during[1][1] != "done"
+    assert after == ("done", ["done", "done"])
+
+
 async def first_downloaded(app: FastAPI, order: DownloadOrder, transport: Swappable) -> None:
     """Run the order until its first track is downloaded; the service holds the next one."""
     await hold(transport, 1)

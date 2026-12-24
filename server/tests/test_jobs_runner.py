@@ -17,7 +17,8 @@ from anthology.db.types import utcnow
 from anthology.jobs import service
 from anthology.jobs.handlers import HandlerRegistry, ItemContext, ItemResult
 from anthology.jobs.models import FINISHED, Job, JobCounter, JobItem, JobStatus, PriorityClass
-from anthology.jobs.runner import JobRunner
+from anthology.jobs.runner import POLL_INTERVAL, JobRunner
+from anthology.sources import orders
 from anthology.users.models import Role, User
 from anthology.users.service import SessionInfo
 
@@ -538,8 +539,31 @@ async def test_a_waiting_job_continues_after_the_wait_and_a_restart(
     await assert_counters_match(engine)
 
 
+@pytest.mark.scenario("jobs > Waiting without a slot > Waiting ends")
+async def test_a_waiting_job_continues_at_its_first_unfinished_item(
+    engine, user_id, runners
+) -> None:
+    handler = WaitingHandler(wait=0.1, waiting={1})
+    runner = make_runner(engine, runners, handler)
+    job_id = await create(engine, user_id, items=3)
+    await runner.run_once()
+    await until_deferred(engine, job_id)
+    await until_idle(runner)
+    before = list(handler.calls)
+
+    handler.waiting = set()
+    await asyncio.sleep(0.15)
+    job = await drive(runner, job_id, engine)
+
+    assert before == [0, 1] and handler.calls == [0, 1, 1, 2]
+    assert job.status == JobStatus.DONE and job.done_items == 3
+    # Within a minute: the wait that orders ask for, and the runner's look for jobs after it.
+    assert orders.WAIT_SECONDS + POLL_INTERVAL < 60
+
+
+@pytest.mark.scenario("jobs > Waiting without a slot > Waiting job cancelled or paused")
 async def test_a_waiting_job_can_be_cancelled_paused_and_resumed(engine, user_id, runners) -> None:
-    handler = WaitingHandler()
+    handler = WaitingHandler(wait=0.1)
     runner = make_runner(engine, runners, handler)
     cancelled = await create(engine, user_id, items=1)
     paused = await create(engine, user_id, items=1)
@@ -550,6 +574,7 @@ async def test_a_waiting_job_can_be_cancelled_paused_and_resumed(engine, user_id
 
     await control(engine, service.cancel_job, cancelled)
     await control(engine, service.pause_job, paused)
+    await asyncio.sleep(0.15)  # the wait is over: only their status keeps them from running
     nothing = await runner.run_once()
     handler.waiting = set()
     await control(engine, service.resume_job, paused)

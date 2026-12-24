@@ -245,6 +245,74 @@ describe('sources', () => {
     ).toContain('Verfügbar');
   });
 
+  // @scenario sources > Search and links > Searching all sources
+  it('shows the results of all sources with their source', async () => {
+    const found = (service: string, title: string) => ({
+      service,
+      results: [{ ref: `album:${service}`, kind: 'album', title, artist: 'Nordlicht' }],
+      next_page: null,
+      error: null,
+    });
+    const { wrapper, socket } = await page('/streaming', 'editor', false, {
+      'POST /api/v1/sources/search': () =>
+        json([found('eins', 'Polarnacht'), found('zwei', 'Polarnacht (Live)')]),
+    });
+    await serveServices(socket, [
+      service('eins', { name: 'Erste Quelle' }),
+      service('zwei', { name: 'Zweite Quelle' }),
+    ]);
+    await wrapper.find('[data-testid="source-query"]').setValue('Polarnacht');
+    await wrapper.find('.source-search__form').trigger('submit');
+    await vi.waitFor(() =>
+      expect(wrapper.findAll('[data-testid="source-results"] section')).toHaveLength(2),
+    );
+
+    const groups = wrapper.findAll('[data-testid="source-results"] section');
+    expect(groups.map((group) => group.find('h2').text())).toEqual([
+      'Erste Quelle',
+      'Zweite Quelle',
+    ]);
+    expect(groups[0]!.find('[data-testid="result-album:eins"]').text()).toContain('Polarnacht');
+    expect(groups[1]!.find('[data-testid="result-album:zwei"]').text()).toContain('(Live)');
+  });
+
+  // @scenario sources > Source status > Reasons not shown unasked
+  it('says nothing about an unreachable source until the status is opened', async () => {
+    const { wrapper, socket } = await page('/streaming');
+    await serveServices(socket, [
+      service('fake', { name: 'Fake' }),
+      service('tidal', { name: 'Tidal', available: false, problem: 'unreachable' }),
+    ]);
+    await wrapper.find('[data-testid="source-query"]').setValue('polar');
+    await wrapper.find('.source-search__form').trigger('submit');
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="result-album:1"]').exists()).toBe(true),
+    );
+
+    expect(wrapper.find('[data-testid="source-tidal"]').exists()).toBe(false);
+    expect(document.body.textContent + wrapper.text()).not.toMatch(/Tidal|Nicht erreichbar/);
+    await wrapper.find('[data-testid="source-status-open"]').trigger('click');
+    await vi.waitFor(() =>
+      expect(
+        document.body.querySelector('[data-testid="source-status-tidal"]')?.textContent,
+      ).toContain('Nicht erreichbar'),
+    );
+  });
+
+  // @scenario sources > Optional source services > Incompatible interface version
+  it('hides an incompatible source and tells the admin in the settings', async () => {
+    const streaming = await page('/streaming', 'admin');
+    await serveServices(streaming.socket, [service('fake', { name: 'Fake' }), unavailable]);
+    expect(streaming.wrapper.find('[data-testid="source-fake"]').exists()).toBe(true);
+    expect(streaming.wrapper.find('[data-testid="source-tidal"]').exists()).toBe(false);
+
+    const settings = await page('/settings', 'admin');
+    await serveServices(settings.socket, [unavailable]);
+    expect(settings.wrapper.find('[data-testid="source-settings-tidal"]').text()).toContain(
+      'Inkompatible Version',
+    );
+  });
+
   // @scenario sources > Source service login > Login entered
   // @scenario sources > Source service login > Stored fields masked
   it('shows stored login fields masked and changes only what is entered', async () => {

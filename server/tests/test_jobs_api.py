@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncIterator
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi import FastAPI
@@ -10,7 +11,8 @@ from sqlalchemy import select
 
 from anthology.api.app import create_app
 from anthology.core.config import Settings
-from anthology.jobs.models import Job, JobStatus
+from anthology.db.types import utcnow
+from anthology.jobs.models import Job, JobItem, JobStatus
 from anthology.sync.anchors import Anchors
 from tests.users_helpers import Account, create_user, login, setup_admin
 from tests.ws_helpers import ws_connect
@@ -181,6 +183,40 @@ async def test_progress_arrives_live_on_the_job_and_item_streams(
 
     assert job_states[-1] == "done"
     assert item_updates >= 3
+
+
+@pytest.mark.scenario("jobs > Live progress > Progress in the Streaming view")
+async def test_finished_items_reach_all_clients_within_a_second(
+    demo_app: FastAPI, demo_client: AsyncClient
+) -> None:
+    admin = await setup_admin(demo_client)
+
+    async def follow(ws) -> dict[int, tuple[float, datetime]]:
+        """Progress and time of arrival per number of finished items."""
+        seen: dict[int, tuple[float, datetime]] = {}
+        while 3 not in seen:
+            message = await ws.recv(wait=10)
+            if message["type"] == "delta":
+                row = message["data"]["row"]
+                seen.setdefault(row["done_items"], (row["progress"], utcnow()))
+        return seen
+
+    async with ws_connect(demo_app) as first, ws_connect(demo_app) as second:
+        for ws in (first, second):
+            await ws.hello(admin.access_token)
+            await ws.subscribe("jobs", "jobs")
+        await start_demo(demo_client, admin, items=3, seconds=0.2)
+        clients = await asyncio.gather(follow(first), follow(second))
+    async with demo_app.state.sessionmaker() as session:
+        finished = list(
+            await session.scalars(select(JobItem.finished_at).order_by(JobItem.position))
+        )
+
+    for seen in clients:
+        for count, finished_at in enumerate(finished, start=1):
+            progress, arrived = seen[count]
+            assert progress == pytest.approx(count / 3)
+            assert arrived - finished_at < timedelta(seconds=1)
 
 
 async def test_job_items_stream_requires_a_job_id(
