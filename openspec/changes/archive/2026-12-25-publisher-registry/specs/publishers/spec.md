@@ -22,7 +22,7 @@ Admins SHALL be able to add, configure, test, activate, deactivate and delete pu
 - **THEN** it disappears from the list together with its test result and its cached pages
 
 ### Requirement: Fair use of publisher sites
-The system SHALL respect each publisher's robots.txt, terms of use and configured rate limit, and SHALL query metadata only: HTML and JSON pages up to a size limit, no other files. It SHALL identify itself as Anthology, SHALL cache pages for 30 days, and SHALL pause for the time a publisher asks for when it reports overload, at most 24 hours. robots.txt SHALL be applied according to RFC 9309, including wildcards and the longest matching rule; while it cannot be read because of a server error, the publisher SHALL NOT be queried.
+The system SHALL respect each publisher's robots.txt (RFC 9309, including wildcards), terms of use and configured rate limit, and SHALL query metadata only: HTML and JSON pages up to a size limit. It SHALL identify itself as Anthology, SHALL cache pages for 30 days, and SHALL pause for the time an overloaded publisher asks for, at most 24 hours. While robots.txt cannot be read because of a server error, the publisher SHALL NOT be queried.
 
 #### Scenario: Disallowed path
 - **WHEN** robots.txt disallows the search path
