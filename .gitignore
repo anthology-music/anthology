@@ -22,6 +22,8 @@ client/src-capacitor/ios/
 
 # Media and local data (never commit copyrighted material)
 /data/
+# The default data folder of a server started from the repository: database and signing keys
+/server/data/
 *.flac
 *.wav
 *.mp3
