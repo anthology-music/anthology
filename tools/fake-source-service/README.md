@@ -25,5 +25,7 @@ uv run anthology-fake-source --port 8429
 `POST /test/device-login {"outcome": "done"}` decides a pending device login (`done`, `denied`,
 `expired`), `POST /test/revoke-session` ends the session as the provider would, and
 `POST /test/provider {"reachable": false}` makes a device login fail to start (tests only).
+`POST /test/hold {"after": 1}` keeps every task from writing more than one track until
+`{"after": null}` releases it, so that a test does not race against the download (tests only).
 A download task waits while the service is logged out and continues after the next login;
 `DELETE /v1/tasks/<id>` cancels it; the cancelled task stays readable.

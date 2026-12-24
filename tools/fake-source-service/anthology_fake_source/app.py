@@ -76,6 +76,8 @@ class State:
     running: dict[str, asyncio.Task] = field(default_factory=dict)
     # Tests: the provider cannot be asked to start a device login.
     provider_down: bool = False
+    # Tests: a task writes only this many tracks until it is released (None).
+    hold_after: int | None = None
 
 
 class ServiceError(Exception):
@@ -182,6 +184,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     session_file = settings.session_file
     state = State(logged_in=bool(session_file and session_file.exists()))
     app = FastAPI(title="Anthology fake source service")
+    app.state.running = state.running  # tests stop what is still downloading
     app.state.fake = state
 
     @app.exception_handler(ServiceError)
@@ -376,12 +379,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         entry["state"] = "running"
 
     async def run(task: Task) -> None:
-        for entry in task.items:
+        for position, entry in enumerate(task.items):
             await proceed(task, entry)
             for step in range(1, 5):
                 await asyncio.sleep(settings.delay / 4)
                 await proceed(task, entry)  # a logout interrupts a running track
                 entry["progress"] = step / 5
+            while state.hold_after is not None and position >= state.hold_after:
+                await asyncio.sleep(0.02)
+                await proceed(task, entry)
             item, track = find_track(entry["ref"])  # type: ignore[misc]
             writing = asyncio.ensure_future(
                 asyncio.to_thread(write_track, settings, task.target, item, track)
@@ -448,6 +454,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 entry["state"] = "failed"
         if any(entry["state"] == "failed" for entry in task.items):
             task.state, task.waiting_reason, task.waiting_until = "failed", None, None
+
+    @app.post("/test/hold")
+    async def hold(body: dict[str, Any]) -> dict[str, Any]:
+        state.hold_after = body.get("after")
+        return {"after": state.hold_after}
 
     @app.post("/test/rate-limit")
     async def rate_limit(body: dict[str, Any]) -> dict[str, Any]:

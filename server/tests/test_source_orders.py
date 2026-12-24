@@ -404,6 +404,16 @@ async def waiting_app(
             finally:
                 await app.state.job_runner.stop()
                 await services.stop()
+                for fake in apps.values():  # nothing writes into the folders any more
+                    downloads = list(fake.state.running.values())
+                    for download in downloads:
+                        download.cancel()
+                    await asyncio.gather(*downloads, return_exceptions=True)
+
+
+async def hold(transport: Swappable, after: int | None) -> None:
+    """Let the service write only ``after`` tracks per task until it is released (None)."""
+    await post(transport, "/test/hold", {"after": after})
 
 
 async def post(transport: Swappable, path: str, body: dict | None = None) -> None:
@@ -524,16 +534,14 @@ async def test_the_session_ends_during_a_task_at_the_last_track(
         app, client, admin, services, transports = context_
         order = await place(app, client, admin, TRACKS)
 
-        async def first_downloaded() -> bool:
-            return (await current(app, order))[2][0].state == OrderItemState.DOWNLOADED
-
-        await work(app, first_downloaded)
+        await first_downloaded(app, order, transports[FAKE])
         task_id = (await current(app, order))[0].task_id
         await post(transports[FAKE], "/test/revoke-session")
         if core_knows:
             await services.check(FAKE)
         await work(app, waits(app, order, WaitingReason.LOGIN_MISSING, count=1))
         waiting, _job, items = await current(app, order)
+        await hold(transports[FAKE], None)
         await device_login(services, transports[FAKE])
         done = await finished(app, order)
 
@@ -558,14 +566,16 @@ async def test_a_pause_during_the_last_track_does_not_end_the_order(
     settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async with waiting_app(settings, tmp_path, monkeypatch) as context_:
-        app, client, admin, _services, _transports = context_
+        app, client, admin, _services, transports = context_
         order = await place(app, client, admin, ["track:201"])
+        await hold(transports[FAKE], 0)
 
         async def running() -> bool:
             return (await current(app, order))[2][0].state == OrderItemState.RUNNING
 
         await work(app, running)
         await client.post(f"/api/v1/jobs/{order.job_id}/pause", headers=admin.headers)
+        await hold(transports[FAKE], None)
 
         async with asyncio.timeout(10):
             await asyncio.gather(*(task for _, task in app.state.job_runner._running.values()))
@@ -594,7 +604,10 @@ async def test_orders_waiting_for_an_unreachable_service_hold_no_slot(
     assert [item.outcome for item in done] == [ItemOutcome.NEW, ItemOutcome.NEW]
 
 
-async def first_downloaded(app: FastAPI, order: DownloadOrder) -> None:
+async def first_downloaded(app: FastAPI, order: DownloadOrder, transport: Swappable) -> None:
+    """Run the order until its first track is downloaded; the service holds the next one."""
+    await hold(transport, 1)
+
     async def check() -> bool:
         return (await current(app, order))[2][0].state == OrderItemState.DOWNLOADED
 
@@ -643,7 +656,7 @@ async def test_a_cancelled_order_imports_its_downloaded_tracks(
     async with waiting_app(settings, tmp_path, monkeypatch) as context_:
         app, client, admin, services, transports = context_
         order = await place(app, client, admin, TRACKS)
-        await first_downloaded(app, order)
+        await first_downloaded(app, order, transports[FAKE])
         if case == "waiting":
             await post(transports[FAKE], "/test/revoke-session")
             await work(app, waits(app, order, WaitingReason.LOGIN_MISSING, count=1))
@@ -684,7 +697,7 @@ async def test_a_service_that_cannot_cancel_finishes_before_the_import(
     async with waiting_app(settings, tmp_path, monkeypatch) as context_:
         app, client, admin, services, transports = context_
         order = await place(app, client, admin, TRACKS)
-        await first_downloaded(app, order)
+        await first_downloaded(app, order, transports[FAKE])
         task_id = (await current(app, order))[0].task_id
         partial_file = half_written(order)
         transports[FAKE].failing[f"DELETE /v1/tasks/{task_id}"] = (405, {})
@@ -692,6 +705,7 @@ async def test_a_service_that_cannot_cancel_finishes_before_the_import(
         await cancel(app, client, admin, services, order)
         while_running = (await current(app, order))[0]
         kept = exists(partial_file)
+        await hold(transports[FAKE], None)
 
         async def deleted() -> bool:
             await services.check(FAKE)
@@ -713,13 +727,14 @@ async def until(condition) -> None:
 
 
 async def finished_in_the_service(
-    app: FastAPI, services: SourceServices, order: DownloadOrder
+    app: FastAPI, services: SourceServices, order: DownloadOrder, transport: Swappable
 ) -> None:
     """The service finishes both tracks while the core has only seen the first."""
-    await first_downloaded(app, order)
+    await first_downloaded(app, order, transport)
     await app.state.job_runner.stop()
     row, _job, items = await current(app, order)
     assert items[1].state != OrderItemState.DOWNLOADED
+    await hold(transport, None)
 
     async def all_done() -> bool:
         return (await services.client(FAKE).task(row.task_id))["state"] == "done"
@@ -731,9 +746,9 @@ async def test_a_cancel_keeps_the_tracks_the_service_finished_ahead(
     settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async with waiting_app(settings, tmp_path, monkeypatch) as context_:
-        app, client, admin, services, _transports = context_
+        app, client, admin, services, transports = context_
         order = await place(app, client, admin, TRACKS)
-        await finished_in_the_service(app, services, order)
+        await finished_in_the_service(app, services, order, transports[FAKE])
 
         await cancel(app, client, admin, services, order)
         items = await imported(app, order)
@@ -749,7 +764,7 @@ async def test_tracks_finished_while_unreachable_are_imported_later(
     async with waiting_app(settings, tmp_path, monkeypatch) as context_:
         app, client, admin, services, transports = context_
         order = await place(app, client, admin, TRACKS)
-        await finished_in_the_service(app, services, order)
+        await finished_in_the_service(app, services, order, transports[FAKE])
         transports[FAKE].down = True
 
         await cancel(app, client, admin, services, order)
@@ -819,7 +834,7 @@ async def test_the_clean_up_waits_for_an_unreachable_service(
     async with waiting_app(settings, tmp_path, monkeypatch) as context_:
         app, client, admin, services, transports = context_
         order = await place(app, client, admin, TRACKS)
-        await first_downloaded(app, order)
+        await first_downloaded(app, order, transports[FAKE])
         partial_file = half_written(order)
         transports[FAKE].down = True
 
@@ -844,9 +859,9 @@ async def test_the_clean_up_imports_first_after_a_crash(
     settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async with waiting_app(settings, tmp_path, monkeypatch) as context_:
-        app, client, admin, services, _transports = context_
+        app, client, admin, services, transports = context_
         order = await place(app, client, admin, TRACKS)
-        await first_downloaded(app, order)
+        await first_downloaded(app, order, transports[FAKE])
         with monkeypatch.context() as patch:  # the files are moved, the import never starts
 
             async def crash(*_args) -> None:
