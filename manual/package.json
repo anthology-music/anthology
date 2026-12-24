@@ -15,9 +15,9 @@
     "lint": "prettier --check ."
   },
   "devDependencies": {
-    "@playwright/test": "^1.64.0",
-    "prettier": "^3.9.10",
+    "@playwright/test": "^1.66.0",
+    "prettier": "^3.10.3",
     "vitepress": "^1.6.4",
-    "vue": "^3.5.43"
+    "vue": "^3.5.47"
   }
 }
