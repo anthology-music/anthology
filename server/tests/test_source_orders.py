@@ -33,6 +33,7 @@ from anthology.sources.models import (
     WaitingReason,
 )
 from anthology.sources.service import SourceServices
+from tests.db_helpers import unlocked
 from tests.import_helpers import client_for, context, exists, import_app, make_dirs, settle
 from tests.library_helpers import album
 from tests.media_helpers import require_ffmpeg
@@ -455,6 +456,12 @@ async def work(app: FastAPI, until) -> None:
             await asyncio.sleep(0.02)
 
 
+async def stop_runner(app: FastAPI) -> None:
+    """Stop the job runner, maybe during a write, while the test goes on."""
+    await app.state.job_runner.stop()
+    await unlocked(app.state.engine)
+
+
 def waits(app: FastAPI, order: DownloadOrder, reason: WaitingReason | None, count: int = 2):
     async def check() -> bool:
         _row, job, items = await current(app, order)
@@ -865,7 +872,7 @@ async def finished_in_the_service(
 ) -> None:
     """The service finishes both tracks while the core has only seen the first."""
     await first_downloaded(app, order, transport)
-    await app.state.job_runner.stop()
+    await stop_runner(app)
     row, _job, items = await current(app, order)
     assert items[1].state != OrderItemState.DOWNLOADED
     await hold(transport, None)
@@ -933,7 +940,7 @@ async def test_a_failing_clean_up_affects_neither_others_nor_the_logout(
             return all([(await current(app, order))[0].task_id for order in (broken, other)])
 
         await work(app, both_asked)
-        await app.state.job_runner.stop()
+        await stop_runner(app)
         transports[FAKE].down = True
         for order in (broken, other):
             await cancel(app, client, admin, services, order)

@@ -196,3 +196,5 @@ Check the license of every new dependency (see `docs/adr/0004-license.md`, `docs
 
 - Use only GitHub-hosted **standard** runners (`ubuntu-latest`, `ubuntu-24.04-arm` for arm64 images, `windows-latest`, `macos-latest`/`macos-14`); they are free for this public repository. Never use larger runners (`*-large`, `*-xlarge`).
 - Never run pull-request-triggered workflows on self-hosted runners.
+- Pin actions to a commit SHA with the version as a comment (`uses: actions/checkout@<sha> # v7.0.1`); Dependabot updates both.
+- No path filters on `pull_request` triggers: use the `changes` job and the final `… checks` job, whose name is a required status (`docs/testing.md`, CI).

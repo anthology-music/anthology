@@ -101,8 +101,8 @@ _Last updated: 2026-12-24_
   entities (separate from library artists). Milestone 4 continues with publishers
   (`publisher-adapters-core-split`).
 - **Archived:** `source-device-login`: device logins and
-  logout in the source service interface, needed by Tidal in `anthology-source-streamrip`
-  (next: implement the contract there and check it with a real login). Decided with the
+  logout in the source service interface, needed by Tidal in `anthology-source-streamrip`,
+  which implements it. Decided with the
   maintainer: tokens stay in the service, in a state volume of its own; an order of a
   logged-out source waits instead of failing; a cancelled order imports its downloaded tracks
   and its incomplete files are always deleted. It uses migration `0026`; `publishers-core` has
@@ -112,7 +112,7 @@ _Last updated: 2026-12-24_
   `tools/traceability/gaps.txt` lists the scenarios without a test (it only gets shorter; the
   first references are in `sources` and `jobs`). Decided with the maintainer: a corrected heading
   moves its entry without a test, a failed acceptance entry before the tag blocks a release, and
-  the maintainer makes the job `scenario traceability` a required status on `main`. Cover all
+  the maintainer makes the checks listed in `docs/testing.md` (CI) required on `main`. Cover all
   scenarios of a requirement that a change touches. Open changes planned without references (such
   as `publishers-core`) add them with their implementation.
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).
@@ -140,9 +140,11 @@ _Last updated: 2026-12-24_
   npx -y playwright@<version> run-server --port 3333 --host 127.0.0.1`, then run the E2E tests
   with `PW_TEST_CONNECT_WS_ENDPOINT=ws://127.0.0.1:3333/` (version = `@playwright/test`).
 - The E2E demo-list test jumps to row 250,000; keep `ANTHOLOGY_E2E_DEMO_ROWS` at its default.
-- SQLite "database is locked" in tests: a task cancelled during a write leaves its connection
-  checked out with an open transaction until it is garbage-collected. `clean_db` runs
-  `gc.collect()` first; tests that shut down an app and then write must do the same.
+- SQLite "database is locked" in tests: a task cancelled during a write leaves the database locked
+  after its connection is closed (in a thread of its own), until its last statement is
+  garbage-collected; one `gc.collect()` can come too early. `clean_db` waits with
+  `tests.db_helpers.unlocked()`; tests that stop an app or its job runner and then write must
+  do the same.
 - Killing a PostgreSQL test run leaves its backend running (e.g. a `COPY` of the 500,000-track
   seed); the next run then blocks or crawls. Terminate leftover sessions first:
   `select pg_terminate_backend(pid) from pg_stat_activity where datname='anthology-test'`.

@@ -1,0 +1,22 @@
+name: Checks passed
+description: >-
+  The result of a workflow as one check that can be required on `main`: fails unless every job
+  succeeded, or the job `changes` found nothing to check and the others were skipped. The calling
+  job needs `if: always()`, because a skipped job counts as passed.
+inputs:
+  needs:
+    description: The `needs` context of the calling job as JSON; contains the job `changes`
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        NEEDS: ${{ inputs.needs }}
+      run: |
+        jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+        jq -e '
+          .changes.result == "success" and
+          (.changes.outputs.run as $run | del(.changes) | length > 0 and all(.[];
+            .result == "success" or ($run == "false" and .result == "skipped")))
+        ' <<< "$NEEDS" > /dev/null || { echo "::error::Not all checks passed."; exit 1; }

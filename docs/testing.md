@@ -101,8 +101,26 @@ the heading and changing the text of an untested scenario take two pull requests
 
 The workflow `traceability` runs on every pull request and on pushes to `main`, with the tool's
 lint and tests and `openspec validate --all --strict`. Its job is named **scenario
-traceability**: require this status on `main` (repository settings), otherwise a red check does
-not prevent a merge.
+traceability**.
+
+The other workflows run their jobs only if a pull request changes one of their paths. They still
+start on every pull request: the job `changes` compares the paths (`.github/actions/changed`), and
+a last job with a stable name reports the result (`.github/actions/checks-passed`). It also passes
+if there was nothing to check. A path filter on the trigger would instead leave a required check
+pending and block the merge.
+
+Required checks for `main` (repository settings, only the maintainer can set them; without them a
+red check does not prevent a merge):
+
+- `scenario traceability`
+- `server checks`
+- `tagger checks`
+- `client checks`
+- `license checks`
+- `image checks`
+- `manual checks`
+
+Require only these names, never a single job behind them such as `server-tests`.
 
 ## Coverage
 
