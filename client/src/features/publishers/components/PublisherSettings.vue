@@ -42,7 +42,14 @@
               <span data-testid="publisher-status">
                 {{ t(`publishers.status.${publisher(row).status}`) }}
               </span>
-              <span class="text-muted item-list__sub">{{ lastTest(publisher(row)) }}</span>
+              <span
+                v-if="missing(publisher(row).adapter_type)"
+                class="text-muted item-list__sub"
+                data-testid="publisher-model-missing"
+              >
+                {{ t('publishers.model.missing') }}
+              </span>
+              <span v-else class="text-muted item-list__sub">{{ lastTest(publisher(row)) }}</span>
             </span>
           </button>
         </template>
@@ -99,6 +106,7 @@ import type { Row } from '@/sync/subscription';
 import { useSubscription } from '@/sync/useSubscription';
 
 import { useFieldNames } from '../fields';
+import { provideLanguageModel } from '../languageModel';
 import type { ProfileRead } from '../profiles';
 import { publisherIcons, type PublisherRow } from '../publishers';
 import PublisherEditor from './PublisherEditor.vue';
@@ -112,6 +120,7 @@ const NEW = 'new';
 
 const { t } = useI18n();
 const { adapterLabel } = useFieldNames();
+const { missing } = provideLanguageModel();
 const subscription = useSubscription('publishers.list', {}, [0, 100]);
 const selected = ref<string | null>(null);
 const importing = ref(false);

@@ -26,6 +26,15 @@ async def test_search_and_product_pages() -> None:
     assert "itemprop" not in plain.text and "ld+json" not in plain.text
 
 
+async def test_labelled_pages_have_no_structured_data() -> None:
+    async with client(create_app(Settings())) as http:
+        found = await http.get("/search", params={"q": "Harbor", "kind": "labelled"})
+        page = await http.get("/labelled/1")
+
+    assert 'href="/labelled/1"' in found.text and "ld+json" not in found.text
+    assert f"Arranger: {PIECES[0].arranger}" in page.text and "ld+json" not in page.text
+
+
 def test_ismns_have_valid_check_digits() -> None:
     for item in PIECES:
         total = sum(int(d) * (3 if i % 2 else 1) for i, d in enumerate(item.ismn))

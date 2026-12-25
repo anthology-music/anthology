@@ -342,6 +342,29 @@ describe('review list', () => {
     );
   });
 
+  it('marks a suggestion a language model read, and filters for those', async () => {
+    const { wrapper, socket } = await openAssignment(assignmentRow({ origin: 'llm' }));
+
+    expect(wrapper.find('[data-testid="assignment-model"]').text()).toContain(
+      'Vom Sprachmodell gelesen',
+    );
+    // The passages are shown as for other adapters.
+    expect(wrapper.find('[data-testid="assignment-excerpts"]').text()).toContain('Grade 3');
+    expect(wrapper.find('[data-testid="review-row-work-1"]').text()).toContain('Sprachmodell');
+
+    const origin = wrapper.find('[data-testid="review-filter-origin"]');
+    expect(origin.find('option[value="llm"]').text()).toContain('Sprachmodell');
+    await origin.setValue('llm');
+    await vi.waitFor(() => expect(listSubscriptions(socket)).toHaveLength(2));
+    expect(listSubscriptions(socket)[1]!.data.params).toEqual({ status: 'open', origin: 'llm' });
+  });
+
+  it('shows no model mark on a suggestion of a publisher', async () => {
+    const { wrapper } = await openAssignment();
+
+    expect(wrapper.find('[data-testid="assignment-model"]').exists()).toBe(false);
+  });
+
   it('shows no link for an address that is not http(s)', async () => {
     const row = assignmentRow();
     const { wrapper } = await openAssignment({

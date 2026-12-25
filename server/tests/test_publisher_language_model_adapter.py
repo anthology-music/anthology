@@ -66,6 +66,7 @@ async def test_without_a_model_the_adapter_is_not_offered(settings: Settings, en
         assert (await env.searches(work_id))[other.id].outcome == SearchOutcome.FOUND
 
 
+@pytest.mark.scenario("publishers > Language model of the installation > Model removed")
 async def test_a_publisher_of_the_adapter_without_a_model(settings: Settings, engine) -> None:
     async with environment(settings) as env:
         publisher = await ModelEnv(env, None, "model.test").publisher()
@@ -77,6 +78,10 @@ async def test_a_publisher_of_the_adapter_without_a_model(settings: Settings, en
             meta = await ws.subscribe("p", "publishers.list")
             [row] = await ws.rows("p", meta["data"]["total"])
         assert row["status"] == "unavailable"
+        # From this the list says that no language model is configured.
+        info = await env.request("GET", "/publishers/language-model", 200, user=env.admin)
+        assert info.json()["model"] is None
+        assert row["adapter_type"] in info.json()["adapters"]
         profile = {
             "format": 1,
             "id": "plain",

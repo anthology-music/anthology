@@ -17,14 +17,16 @@ export const publisherIcons: Record<PublisherRow['status'], string> = {
 
 /** A file or a new test search is missing, or the adapter is (spec: publishers, Activation
  * gate, Catalogue file); `catalogue`: of a publisher that reads one. */
-export type Obstacle = 'unavailable' | 'fileMissing' | 'testRequired' | 'testRunning';
+export type Obstacle =
+  'unavailable' | 'model_missing' | 'fileMissing' | 'testRequired' | 'testRunning';
 
 export function obstacle(
   publisher: Publisher,
   test: TestResult | null,
   catalogue: Catalogue | null,
+  modelMissing = false,
 ): Obstacle | null {
-  if (publisher.status === 'unavailable') return 'unavailable';
+  if (publisher.status === 'unavailable') return modelMissing ? 'model_missing' : 'unavailable';
   if (catalogue && !catalogue.imported_at) return 'fileMissing';
   if (test?.state === 'running') return 'testRunning';
   if (test?.state !== 'ok' || test.config_version !== publisher.config_version) {

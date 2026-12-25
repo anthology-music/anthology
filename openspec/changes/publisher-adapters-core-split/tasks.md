@@ -24,9 +24,9 @@
 
 ## 4. Client and documentation
 
-- [ ] 4.1 Form, test search, activation, unavailable publisher, review entry, texts in both languages; verify with Vitest
-- [ ] 4.2 End-to-end test with the fake model: set up, test, activate, accept a suggestion; verify with Playwright
-- [ ] 4.3 Manual in both languages (configuration with a self-hosted and a hosted example, context length, what is sent, costs and limit; publishers page), walkthrough, `deploy/` with a commented example and secret, `CHANGELOG.md`, agent notes, roadmap; verify the manual's tests and build
+- [x] 4.1 Form, test search, activation, unavailable publisher, review entry, texts in both languages; verify with Vitest
+- [x] 4.2 End-to-end test with the fake model: set up, test, activate, accept a suggestion; verify with Playwright
+- [x] 4.3 Manual in both languages (configuration with a self-hosted and a hosted example, context length, what is sent, costs and limit; publishers page), walkthrough, `deploy/` with a commented example and secret, `CHANGELOG.md`, agent notes, roadmap; verify the manual's tests and build
 
 ## 5. Completion
 
