@@ -130,17 +130,17 @@ _Last updated: 2026-12-25_
     its kept editions.
 - **Publisher profiles and plugins** is implemented (archived change `publisher-profiles`: import from a
   file or address, updates with a choice per value, plugins from `/data/plugins`).
-  CSV/Excel import became `publisher-catalogue-import`; the LLM extractor stays in
+  CSV/Excel import became `publisher-catalogue-import`; the LLM extractor was
   `publisher-adapters-core-split`.
 - **Publisher catalogue import** is implemented (change `publisher-catalogue-import`: adapter
   `catalogue_file`, CSV/`.xlsx` upload with column assignment, search in the imported products,
   what follows a new file, manual). The admin may choose any of the first 20 rows as heading
   row; another website of such a publisher closes its undecided suggestions; a rejected
   addition may come back if the product's key changes.
-- **Language model extractor** is implemented (change `publisher-adapters-core-split`, ADR
-  0024: client in `core/language_model.py`, adapter `language_model`,
-  `tools/fake-language-model`, client, manual). Open: the trial by hand with one self-hosted and
-  one hosted model (`docs/acceptance/checklist.md`, A5), then archiving.
+- **Language model extractor** is implemented (archived change `publisher-adapters-core-split`,
+  ADR 0024: client in `core/language_model.py`, adapter `language_model`,
+  `tools/fake-language-model`, client, manual). It has never run against a real model: the trial
+  by hand with one self-hosted and one hosted model is open (`docs/acceptance/checklist.md`, A5).
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).
   `effective-quality-duplicate-checks` covers CD import and sources only; it waits for them.
 

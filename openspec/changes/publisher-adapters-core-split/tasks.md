@@ -30,5 +30,5 @@
 
 ## 5. Completion
 
-- [ ] 5.1 Try one self-hosted and one hosted model by hand with generated pages (entry in `docs/acceptance/checklist.md`)
-- [ ] 5.2 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests
+- [ ] 5.1 Try one self-hosted and one hosted model by hand with generated pages (entry in `docs/acceptance/checklist.md`) – not done before archiving: no real model was available; stays open as A5 in the checklist
+- [x] 5.2 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests
