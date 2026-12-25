@@ -1,6 +1,6 @@
 # Version updates once a week, minor and patch updates of an ecosystem in one pull request.
-# An update of the server, the client, the desktop app or the manual may also need
-# `tools/licenses/generate.py` (THIRD_PARTY_LICENSES.md, checked by the workflow `licenses`).
+# The workflow `dependabot-licenses` updates THIRD_PARTY_LICENSES.md in these pull requests; the
+# checks of its commit start after "Approve workflows to run".
 version: 2
 updates:
   - package-ecosystem: github-actions
