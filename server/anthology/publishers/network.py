@@ -178,15 +178,25 @@ class Network:
     async def aclose(self) -> None:
         await self.transport.aclose()
 
-    async def get(self, url: httpx.URL, *, robots: bool = False) -> Answer:
-        """One GET without redirects. A page's body is only read for status 200 and an allowed
+    async def get(
+        self,
+        url: httpx.URL,
+        *,
+        robots: bool = False,
+        accept: tuple[str, ...] = CONTENT_TYPES,
+        max_bytes: int = MAX_BYTES,
+        allow_listed: bool = True,
+    ) -> Answer:
+        """One GET without redirects. A page's body is only read for status 200 and an accepted
         content type, up to the size limit; of robots.txt the first 500 KB are read, whatever
-        its type."""
+        its type. Without ``allow_listed``, the hosts the operator allowed count like any
+        other."""
         try:
             async with asyncio.timeout(TOTAL_TIMEOUT):
-                response = await self._connect(url, await self._addresses(url))
+                addresses = await self._addresses(url, allow_listed)
+                response = await self._connect(url, addresses, accept)
                 try:
-                    return await self._read(response, robots)
+                    return await self._read(response, robots, accept, max_bytes)
                 finally:
                     await response.stream.aclose()
         except TimeoutError as error:
@@ -194,27 +204,29 @@ class Network:
         except (httpx.HTTPError, OSError) as error:
             raise Failed("unreachable") from error
 
-    async def _addresses(self, url: httpx.URL) -> list[str]:
+    async def _addresses(self, url: httpx.URL, allow_listed: bool) -> list[str]:
         host, port = host_of(url), port_of(url)
         try:
             addresses = await self.resolver(host, port)
         except (OSError, UnicodeError) as error:
             raise Failed("unreachable") from error
-        listed = self.private_hosts.contains(host, port)
+        listed = allow_listed and self.private_hosts.contains(host, port)
         if not all(address_allowed(address, listed=listed) for address in addresses):
             raise Refused("refused_address", url.netloc.decode("ascii"))
         if not addresses:
             raise Failed("unreachable")
         return addresses
 
-    async def _connect(self, url: httpx.URL, addresses: list[str]) -> httpx.Response:
+    async def _connect(
+        self, url: httpx.URL, addresses: list[str], accept: tuple[str, ...]
+    ) -> httpx.Response:
         """Connect to the checked addresses in their order until one answers."""
         loop = asyncio.get_running_loop()
         deadline = loop.time() + CONNECT_TIMEOUT
         headers = {
             "Host": url.netloc.decode("ascii"),
             "User-Agent": USER_AGENT,
-            "Accept": ", ".join(CONTENT_TYPES),
+            "Accept": ", ".join(accept),
             "Accept-Encoding": "identity",
         }
         for index, address in enumerate(addresses):
@@ -242,15 +254,17 @@ class Network:
                     raise
         raise Failed("unreachable")
 
-    async def _read(self, response: httpx.Response, robots: bool) -> Answer:
+    async def _read(
+        self, response: httpx.Response, robots: bool, accept: tuple[str, ...], max_bytes: int
+    ) -> Answer:
         status, headers = response.status_code, response.headers
         if status != 200:
             return Answer(status, headers)
         if headers.get("content-encoding", "identity").strip().lower() != "identity":
             raise Refused("compressed")
-        if not robots and content_type(headers)[0] not in CONTENT_TYPES:
+        if not robots and content_type(headers)[0] not in accept:
             raise NotMetadata
-        limit = ROBOTS_MAX_BYTES if robots else MAX_BYTES
+        limit = ROBOTS_MAX_BYTES if robots else max_bytes
         body = bytearray()
         async for chunk in response.stream:
             body += chunk

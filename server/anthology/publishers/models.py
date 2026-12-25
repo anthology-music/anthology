@@ -53,7 +53,7 @@ class Publisher(Base):
     website: Mapped[str] = mapped_column(String(2048))
     adapter_type: Mapped[str] = mapped_column(String(64))
     adapter_config_json: Mapped[str] = mapped_column(Text, default="{}")
-    # For profiles (change publisher-adapters-core-split); unused so far.
+    # ``id@version`` of the imported profile; the rest is in ``publisher_profiles``.
     profile_ref: Mapped[str | None] = mapped_column(String(255))
     active: Mapped[bool] = mapped_column(Boolean, default=False)
     rate_limit_per_min: Mapped[int] = mapped_column(Integer, default=6)
@@ -65,6 +65,22 @@ class Publisher(Base):
         ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
     terms_confirmed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class PublisherProfile(Base):
+    """The profile a publisher was imported from. Its own table, so that the document's values
+    are not part of every query for publishers."""
+
+    __tablename__ = "publisher_profiles"
+
+    publisher_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("publishers.id", ondelete="CASCADE"), primary_key=True
+    )
+    # Identifier, version and the values as they would be stored for a publisher.
+    base_json: Mapped[str] = mapped_column(Text)
+    # Where it was read from; may contain an access token.
+    url: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class PublisherTest(Base):

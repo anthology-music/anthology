@@ -129,6 +129,9 @@ _Last updated: 2026-12-25_
   - a product can belong to several works, and has one composer and any number of arrangers;
   - a manual search may use stored pages (30 days), and a publisher registered again takes over
     its kept editions.
+- **Publisher profiles and plugins** is implemented (archived change `publisher-profiles`: import from a
+  file or address, updates with a choice per value, plugins from `/data/plugins`).
+  CSV/Excel import and the LLM extractor stay in `publisher-adapters-core-split`.
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).
   `effective-quality-duplicate-checks` covers CD import and sources only; it waits for them.
 

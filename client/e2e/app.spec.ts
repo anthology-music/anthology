@@ -876,3 +876,116 @@ test('searching a work at publishers, accepting a suggestion and seeing the edit
   await editor.context.close();
   await listener.context.close();
 });
+
+// @scenario publishers > Publisher profiles > Import a ready-made profile
+// @scenario publishers > Publisher profiles > Edited before saving
+// @scenario publishers > Publisher profiles > Profile removed
+// @scenario publishers > Profile updates > Newer file
+// @scenario publishers > Profile updates > No newer version
+// @scenario publishers > Profile updates > Updated configuration
+// @scenario publishers > Profile updates > Local change kept
+test('importing a publisher profile and applying newer versions of it', async ({ page }) => {
+  const search = `${FAKE_PUBLISHER}/search?q={query}`;
+  const profile = (
+    version: number,
+    config: Record<string, string> = {},
+    country = 'CH',
+  ): { name: string; mimeType: string; buffer: Buffer } => ({
+    name: `profile-winds-${version}.json`,
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({
+        format: 1,
+        id: 'profile-winds',
+        version,
+        name: 'Profile Winds',
+        country,
+        website: FAKE_PUBLISHER,
+        adapter_type: 'structured_data',
+        adapter_config: { search_url: search, ...config },
+        rate_limit_per_min: 30,
+      }),
+    ),
+  });
+  const state = page.getByTestId('publisher-activation-state');
+  const activate = page.getByTestId('publisher-activate');
+  const editor = page.getByTestId('publisher-editor');
+  const testSearch = async () => {
+    await page.getByTestId('publisher-test').getByLabel('Werktitel').fill('Harbor');
+    await page.getByTestId('publisher-test-start').click();
+    await expect(page.getByTestId('publisher-activation')).not.toContainText(
+      'erfolgreiche Testsuche',
+      { timeout: 30_000 },
+    );
+  };
+
+  await signIn(page);
+  await page.goto('/settings');
+  await page.getByTestId('publisher-import').click();
+  await page.getByTestId('publisher-import-file').setInputFiles(profile(1));
+  await expect(page.getByTestId('publisher-draft')).toContainText(FAKE_PUBLISHER);
+  await expect(editor.getByLabel('Anfragen pro Minute')).toHaveValue('30');
+  await editor.getByLabel('Anfragen pro Minute').fill('60');
+  await page.getByTestId('publisher-save').click();
+
+  // The profile's settings with the edit, recorded with its version, and inactive.
+  await expect(page.getByTestId('publisher-profile-ref')).toHaveText(
+    'Profil profile-winds, Version 1',
+  );
+  await expect(editor.getByLabel('Name', { exact: true })).toHaveValue('Profile Winds');
+  await expect(editor.getByLabel('Such-URL')).toHaveValue(search);
+  await expect(editor.getByLabel('Anfragen pro Minute')).toHaveValue('60');
+  await expect(state).toContainText('Inaktiv');
+  await expect(activate).toBeDisabled();
+  await testSearch();
+  await expect(activate).toBeDisabled(); // the terms are not confirmed
+  await page.getByTestId('publisher-terms').click();
+  await activate.click();
+  await expect(state).toContainText('Aktiv');
+
+  // A newer file with another search URL: shown first, then the publisher needs a new test.
+  const file = page.getByTestId('publisher-profile-file');
+  const changed = `${search}&lang=de`;
+  await file.setInputFiles(profile(2, { search_url: changed }));
+  const update = page.getByTestId('publisher-update');
+  await expect(update.getByTestId('publisher-change-adapter_config.search_url')).toContainText(
+    changed,
+  );
+  await expect(update.getByTestId('publisher-update-needs-test')).toBeVisible();
+  await expect(editor.getByLabel('Such-URL')).toHaveValue(search);
+  await update.getByTestId('publisher-update-apply').click();
+  await expect(editor.getByLabel('Such-URL')).toHaveValue(changed);
+  await expect(state).toContainText('Inaktiv');
+  await expect(page.getByTestId('publisher-obstacle')).toContainText('erfolgreiche Testsuche');
+  await testSearch();
+  await activate.click();
+  await expect(state).toContainText('Aktiv');
+
+  // A selector changed here and in the profile: the own one stays, the rest is applied.
+  const links = editor.getByLabel('Produktlinks in der Trefferliste');
+  await links.fill('a');
+  await page.getByTestId('publisher-save').click();
+  await expect(page.getByTestId('publisher-saved')).toBeVisible();
+  await file.setInputFiles(profile(3, { search_url: changed, result_link: 'h2 a' }, 'LI'));
+  await expect(update.getByTestId('publisher-change-adapter_config.result_link')).toContainText(
+    'Konflikt',
+  );
+  await expect(update.getByTestId('publisher-current-adapter_config.result_link')).toBeChecked();
+  await update.getByTestId('publisher-update-apply').click();
+  await expect(editor.getByLabel('Land')).toHaveValue('LI');
+  await expect(links).toHaveValue('a');
+  await expect(editor.getByLabel('Anfragen pro Minute')).toHaveValue('60'); // the own one, too
+  await expect(page.getByTestId('publisher-profile-ref')).toContainText('Version 3');
+
+  // The same version again: reported, nothing to apply.
+  await file.setInputFiles(profile(3, { search_url: search }));
+  await expect(page.getByTestId('publisher-profile-error')).toContainText('keine neuere Version');
+  await expect(update).toHaveCount(0);
+
+  await page.getByTestId('publisher-profile-remove').click();
+  await page.getByTestId('publisher-profile-remove-confirm').click();
+  await expect(page.getByTestId('publisher-profile')).toHaveCount(0);
+  await expect(links).toHaveValue('a');
+  await expect(editor.getByLabel('Land')).toHaveValue('LI');
+  await expect(state).toContainText('Inaktiv');
+});

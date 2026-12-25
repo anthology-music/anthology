@@ -6,6 +6,7 @@ holds what the requests to publishers of one server process share.
 
 import json
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -20,13 +21,24 @@ from anthology.core.request_slots import Clock, Schedule
 from anthology.db.types import utcnow
 from anthology.jobs import service as jobs
 from anthology.jobs.models import PriorityClass
-from anthology.publishers import editions
+from anthology.publishers import editions, profiles
 from anthology.publishers.adapters.base import ConfigError, PublisherAdapter
 from anthology.publishers.client import PublisherClient, slot_target
-from anthology.publishers.errors import Refused
-from anthology.publishers.models import Publisher, PublisherPage, PublisherTest, TestState
+from anthology.publishers.models import (
+    Publisher,
+    PublisherPage,
+    PublisherProfile,
+    PublisherTest,
+    TestState,
+)
 from anthology.publishers.network import Network, Origin, PrivateHosts, parse_url
-from anthology.publishers.schemas import PublisherIn, PublisherPatch
+from anthology.publishers.schemas import ProfileSource, PublisherIn, PublisherPatch
+from anthology.publishers.values import (
+    stored_country,
+    stored_name,
+    stored_website,
+    validated_config,
+)
 from anthology.search.normalize import fold
 
 ENTITY = "publisher"
@@ -132,37 +144,30 @@ async def get(session: AsyncSession, publisher_id: uuid.UUID, *, lock: bool = Fa
 # --- registry -------------------------------------------------------------------------------
 
 
-def _website(value: str) -> str:
-    try:
-        return str(parse_url(value))
-    except Refused as error:
-        raise ConfigError("website", "invalid_url") from error
-
-
-def _name(value: str) -> str:
-    name = " ".join(value.split())
-    if not name:
-        raise ConfigError("name", "required")
-    return name
+def _folded(name: str) -> str:
+    return (fold(name) or name.casefold())[:1024]
 
 
 async def _sort_name(session: AsyncSession, name: str, own: uuid.UUID | None = None) -> str:
     """The folded name, unique among publishers; names without latin letters or digits fold to
     nothing and are compared as written."""
-    folded = (fold(name) or name.casefold())[:1024]
+    folded = _folded(name)
     other = await session.scalar(select(Publisher.id).where(Publisher.sort_name == folded))
     if other is not None and other != own:
         raise PublisherServiceError("duplicate_name")
     return folded
 
 
-def _validated(
-    adapters: dict[str, PublisherAdapter], adapter_type: str, config: dict, website: str
-) -> dict:
-    adapter = adapters.get(adapter_type)
-    if adapter is None:
-        raise ConfigError("adapter_type", "unknown_adapter")
-    return adapter.validate(config, Origin.of(parse_url(website)))
+def _imported(
+    adapters: dict[str, PublisherAdapter], source: ProfileSource
+) -> tuple[str, PublisherProfile]:
+    """The reference and the row of the profile a new publisher comes from. The document is
+    parsed again: its values are the base of later comparisons, whatever the admin edited."""
+    profile = profiles.parse(source.document)
+    base = {"id": profile.id, "version": profile.version} | profiles.normalise(profile, adapters)
+    url = str(profiles.address(source.url)) if source.url else None
+    reference = profiles.reference(profile.id, profile.version)
+    return reference, PublisherProfile(base_json=json.dumps(base, sort_keys=True), url=url)
 
 
 async def create(
@@ -171,23 +176,28 @@ async def create(
     data: PublisherIn,
     user_id: uuid.UUID,
 ) -> Publisher:
-    name = _name(data.name)
-    website = _website(data.website)
-    config = _validated(adapters, data.adapter_type, data.adapter_config, website)
+    reference, profile = _imported(adapters, data.profile) if data.profile else (None, None)
+    name = stored_name(data.name)
+    website = stored_website(data.website)
+    config = validated_config(adapters, data.adapter_type, data.adapter_config, website)
     publisher = Publisher(
         id=uuid.uuid4(),
         name=name,
         sort_name=await _sort_name(session, name),
-        country=(data.country or "").strip() or None,
+        country=stored_country(data.country),
         website=website,
         adapter_type=data.adapter_type,
         adapter_config_json=json.dumps(config, sort_keys=True),
         rate_limit_per_min=data.rate_limit_per_min,
         active=False,
         config_version=1,
+        profile_ref=reference,
     )
     session.add(publisher)
     await session.flush()
+    if profile is not None:
+        profile.publisher_id = publisher.id
+        session.add(profile)
     await changed(session, publisher.id, ChangeOperation.INSERT)
     await _audit(
         session,
@@ -199,7 +209,8 @@ async def create(
             "website": website,
             "adapter_type": data.adapter_type,
             "adapter_config": sorted(config),  # names only: a value may contain a key
-        },
+        }
+        | ({"profile": reference} if reference else {}),
     )
     return publisher
 
@@ -223,26 +234,26 @@ async def update_publisher(
             setattr(publisher, attribute, value)
 
     if given.get("name") is not None:
-        name = _name(given["name"])
+        name = stored_name(given["name"])
         publisher.sort_name = await _sort_name(session, name, publisher.id)
         put("name", name)
         if "name" in diff:
             await editions.renamed(session, publisher)
     if "country" in given:
-        put("country", (given["country"] or "").strip() or None)
+        put("country", stored_country(given["country"]))
     if given.get("rate_limit_per_min") is not None:
         put("rate_limit_per_min", given["rate_limit_per_min"])
 
     old = (publisher.website, publisher.adapter_type, config_of(publisher))
     old_website, _old_type, old_config = old
-    website = _website(given["website"]) if given.get("website") else old_website
+    website = stored_website(given["website"]) if given.get("website") else old_website
     adapter_type = given.get("adapter_type") or publisher.adapter_type
     config = old_config
     if (new := given.get("adapter_config")) is not None:
         config = {key: value for key, value in new.items() if value not in ("", None)}
     # An unchanged configuration is not validated: the adapter may not be installed any more.
     if (website, adapter_type, config) != old:
-        config = _validated(adapters, adapter_type, config, website)
+        config = validated_config(adapters, adapter_type, config, website)
     if (website, adapter_type, config) != old:
         put("website", website)
         put("adapter_type", adapter_type)
@@ -280,6 +291,144 @@ async def delete_publisher(
     await changed(session, publisher_id, ChangeOperation.DELETE)
     await _audit(session, publisher_id, "delete", user_id, {"name": publisher.name})
     await session.execute(delete(Publisher).where(Publisher.id == publisher_id))
+
+
+# --- profiles -------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Comparison:
+    version: int
+    current_version: int
+    changes: list[profiles.Change]
+    token: str
+
+
+async def profile_of(session: AsyncSession, publisher_id: uuid.UUID) -> PublisherProfile | None:
+    return await session.get(PublisherProfile, publisher_id, populate_existing=True)
+
+
+async def _required_profile(session: AsyncSession, publisher_id: uuid.UUID) -> PublisherProfile:
+    row = await profile_of(session, publisher_id)
+    if row is None:
+        raise profiles.ProfileError("no_profile")
+    return row
+
+
+async def profile_users(
+    session: AsyncSession, profile_id: str, name: str
+) -> tuple[list[str], list[str]]:
+    """The names of the publishers that use this profile, and of those with this name."""
+    same_profile = await session.scalars(
+        select(Publisher.name)
+        .where(Publisher.profile_ref.startswith(f"{profile_id}@", autoescape=True))
+        .order_by(Publisher.sort_name)
+    )
+    same_name = await session.scalars(
+        select(Publisher.name).where(Publisher.sort_name == _folded(name))
+    )
+    return list(same_profile), list(same_name)
+
+
+async def remove_profile(
+    session: AsyncSession, publisher_id: uuid.UUID, user_id: uuid.UUID
+) -> Publisher:
+    """The publisher stays as it is."""
+    publisher = await get(session, publisher_id, lock=True)
+    row = await _required_profile(session, publisher_id)
+    reference, publisher.profile_ref = publisher.profile_ref, None
+    await session.delete(row)
+    await changed(session, publisher_id)
+    await _audit(session, publisher_id, "profile_remove", user_id, {"profile": reference})
+    return publisher
+
+
+async def profile_address(session: AsyncSession, publisher_id: uuid.UUID) -> str:
+    await get(session, publisher_id)
+    row = await _required_profile(session, publisher_id)
+    if row.url is None:
+        raise profiles.ProfileError("no_address")
+    return row.url
+
+
+def _current(publisher: Publisher) -> dict[str, Any]:
+    return {
+        "name": publisher.name,
+        "country": publisher.country,
+        "website": publisher.website,
+        "adapter_type": publisher.adapter_type,
+        "adapter_config": config_of(publisher),
+        "rate_limit_per_min": publisher.rate_limit_per_min,
+    }
+
+
+def _newer(
+    adapters: dict[str, PublisherAdapter], base: dict[str, Any], document: str
+) -> dict[str, Any]:
+    """The base a newer version of the same profile gives."""
+    profile = profiles.parse(document)
+    if profile.id != base["id"]:
+        raise profiles.ProfileError("other_profile")
+    if profile.version <= base["version"]:
+        raise profiles.ProfileError("not_newer", version=profile.version)
+    return {"id": profile.id, "version": profile.version} | profiles.normalise(profile, adapters)
+
+
+async def compare_profile(
+    session: AsyncSession,
+    adapters: dict[str, PublisherAdapter],
+    publisher_id: uuid.UUID,
+    document: str,
+) -> Comparison:
+    """What a newer version would change; nothing is stored."""
+    publisher = await get(session, publisher_id)
+    base = json.loads((await _required_profile(session, publisher_id)).base_json)
+    new = _newer(adapters, base, document)
+    current = _current(publisher)
+    return Comparison(
+        version=new["version"],
+        current_version=base["version"],
+        changes=profiles.compare(base, current, new),
+        token=profiles.token(base, current, document),
+    )
+
+
+async def update_from_profile(
+    session: AsyncSession,
+    adapters: dict[str, PublisherAdapter],
+    publisher_id: uuid.UUID,
+    document: str,
+    token: str,
+    take: list[str],
+    user_id: uuid.UUID,
+) -> Publisher:
+    """Apply the chosen values of a newer version, under the activation gate like any change.
+    The document becomes the new base, so a declined value counts as a local change."""
+    publisher = await get(session, publisher_id, lock=True)
+    row = await _required_profile(session, publisher_id)
+    base = json.loads(row.base_json)
+    current = _current(publisher)
+    if token != profiles.token(base, current, document):
+        raise profiles.ProfileError("changed")
+    new = _newer(adapters, base, document)
+    offered = {change.field for change in profiles.compare(base, current, new)}
+    if not set(take) <= offered:
+        raise profiles.ProfileError("unknown_choice")
+    taken = sorted(set(take))
+    patch = PublisherPatch(**profiles.patch(current, new, taken))
+    publisher = await update_publisher(session, adapters, publisher_id, patch, user_id)
+    publisher.profile_ref = profiles.reference(new["id"], new["version"])
+    row.base_json = json.dumps(new, sort_keys=True)
+    row.updated_at = utcnow()
+    await changed(session, publisher_id)
+    await _audit(
+        session,
+        publisher_id,
+        "profile_update",
+        user_id,
+        {"from": base["version"], "to": new["version"], "taken": taken},
+    )
+    return publisher
 
 
 # --- activation -----------------------------------------------------------------------------
@@ -386,7 +535,9 @@ async def start_test(
     publisher = await get(session, publisher_id, lock=True)
     if publisher.adapter_type not in access.adapters:
         raise PublisherServiceError("adapter_unavailable")
-    _validated(access.adapters, publisher.adapter_type, config_of(publisher), publisher.website)
+    validated_config(
+        access.adapters, publisher.adapter_type, config_of(publisher), publisher.website
+    )
     title = " ".join(title.split())
     if not title:
         raise ConfigError("title", "required")

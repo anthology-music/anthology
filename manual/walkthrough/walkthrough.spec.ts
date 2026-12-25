@@ -32,6 +32,25 @@ async function shoot(page: Page, language: Language, name: string): Promise<void
   await page.screenshot({ path: `${OUT}${language}/${name}.png` });
 }
 
+/** A publisher profile for the fake publisher site. */
+function publisherProfile(version: number, name: string, rate: number, language = ''): string {
+  return JSON.stringify({
+    format: 1,
+    id: name.toLowerCase().replaceAll(' ', '-'),
+    version,
+    name,
+    country: 'CH',
+    website: FAKE_PUBLISHER,
+    adapter_type: 'structured_data',
+    adapter_config: { search_url: `${FAKE_PUBLISHER}/search?q={query}${language}` },
+    rate_limit_per_min: rate,
+  });
+}
+
+function profileFile(document: string) {
+  return { name: 'profile.json', mimeType: 'application/json', buffer: Buffer.from(document) };
+}
+
 async function signIn(page: Page): Promise<void> {
   await page.goto('/login');
   await page.locator('input[autocomplete="username"]').fill(ADMIN.username);
@@ -190,6 +209,20 @@ test('prepare: setup, imports, an order, a cover, a playlist and plays', async (
   });
   expect(activated.ok()).toBe(true);
 
+  // A publisher imported from a profile, for the update of the profile.
+  await page.request.post(`${SERVER}/api/v1/publishers`, {
+    headers,
+    data: {
+      name: 'Harbor Editions',
+      country: 'CH',
+      website: FAKE_PUBLISHER,
+      adapter_type: 'structured_data',
+      adapter_config: { search_url: `${FAKE_PUBLISHER}/search?q={query}` },
+      rate_limit_per_min: 6,
+      profile: { document: publisherProfile(1, 'Harbor Editions', 6) },
+    },
+  });
+
   // An arrangement the publisher sells, searched twice: one suggestion is accepted below (the
   // edition on the work page), one stays open in the review list.
   const arrangement = {
@@ -338,6 +371,21 @@ for (const language of LANGUAGES) {
     await expect(page.getByTestId('publisher-hit').first()).toBeVisible();
     await page.getByTestId('publisher-test').evaluate((element) => element.scrollIntoView());
     await shoot(page, language, 'publisher-test');
+
+    // Profiles: the form filled from one, and what a newer version changes.
+    await page.getByTestId('publisher-import').click();
+    await page
+      .getByTestId('publisher-import-file')
+      .setInputFiles(profileFile(publisherProfile(1, 'Alpine Winds', 6)));
+    await expect(page.getByTestId('publisher-config-search_url')).toHaveValue(/search/);
+    await page.getByTestId('publisher-editor').evaluate((element) => element.scrollIntoView());
+    await shoot(page, language, 'publisher-import');
+    await page.getByTestId('publisher-Harbor Editions').click();
+    await page
+      .getByTestId('publisher-profile-file')
+      .setInputFiles(profileFile(publisherProfile(2, 'Harbor Editions', 10, '&lang=en')));
+    await expect(page.getByTestId('publisher-update')).toBeVisible();
+    await shoot(page, language, 'publisher-update');
 
     await page.context().close();
   });

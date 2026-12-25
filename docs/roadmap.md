@@ -30,6 +30,8 @@ Collected decisions to revisit or features deferred on purpose; each needs its o
 | Smart playlists (saved search plus play count, last played) | change `personal-data` | uses the search syntax |
 | Works, videos and playlists in the search (items, filters `source`, `favorite`, playlist/folder/work contexts) | change `search` | the changes that build works, video, sources and personal data extend the `search` spec |
 | Suggesting a new arrangement when a search for an original finds one at a publisher | change `publisher-editions` | [issue #72](https://github.com/anthology-music/anthology/issues/72); until then such hits are ignored |
+| Exporting a publisher as a profile, and attaching a profile to a publisher set up by hand | change `publisher-profiles` | |
+| Looking for newer profile versions on a schedule, and browsing a directory of profiles (`anthology-publishers`) | change `publisher-profiles` | today only an admin asks; a schedule would contact third parties unattended |
 | Offline video | change `offline-sync` | per-device resolution limit applies |
 | Purchase stores as sources | `sources` spec (source service interface v1) | a separate source service per store |
 

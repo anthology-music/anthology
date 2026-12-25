@@ -1,0 +1,3 @@
+# Publisher plugins (docs/install.md), mounted read-only
+[Volume]
+VolumeName=anthology-plugins

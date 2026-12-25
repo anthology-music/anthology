@@ -21,6 +21,10 @@ All notable changes to Anthology are listed here. The format follows
   - a matching product waits in the review list, which shows what accepting changes (edition, empty fields, arrangers, original); a product confirmed by its ISWC or ISMN is linked without review and only fills empty fields;
   - the work page lists the editions with a link to the publisher's product page, and editors can unlink and restore them;
   - the search filter `publisher:` finds the works with an edition of a publisher.
+- **Publisher profiles and plugins (admins):**
+  - import a publisher profile from a file or an https address; it fills the form of a new publisher, which still needs a test search and the confirmation of the terms;
+  - on demand, a newer version of the profile shows what it changes, marks values you changed too, and applies only what you choose;
+  - publisher plugins in the plugin folder (`/data/plugins`, `ANTHOLOGY_PLUGINS_DIR`, an own volume in Compose and Quadlet) are loaded at the start and listed with version, license and state.
 - **Source services:** logins confirmed on the provider's page (link and code), as Tidal needs them, and a logout that also ends the session in the service and is repeated while the service cannot delete its stored session; orders of a logged-out source wait, show why and continue after the login; a cancelled order imports the tracks already downloaded and deletes incomplete files.
 
 ### Fixed

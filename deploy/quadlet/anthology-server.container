@@ -37,6 +37,8 @@ Volume=anthology-library.volume:/data/library:U
 Volume=anthology-cache.volume:/data/cache:U
 Volume=anthology-imports.volume:/data/imports:U
 Volume=anthology-video.volume:/data/video:U
+# Publisher plugins (docs/install.md): read-only, and without :U, so that it stays root's
+Volume=anthology-plugins.volume:/data/plugins:ro
 
 [Service]
 Restart=on-failure

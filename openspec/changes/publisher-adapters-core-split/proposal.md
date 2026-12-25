@@ -19,12 +19,12 @@ _None._
 
 ### Modified Capabilities
 
-- `publishers`: "Adapter types" states which adapters are part of the core and that the LLM extractor needs a configured provider; "Separate plugin package" is narrowed to publisher-specific plugins and profiles; new requirement for importing publisher profiles.
+- `publishers`: "Adapter types" states which adapters are part of the core and that the LLM extractor needs a configured provider; profiles and code plugins moved to the change `publisher-profiles`.
 
 ## Impact
 
 - **Domains:** publishers.
-- **Data model:** `Publisher.profileRef : String [0..1]` (id and version of an imported profile). Migration only once the schema exists.
+- **Data model:** none (`Publisher.profileRef` is used by `publisher-profiles`).
 - **Docs:** ADR 0001 and ADR 0011 amended.
 - **Dependencies:** none new; CSV/Excel import will need a permissive spreadsheet reader (license check when chosen).
 - **Non-functional requirements (2 s, 500,000 tracks):** none.

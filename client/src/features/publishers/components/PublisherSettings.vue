@@ -51,12 +51,24 @@
       :label="t('publishers.add')"
       class="publishers__add"
       data-testid="publisher-add"
-      @click="selected = NEW"
+      @click="add"
+    />
+    <q-btn
+      v-if="!importing"
+      flat
+      no-caps
+      icon="file_open"
+      :label="t('publishers.profile.import')"
+      class="publishers__add"
+      data-testid="publisher-import"
+      @click="importing = true"
     />
 
+    <PublisherImport v-if="importing" @read="useDraft" @closed="importing = false" />
     <PublisherEditor
       v-if="selected === NEW"
-      :key="NEW"
+      :key="`${NEW}-${drafts}`"
+      v-bind="draft ? { draft } : {}"
       @saved="(id) => (selected = id)"
       @closed="selected = null"
     />
@@ -67,6 +79,8 @@
       :row="selectedRow"
       @closed="selected = null"
     />
+
+    <PublisherPlugins />
   </section>
 </template>
 
@@ -78,9 +92,12 @@ import VirtualList from '@/components/VirtualList.vue';
 import type { Row } from '@/sync/subscription';
 import { useSubscription } from '@/sync/useSubscription';
 
+import type { ProfileRead } from '../profiles';
 import { publisherIcons, type PublisherRow } from '../publishers';
 import PublisherEditor from './PublisherEditor.vue';
+import PublisherImport from './PublisherImport.vue';
 import PublisherPanel from './PublisherPanel.vue';
+import PublisherPlugins from './PublisherPlugins.vue';
 
 /** The publisher registry for admins (spec: publishers, Publisher registry). */
 const ROW = 64;
@@ -89,6 +106,10 @@ const NEW = 'new';
 const { t } = useI18n();
 const subscription = useSubscription('publishers.list', {}, [0, 100]);
 const selected = ref<string | null>(null);
+const importing = ref(false);
+/** The profile that fills the form of the new publisher; `drafts` mounts the form afresh. */
+const draft = ref<ProfileRead | null>(null);
+const drafts = ref(0);
 const publisher = (row: Row) => row as unknown as PublisherRow;
 const listHeight = computed(() => `${Math.min(subscription.value.total ?? 3, 6) * ROW + 2}px`);
 const selectedRow = computed(() => {
@@ -98,6 +119,19 @@ const selectedRow = computed(() => {
 
 function toggle(id: string): void {
   selected.value = selected.value === id ? null : id;
+}
+
+function add(): void {
+  draft.value = null;
+  drafts.value += 1;
+  selected.value = NEW;
+}
+
+function useDraft(profile: ProfileRead): void {
+  importing.value = false;
+  draft.value = profile;
+  drafts.value += 1;
+  selected.value = NEW;
 }
 
 function lastTest(row: PublisherRow): string {
@@ -146,5 +180,6 @@ function lastTest(row: PublisherRow): string {
 
 .publishers__add {
   min-height: 44px;
+  margin-right: var(--space-2);
 }
 </style>

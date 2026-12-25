@@ -94,6 +94,9 @@ class Settings(BaseSettings):
     # Hosts (host or host:port), comma-separated, that publishers may use although their
     # addresses are not public (spec: publishers, Protection of the internal network).
     publishers_private_hosts: str = ""
+    # Folder of publisher plugins, read at the start (spec: publishers, Code plugins).
+    # Default <data_dir>/plugins.
+    plugins_dir: Path | None = None
     source_services: str = ""
 
     @model_validator(mode="after")
@@ -132,6 +135,10 @@ class Settings(BaseSettings):
     def import_root_paths(self) -> list[Path]:
         roots = [Path(root.strip()) for root in self.import_roots.split(",") if root.strip()]
         return roots or [self.data_dir / "imports"]
+
+    @property
+    def plugins_path(self) -> Path:
+        return (self.plugins_dir or self.data_dir / "plugins").absolute()
 
     @property
     def transcodes_dir(self) -> Path:

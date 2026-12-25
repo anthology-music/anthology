@@ -57,6 +57,7 @@ docker compose up -d
 | `anthology-keys` | `/data/keys` (server) | signing keys of sign-ins and media URLs; losing them signs out all devices | yes |
 | `anthology-imports` | `/data/imports` | incoming files (sources, CD, uploads) | optional |
 | `anthology-video` | `/data/video` | videos | yes |
+| `anthology-plugins` | `/data/plugins` (server, read-only) | publisher plugins | no (install again) |
 | `anthology-cache` | `/data/cache` | transcodes, tagged copies, thumbnails – can be deleted | no |
 
 An existing collection on the host can be used instead of the library volume: replace `anthology-library.volume:/data/library:U` by a bind mount (`Volume=/srv/music:/data/library:Z` with SELinux) in the server and tagger units – both need the same path.
@@ -96,6 +97,26 @@ Streaming sources (Tidal, Spotify, YouTube) are optional source services from th
 ## Publishers
 
 Admins register music publishers, whose sites Anthology queries for facts about arrangements (spec `publishers`). The server connects to these sites itself: only to the origin of the website entered, following robots.txt and the configured rate limit, and never to addresses that are not publicly reachable. A catalogue in the intranet has to be allowed by the operator: `ANTHOLOGY_PUBLISHERS_PRIVATE_HOSTS` lists hosts (`host` or `host:port`, comma-separated) that may have internal addresses, e.g. `catalogue.lan:8080`. Link-local addresses stay refused. A server that reaches the internet only through a proxy cannot query publishers. The operator is responsible for following each publisher's terms of use.
+
+## Publisher plugins
+
+A publisher whose site needs custom logic can come as a plugin: a Python package that registers a publisher adapter. **A plugin is code that runs in the server with all its rights**, so install only packages you trust; Anthology shows the license a plugin declares and does not check it. Plugins cannot be installed through the interface.
+
+The server reads the plugin folder (`ANTHOLOGY_PLUGINS_DIR`, default `/data/plugins`) at its start. It holds the package and everything it needs beyond what the server image contains. The server mounts the volume read-only, so fill it with a container of the server image that runs as root:
+
+```
+# Quadlet
+podman run --rm --user 0 --security-opt label=level:s0 --entrypoint /usr/local/bin/pip \
+  -v anthology-plugins:/data/plugins ghcr.io/anthology-music/anthology-server:latest \
+  install --target /data/plugins --no-deps <plugin> [<dependency> …]
+systemctl --user restart anthology-server
+```
+
+With Compose, the volume is called `anthology_plugins` (`docker run` or `podman run` as above, with `-v anthology_plugins:/data/plugins`), then `docker compose restart anthology-server`. A wheel that is not on a package index is mounted into the container, e.g. `-v ./my_plugin.whl:/tmp/my_plugin-1.0-py3-none-any.whl:ro,z`, and named by that path.
+
+`--security-opt label=level:s0` matters on SELinux hosts (Fedora, RHEL): without it, the installed files get a label of this one container, and the server cannot read them (the plugin is then shown as failed).
+
+`--no-deps` keeps pip from looking for Anthology itself and for packages the server already has; name the plugin's other dependencies behind it. To update or remove plugins, empty the volume and install what you want to keep: `pip --target` leaves the metadata of older versions behind, and the server would report the second version as a name already taken. After a change, restart every server process. The plugin list in the publisher settings (API: `GET /api/v1/publishers/plugins`) says which plugins were loaded and why others were not.
 
 ## Raumfeld speakers
 

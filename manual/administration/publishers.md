@@ -39,6 +39,65 @@ Renaming a publisher renames it at its editions. **Delete** keeps the editions o
 
 If the adapter of a publisher is no longer installed, the publisher shows as **Unavailable**.
 
+## Publisher profiles
+
+Somebody who has set up a publisher once can share the result as a **profile**: a small JSON file with the name, country, website, adapter, its configuration and the requests per minute. With a profile you do not need to know any CSS selectors.
+
+Choose **Import a profile** and then a **Profile file**, or enter the **Address of the profile** and choose **Read profile**. The profile fills the form of a new publisher. Check the values, above all the website, because Anthology sends its requests there; change what you want and choose **Save**. A profile does not activate anything: test the publisher and confirm its terms of use as described above. Anthology tells you if another publisher already uses the same profile or name.
+
+<Screenshot name="publisher-import" alt="The form of a new publisher, filled from a profile" />
+
+An address must be `https`. Internal hosts are only read if you allow them in `ANTHOLOGY_PUBLISHERS_PRIVATE_HOSTS`, see [Configuration](./configuration); only for those is `http` accepted. An address may contain an access token: administrators see it with the publisher, and it is not written to logs.
+
+### Newer versions
+
+A publisher remembers its profile and version. Anthology never looks for newer versions by itself. Under **Profile**, choose **Look for a newer version** (if the profile came from an address) or **Open a newer file**. You then see every value the newer version changes, with the current and the new one, and choose which to take. A value you changed yourself too is marked as a **Conflict** and stays unless you choose the new one.
+
+<Screenshot name="publisher-update" alt="The changes of a newer version of a profile" />
+
+**Apply** changes all chosen values or none. A change of the website, the adapter or its configuration deactivates the publisher until a new test search succeeds. A value you do not take counts as your own change from then on. **Remove profile** keeps the publisher as it is; after that no newer version can be looked for.
+
+### The profile format
+
+A profile is a JSON document of at most 64 KB:
+
+```json
+{
+  "format": 1,
+  "id": "example-music",
+  "version": 3,
+  "name": "Example Music",
+  "country": "CH",
+  "website": "https://example.com/",
+  "adapter_type": "html_selectors",
+  "adapter_config": {
+    "search_url": "https://example.com/search?q={query}",
+    "item": ".product",
+    "title": "h2",
+    "arranger": ".arranger",
+    "order_number": ".order-number",
+    "link": "h2 a"
+  },
+  "rate_limit_per_min": 6
+}
+```
+
+| Key | Content |
+|---|---|
+| `format` | always `1` |
+| `id` | the identifier: lower-case letters, digits and `-`, at most 64 characters |
+| `version` | a positive whole number; raise it with every change |
+| `name`, `country`, `website` | as in the form; `country` is optional |
+| `adapter_type` | `structured_data`, `html_selectors` or the adapter of a plugin |
+| `adapter_config` | the settings of the adapter: `search_url`, and for HTML selectors `item`, `title`, `composer`, `arranger`, `original`, `instrumentation`, `grade`, `duration`, `order_number`, `ismn`, `iswc`, `link` and `detail_…` for the product page; for structured data optionally `result_link` |
+| `rate_limit_per_min` | 1 to 60, by default 6 |
+
+Other keys are refused.
+
+## Plugins
+
+A publisher whose website needs custom logic can come as a **plugin**, a package that brings an adapter of its own. A plugin runs in the server with all its rights, so only the operator installs it, on the server, not in Anthology: see [Publisher plugins in the installation guide](https://github.com/anthology-music/anthology/blob/main/docs/install.md#publisher-plugins). If there are plugins, **Settings › Publishers** lists them with version, license and state, and says why one could not be loaded. A publisher whose plugin was removed shows as **Unavailable**.
+
 ## When a test search fails
 
 | Message | What you can do |

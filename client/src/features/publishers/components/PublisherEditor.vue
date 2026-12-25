@@ -1,8 +1,35 @@
 <template>
   <form class="editor" novalidate data-testid="publisher-editor" @submit.prevent="save">
     <h3 class="editor__title">
-      {{ publisher ? t('publishers.editor.edit', { name: publisher.name }) : t('publishers.add') }}
+      {{
+        publisher
+          ? t('publishers.editor.edit', { name: publisher.name })
+          : t(draft ? 'publishers.profile.addFrom' : 'publishers.add')
+      }}
     </h3>
+    <div v-if="draft" class="editor__wide editor__draft" data-testid="publisher-draft">
+      <p>{{ t('publishers.profile.draft', draft.profile) }}</p>
+      <p>
+        {{ t('publishers.profile.draftWebsite') }}
+        <a
+          v-if="webLink(draft.profile.website)"
+          :href="webLink(draft.profile.website)!"
+          class="mono editor__site"
+          target="_blank"
+          rel="noopener noreferrer"
+          >{{ draft.profile.website }}</a
+        >
+        <span v-else class="mono editor__site">{{ draft.profile.website }}</span>
+      </p>
+      <p v-if="draft.same_profile.length" data-testid="publisher-same-profile">
+        <q-icon name="info" aria-hidden="true" />
+        {{ t('publishers.profile.sameProfile', { names: draft.same_profile.join(', ') }) }}
+      </p>
+      <p v-if="draft.same_name.length" data-testid="publisher-same-name">
+        <q-icon name="warning" aria-hidden="true" />
+        {{ t('publishers.profile.sameName', { names: draft.same_name.join(', ') }) }}
+      </p>
+    </div>
     <q-input
       v-model="form.name"
       dense
@@ -73,6 +100,9 @@
       :data-testid="`publisher-config-${field.name}`"
       @update:model-value="(value) => (form.config[field.name] = String(value ?? ''))"
     />
+    <p v-if="refused" class="form-error editor__wide" role="alert" data-testid="publisher-refused">
+      <q-icon name="error_outline" aria-hidden="true" />{{ refused }}
+    </p>
     <p v-if="failed" class="form-error editor__wide" role="alert">
       <q-icon name="error_outline" aria-hidden="true" />{{ t('publishers.errors.failed') }}
     </p>
@@ -134,12 +164,17 @@ import { useI18n } from 'vue-i18n';
 
 import { getServices } from '@/services';
 
-import type { Adapter, ConfigField, Publisher } from '../publishers';
+import { useFieldNames } from '../fields';
+import { useRefusals, type ProfileRead } from '../profiles';
+import { webLink, type Adapter, type ConfigField, type Publisher } from '../publishers';
 
-const props = defineProps<{ publisher?: Publisher }>();
+/** `draft`: a profile that fills the form of a new publisher. */
+const props = defineProps<{ publisher?: Publisher; draft?: ProfileRead }>();
 const emit = defineEmits<{ saved: [id: string]; deleted: []; closed: [] }>();
 const i18n = useI18n();
 const { t } = i18n;
+const { fieldName, adapterLabel } = useFieldNames();
+const { refusalText } = useRefusals();
 
 const adapters = ref<Adapter[] | null>(null);
 const form = reactive<{
@@ -155,8 +190,14 @@ const saving = ref(false);
 const failed = ref(false);
 const savedNotice = ref(false);
 const confirming = ref(false);
+const refused = ref<string | null>(null);
 
-function fill(publisher: Publisher): void {
+type Values = Pick<
+  Publisher,
+  'name' | 'country' | 'website' | 'rate_limit_per_min' | 'adapter_type' | 'adapter_config'
+>;
+
+function fill(publisher: Values): void {
   form.name = publisher.name;
   form.country = publisher.country ?? '';
   form.website = publisher.website;
@@ -168,6 +209,7 @@ function fill(publisher: Publisher): void {
 }
 
 if (props.publisher) fill(props.publisher);
+else if (props.draft) fill(props.draft.profile);
 // Another admin or this one saved: take the stored values, but keep what is being typed
 // when only the test search or the status changed.
 watch(
@@ -189,23 +231,12 @@ const unavailable = computed(
   () => adapters.value !== null && !!form.adapterType && !selected.value,
 );
 
-function adapterLabel(type: string): string {
-  return i18n.te(`publishers.adapters.${type}`) ? t(`publishers.adapters.${type}`) : type;
-}
-
 const adapterOptions = computed(() =>
   (adapters.value ?? []).map((entry) => ({ value: entry.type, label: adapterLabel(entry.type) })),
 );
 
-/** Translated for the fields the client knows, else the field's name. */
-function fieldName(name: string): string {
-  return i18n.te(`publishers.fields.${name}`) ? t(`publishers.fields.${name}`) : name;
-}
-
 function fieldLabel(field: ConfigField): string {
-  const label = field.name.startsWith('detail_')
-    ? t('publishers.fields.detail', { field: fieldName(field.name.slice('detail_'.length)) })
-    : fieldName(field.name);
+  const label = fieldName(field.name);
   return field.required ? `${label} *` : label;
 }
 
@@ -223,6 +254,7 @@ function errorProps(field: string) {
 function clearErrors(): void {
   for (const key of Object.keys(errors)) delete errors[key];
   failed.value = false;
+  refused.value = null;
 }
 
 /** Shows the server's answer at the field it names. */
@@ -240,7 +272,9 @@ function showError(status: number | undefined, detail: unknown): void {
     else failed.value = true;
     return;
   }
-  failed.value = true;
+  // The server reads the profile again when the publisher is saved.
+  if (props.draft && status === 422) refused.value = refusalText(detail);
+  else failed.value = true;
 }
 
 /** Only the chosen adapter's fields, without the empty ones: a PATCH replaces them all. */
@@ -284,7 +318,15 @@ async function save(): Promise<void> {
           params: { path: { publisher_id: props.publisher.id } },
           body: unavailable.value ? general : { ...general, ...site },
         })
-      : await api.POST('/api/v1/publishers', { body: { ...general, ...site } });
+      : await api.POST('/api/v1/publishers', {
+          body: {
+            ...general,
+            ...site,
+            ...(props.draft && {
+              profile: { document: props.draft.document, url: props.draft.url },
+            }),
+          },
+        });
     if (data) {
       savedNotice.value = !!props.publisher;
       emit('saved', data.id);
@@ -351,6 +393,14 @@ onMounted(async () => {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+.editor__draft p {
+  margin: 0 0 var(--space-1);
+}
+
+.editor__site {
+  overflow-wrap: anywhere;
 }
 
 .editor__dialog {

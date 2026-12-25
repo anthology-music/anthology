@@ -214,6 +214,11 @@ async def test_the_administration_is_for_admins_only(env: Env, role: str) -> Non
         ("POST", f"{path}/test", {"title": "x"}),
         ("POST", f"{path}/activate", {"terms_confirmed": True}),
         ("POST", f"{path}/deactivate", None),
+        ("GET", f"{API}/plugins", None),
+        ("POST", f"{API}/profiles/read", {"document": "{}"}),
+        ("DELETE", f"{path}/profile", None),
+        ("POST", f"{path}/profile/compare", {"document": "{}"}),
+        ("POST", f"{path}/profile/update", {"document": "{}", "token": "t", "take": []}),
     ]
 
     for method, url, body in calls:

@@ -3,9 +3,10 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from anthology.publishers.adapters.base import FieldKind
+from anthology.publishers.adapters.loading import FailureReason
 from anthology.publishers.models import SearchOutcome, TestState
 from anthology.sync.messages import StreamRow
 
@@ -26,6 +27,25 @@ class AdapterOut(BaseModel):
     fields: list[ConfigFieldOut]
 
 
+class PluginOut(BaseModel):
+    """A distribution of the plugin folder; ``name``: of its metadata folder if the metadata
+    cannot be read."""
+
+    name: str
+    version: str | None
+    license: str | None
+    adapters: list[str]
+    state: Literal["loaded", "failed"]
+    reason: FailureReason | None
+
+
+class ProfileSource(BaseModel):
+    """A profile document as text, and the address it was read from."""
+
+    document: str
+    url: str | None = Field(default=None, max_length=2048)
+
+
 class PublisherIn(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     country: str | None = Field(default=None, max_length=64)
@@ -33,6 +53,8 @@ class PublisherIn(BaseModel):
     adapter_type: str = Field(min_length=1, max_length=64)
     adapter_config: dict[str, Any] = Field(default_factory=dict)
     rate_limit_per_min: int = Field(default=6, ge=1, le=60)
+    # The profile the values come from, possibly edited.
+    profile: ProfileSource | None = None
 
 
 class PublisherPatch(BaseModel):
@@ -61,6 +83,78 @@ class PublisherOut(BaseModel):
     terms_confirmed_by: str | None
     terms_confirmed_at: datetime | None
     last_queried_at: datetime | None
+    # ``id@version`` of the imported profile and the address it was read from.
+    profile_ref: str | None
+    profile_url: str | None
+
+
+class ProfileReadIn(BaseModel):
+    """Either the document or the address to read it from."""
+
+    document: str | None = None
+    url: str | None = Field(default=None, max_length=2048)
+
+    @model_validator(mode="after")
+    def _one_source(self) -> "ProfileReadIn":
+        if (self.document is None) == (self.url is None):
+            raise ValueError("either document or url")
+        return self
+
+
+class ProfileValuesOut(BaseModel):
+    """A profile's values as they would be stored."""
+
+    id: str
+    version: int
+    name: str
+    country: str | None
+    website: str
+    adapter_type: str
+    adapter_config: dict[str, Any]
+    rate_limit_per_min: int
+
+
+class ProfileReadOut(BaseModel):
+    """``same_profile`` and ``same_name``: publishers that use them already."""
+
+    document: str
+    url: str | None
+    profile: ProfileValuesOut
+    same_profile: list[str]
+    same_name: list[str]
+
+
+class ProfileCompareIn(BaseModel):
+    """Without a document, the publisher's address is read."""
+
+    document: str | None = None
+
+
+class ProfileChangeOut(BaseModel):
+    """One value the newer version changes. ``field``: ``name``, ``country``, ``website``,
+    ``rate_limit_per_min``, ``adapter_config.<option>`` (null: the option is missing) or
+    ``adapter`` (``adapter_type`` and ``adapter_config`` as one choice). A ``conflict`` was also
+    changed locally; ``take`` is the preselection."""
+
+    field: str
+    current: Any
+    new: Any
+    conflict: bool
+    take: bool
+
+
+class ProfileCompareOut(BaseModel):
+    document: str
+    version: int
+    current_version: int
+    changes: list[ProfileChangeOut]
+    token: str
+
+
+class ProfileUpdateIn(BaseModel):
+    document: str
+    token: str
+    take: list[str]
 
 
 class ActivateIn(BaseModel):
@@ -125,6 +219,7 @@ class PublisherRow(StreamRow):
     last_queried_at: datetime | None
     test_state: TestState | None
     test_code: str | None
+    profile_ref: str | None
 
 
 class WorkEditionRow(StreamRow):

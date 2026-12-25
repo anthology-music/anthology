@@ -47,7 +47,7 @@ from anthology.playback.outputs.registry import Outputs, load_adapters, media_ba
 from anthology.publishers import api as publishers_api
 from anthology.publishers import jobs as publishers_jobs
 from anthology.publishers import review as publishers_review
-from anthology.publishers.adapters.base import load_adapters as load_publisher_adapters
+from anthology.publishers.adapters.loading import load_adapters as load_publisher_adapters
 from anthology.publishers.service import PublisherAccess
 from anthology.publishers.streams import EditionsStream, PublishersStream, SearchesStream
 from anthology.quality_analysis import api as quality_analysis_api
@@ -255,7 +255,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="Anthology", version=__version__, lifespan=lifespan)
     app.state.review_handlers = _review_handlers()
-    app.state.publisher_adapters = load_publisher_adapters()
+    app.state.publisher_adapters, app.state.publisher_plugins = load_publisher_adapters(
+        settings.plugins_path
+    )
     app.state.streams = _streams(settings, app.state.review_handlers, app.state.publisher_adapters)
     # Tests: HTTP transports of the source services (e.g. the fake service in process).
     app.state.source_transport = None

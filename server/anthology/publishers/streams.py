@@ -118,6 +118,7 @@ class PublishersStream:
             last_queried_at=publisher.last_queried_at,
             test_state=state,
             test_code=code,
+            profile_ref=publisher.profile_ref,
         )
         return Row(id=model.id, key=key, data=model.model_dump(mode="json", exclude={"id", "key"}))
 

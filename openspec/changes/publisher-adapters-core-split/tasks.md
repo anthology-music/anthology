@@ -12,11 +12,6 @@
 - [ ] 2.2 Hide and skip the LLM extractor when no provider is configured; verify with a test that it is neither selectable nor called
 - [ ] 2.3 (with the LLM extractor) Its hits become `work_assignment` entries of `publisher-editions`, always reviewed, never confirmed by an identifier; verify with a test
 
-## 3. Profiles and plugins
-
-- [ ] 3.1 Implement profile import from file or URL with `profileRef`, inactive until a successful test search, and update with diff; verify with tests for import, activation gate and update
-- [ ] 3.2 Load code plugins from `/data/plugins` at startup and mark publishers whose plugin is missing as unavailable; verify with tests for present and removed plugins
-
 ## Workflow follow-up
 
 - Archive the change after review and verify `openspec validate --all --strict` passes.

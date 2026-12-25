@@ -1201,6 +1201,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/publishers/plugins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plugins
+         * @description The plugins of the plugin folder, loaded at the start of the server.
+         */
+        get: operations["plugins_api_v1_publishers_plugins_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/publishers/profiles/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Profile
+         * @description Read a profile to fill the form of a new publisher; nothing is stored.
+         */
+        post: operations["read_profile_api_v1_publishers_profiles_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/publishers/{publisher_id}": {
         parameters: {
             query?: never;
@@ -1248,6 +1288,66 @@ export interface paths {
         put?: never;
         /** Deactivate */
         post: operations["deactivate_api_v1_publishers__publisher_id__deactivate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/publishers/{publisher_id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Profile
+         * @description Forget the profile; the publisher keeps its settings and state.
+         */
+        delete: operations["remove_profile_api_v1_publishers__publisher_id__profile_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/publishers/{publisher_id}/profile/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare Profile
+         * @description What a newer version of the publisher's profile would change; nothing is stored.
+         */
+        post: operations["compare_profile_api_v1_publishers__publisher_id__profile_compare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/publishers/{publisher_id}/profile/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Update From Profile
+         * @description Apply the chosen values of a compared profile, completely or not at all.
+         */
+        post: operations["update_from_profile_api_v1_publishers__publisher_id__profile_update_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2783,10 +2883,140 @@ export interface components {
             playlist_id: string;
         };
         /**
+         * PluginOut
+         * @description A distribution of the plugin folder; ``name``: of its metadata folder if the metadata
+         *     cannot be read.
+         */
+        PluginOut: {
+            /** Adapters */
+            adapters: string[];
+            /** License */
+            license: string | null;
+            /** Name */
+            name: string;
+            /** Reason */
+            reason: ("invalid_metadata" | "import_error" | "invalid_adapter" | "interface_version" | "name_taken") | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "loaded" | "failed";
+            /** Version */
+            version: string | null;
+        };
+        /**
          * PriorityClass
          * @enum {string}
          */
         PriorityClass: "interactive" | "background";
+        /**
+         * ProfileChangeOut
+         * @description One value the newer version changes. ``field``: ``name``, ``country``, ``website``,
+         *     ``rate_limit_per_min``, ``adapter_config.<option>`` (null: the option is missing) or
+         *     ``adapter`` (``adapter_type`` and ``adapter_config`` as one choice). A ``conflict`` was also
+         *     changed locally; ``take`` is the preselection.
+         */
+        ProfileChangeOut: {
+            /** Conflict */
+            conflict: boolean;
+            /** Current */
+            current: unknown;
+            /** Field */
+            field: string;
+            /** New */
+            new: unknown;
+            /** Take */
+            take: boolean;
+        };
+        /**
+         * ProfileCompareIn
+         * @description Without a document, the publisher's address is read.
+         */
+        ProfileCompareIn: {
+            /** Document */
+            document?: string | null;
+        };
+        /** ProfileCompareOut */
+        ProfileCompareOut: {
+            /** Changes */
+            changes: components["schemas"]["ProfileChangeOut"][];
+            /** Current Version */
+            current_version: number;
+            /** Document */
+            document: string;
+            /** Token */
+            token: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * ProfileReadIn
+         * @description Either the document or the address to read it from.
+         */
+        ProfileReadIn: {
+            /** Document */
+            document?: string | null;
+            /** Url */
+            url?: string | null;
+        };
+        /**
+         * ProfileReadOut
+         * @description ``same_profile`` and ``same_name``: publishers that use them already.
+         */
+        ProfileReadOut: {
+            /** Document */
+            document: string;
+            profile: components["schemas"]["ProfileValuesOut"];
+            /** Same Name */
+            same_name: string[];
+            /** Same Profile */
+            same_profile: string[];
+            /** Url */
+            url: string | null;
+        };
+        /**
+         * ProfileSource
+         * @description A profile document as text, and the address it was read from.
+         */
+        ProfileSource: {
+            /** Document */
+            document: string;
+            /** Url */
+            url?: string | null;
+        };
+        /** ProfileUpdateIn */
+        ProfileUpdateIn: {
+            /** Document */
+            document: string;
+            /** Take */
+            take: string[];
+            /** Token */
+            token: string;
+        };
+        /**
+         * ProfileValuesOut
+         * @description A profile's values as they would be stored.
+         */
+        ProfileValuesOut: {
+            /** Adapter Config */
+            adapter_config: {
+                [key: string]: unknown;
+            };
+            /** Adapter Type */
+            adapter_type: string;
+            /** Country */
+            country: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Rate Limit Per Min */
+            rate_limit_per_min: number;
+            /** Version */
+            version: number;
+            /** Website */
+            website: string;
+        };
         /** PublisherIn */
         PublisherIn: {
             /** Adapter Config */
@@ -2799,6 +3029,7 @@ export interface components {
             country?: string | null;
             /** Name */
             name: string;
+            profile?: components["schemas"]["ProfileSource"] | null;
             /**
              * Rate Limit Per Min
              * @default 6
@@ -2827,6 +3058,10 @@ export interface components {
             last_queried_at: string | null;
             /** Name */
             name: string;
+            /** Profile Ref */
+            profile_ref: string | null;
+            /** Profile Url */
+            profile_url: string | null;
             /** Rate Limit Per Min */
             rate_limit_per_min: number;
             /**
@@ -5651,6 +5886,59 @@ export interface operations {
             };
         };
     };
+    plugins_api_v1_publishers_plugins_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginOut"][];
+                };
+            };
+        };
+    };
+    read_profile_api_v1_publishers_profiles_read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileReadIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileReadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_api_v1_publishers__publisher_id__get: {
         parameters: {
             query?: never;
@@ -5791,6 +6079,107 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublisherOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_profile_api_v1_publishers__publisher_id__profile_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publisher_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublisherOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_profile_api_v1_publishers__publisher_id__profile_compare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publisher_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ProfileCompareIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileCompareOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_from_profile_api_v1_publishers__publisher_id__profile_update_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publisher_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileUpdateIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

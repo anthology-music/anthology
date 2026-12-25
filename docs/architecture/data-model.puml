@@ -1199,6 +1199,16 @@ package "Works & Publishers" {
     termsConfirmedBy refers to a User.
   end note
 
+  class PublisherProfile {
+    +baseJson : String
+    +url : String [0..1]
+    +updatedAt : DateTime
+  }
+  note right of PublisherProfile
+    The imported profile: identifier, version
+    and values, the base of later comparisons.
+  end note
+
   class PublisherTest {
     +jobId : UUID [0..1]
     +queryTitle : String
@@ -1641,6 +1651,7 @@ Recording "1" -- "0..*" RecordingWork
 RecordingWork "0..*" -- "1" Work
 Work "1" *-- "0..*" WorkCredit
 WorkCredit "0..*" -- "1" Person
+Publisher "1" *-- "0..1" PublisherProfile : imported from >
 Publisher "1" *-- "0..1" PublisherTest : last >
 Publisher "1" *-- "0..*" PublisherPage
 Publisher "0..*" -- "0..1" User : terms confirmed by >

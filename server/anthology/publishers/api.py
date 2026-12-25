@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from anthology.api.deps import AdminSession, require_role
 from anthology.db import get_session
-from anthology.publishers import editions, searching, service
+from anthology.publishers import editions, profiles, searching, service
 from anthology.publishers.adapters.base import ConfigError
 from anthology.publishers.models import Publisher, PublisherTest
 from anthology.publishers.schemas import (
@@ -19,6 +19,14 @@ from anthology.publishers.schemas import (
     AdapterOut,
     ConfigFieldOut,
     HitOut,
+    PluginOut,
+    ProfileChangeOut,
+    ProfileCompareIn,
+    ProfileCompareOut,
+    ProfileReadIn,
+    ProfileReadOut,
+    ProfileUpdateIn,
+    ProfileValuesOut,
     PublisherIn,
     PublisherOut,
     PublisherPatch,
@@ -41,7 +49,16 @@ def _access(request: Request) -> service.PublisherAccess:
     return request.app.state.publishers
 
 
-def _error(error: service.PublisherServiceError | ConfigError) -> HTTPException:
+def _error(
+    error: service.PublisherServiceError | ConfigError | profiles.ProfileError,
+) -> HTTPException:
+    if isinstance(error, profiles.ProfileError):
+        return HTTPException(
+            status.HTTP_409_CONFLICT
+            if error.code in profiles.CONFLICTS
+            else status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": error.code, **error.data} if error.data else error.code,
+        )
     if isinstance(error, ConfigError):
         return HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -51,10 +68,11 @@ def _error(error: service.PublisherServiceError | ConfigError) -> HTTPException:
     return HTTPException(code, detail=error.code)
 
 
-ERRORS = (service.PublisherServiceError, ConfigError)
+ERRORS = (service.PublisherServiceError, ConfigError, profiles.ProfileError)
 
 
-def _out(request: Request, publisher: Publisher) -> PublisherOut:
+async def _out(request: Request, session: AsyncSession, publisher: Publisher) -> PublisherOut:
+    profile = await service.profile_of(session, publisher.id)
     return PublisherOut(
         id=str(publisher.id),
         name=publisher.name,
@@ -71,6 +89,8 @@ def _out(request: Request, publisher: Publisher) -> PublisherOut:
         else None,
         terms_confirmed_at=publisher.terms_confirmed_at,
         last_queried_at=publisher.last_queried_at,
+        profile_ref=publisher.profile_ref,
+        profile_url=profile.url if profile else None,
     )
 
 
@@ -107,6 +127,47 @@ async def adapters(request: Request) -> list[AdapterOut]:
     ]
 
 
+@router.get("/publishers/plugins")
+async def plugins(request: Request) -> list[PluginOut]:
+    """The plugins of the plugin folder, loaded at the start of the server."""
+    return [
+        PluginOut(
+            name=plugin.name,
+            version=plugin.version,
+            license=plugin.license,
+            adapters=plugin.adapters,
+            state=plugin.state,
+            reason=plugin.reason,
+        )
+        for plugin in request.app.state.publisher_plugins
+    ]
+
+
+@router.post("/publishers/profiles/read")
+async def read_profile(request: Request, session: Session, body: ProfileReadIn) -> ProfileReadOut:
+    """Read a profile to fill the form of a new publisher; nothing is stored."""
+    access = _access(request)
+    try:
+        url = None
+        if body.url is None:
+            document = body.document
+        else:
+            url = str(profiles.address(body.url))
+            document = await profiles.fetch(access.network, url)
+        profile = profiles.parse(document)
+        found = profiles.normalise(profile, access.adapters)
+    except profiles.ProfileError as error:
+        raise _error(error) from error
+    same_profile, same_name = await service.profile_users(session, profile.id, found["name"])
+    return ProfileReadOut(
+        document=document,
+        url=url,
+        profile=ProfileValuesOut(id=profile.id, version=profile.version, **found),
+        same_profile=same_profile,
+        same_name=same_name,
+    )
+
+
 @router.post("/publishers", status_code=status.HTTP_201_CREATED)
 async def create(
     request: Request, session: Session, current: AdminSession, body: PublisherIn
@@ -120,13 +181,13 @@ async def create(
         raise _error(error) from error
     except IntegrityError as error:  # the same name, saved at the same time
         raise HTTPException(status.HTTP_409_CONFLICT, detail="duplicate_name") from error
-    return _out(request, publisher)
+    return await _out(request, session, publisher)
 
 
 @router.get("/publishers/{publisher_id}")
 async def read(request: Request, session: Session, publisher_id: uuid.UUID) -> PublisherOut:
     try:
-        return _out(request, await service.get(session, publisher_id))
+        return await _out(request, session, await service.get(session, publisher_id))
     except ERRORS as error:
         raise _error(error) from error
 
@@ -148,7 +209,7 @@ async def change(
         raise _error(error) from error
     except IntegrityError as error:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="duplicate_name") from error
-    return _out(request, publisher)
+    return await _out(request, session, publisher)
 
 
 @router.delete("/publishers/{publisher_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -161,6 +222,89 @@ async def remove(
     except ERRORS as error:
         raise _error(error) from error
     await _access(request).forget(publisher_id)
+
+
+@router.delete("/publishers/{publisher_id}/profile")
+async def remove_profile(
+    request: Request, session: Session, current: AdminSession, publisher_id: uuid.UUID
+) -> PublisherOut:
+    """Forget the profile; the publisher keeps its settings and state."""
+    try:
+        async with session.begin():
+            publisher = await service.remove_profile(session, publisher_id, current.user_id)
+    except ERRORS as error:
+        raise _error(error) from error
+    return await _out(request, session, publisher)
+
+
+@router.post("/publishers/{publisher_id}/profile/compare")
+async def compare_profile(
+    request: Request,
+    session: Session,
+    publisher_id: uuid.UUID,
+    body: ProfileCompareIn | None = None,
+) -> ProfileCompareOut:
+    """What a newer version of the publisher's profile would change; nothing is stored."""
+    access = _access(request)
+    try:
+        document = body.document if body else None
+        if document is None:
+            async with session.begin():
+                url = await service.profile_address(session, publisher_id)
+            document = await profiles.fetch(access.network, url)  # outside a transaction
+        async with session.begin():
+            comparison = await service.compare_profile(
+                session, access.adapters, publisher_id, document
+            )
+    except ERRORS as error:
+        raise _error(error) from error
+    return ProfileCompareOut(
+        document=document,
+        version=comparison.version,
+        current_version=comparison.current_version,
+        changes=[
+            ProfileChangeOut(
+                field=change.field,
+                current=change.current,
+                new=change.new,
+                conflict=change.conflict,
+                take=not change.conflict,
+            )
+            for change in comparison.changes
+        ],
+        token=comparison.token,
+    )
+
+
+@router.post("/publishers/{publisher_id}/profile/update")
+async def update_from_profile(
+    request: Request,
+    session: Session,
+    current: AdminSession,
+    publisher_id: uuid.UUID,
+    body: ProfileUpdateIn,
+) -> PublisherOut:
+    """Apply the chosen values of a compared profile, completely or not at all."""
+    try:
+        async with session.begin():
+            publisher = await service.update_from_profile(
+                session,
+                _access(request).adapters,
+                publisher_id,
+                body.document,
+                body.token,
+                body.take,
+                current.user_id,
+            )
+    except service.PublisherServiceError as error:
+        if error.code != "duplicate_name":
+            raise _error(error) from error
+        raise _error(ConfigError("name", "duplicate_name")) from error
+    except (ConfigError, profiles.ProfileError) as error:
+        raise _error(error) from error
+    except IntegrityError as error:
+        raise _error(ConfigError("name", "duplicate_name")) from error
+    return await _out(request, session, publisher)
 
 
 @router.get("/publishers/{publisher_id}/test")
@@ -212,7 +356,7 @@ async def activate(
             )
     except ERRORS as error:
         raise _error(error) from error
-    return _out(request, publisher)
+    return await _out(request, session, publisher)
 
 
 @router.post("/publishers/{publisher_id}/deactivate")
@@ -224,7 +368,7 @@ async def deactivate(
             publisher = await service.deactivate(session, publisher_id, current.user_id)
     except ERRORS as error:
         raise _error(error) from error
-    return _out(request, publisher)
+    return await _out(request, session, publisher)
 
 
 @works_router.post("/works/{work_id}/publisher-search", status_code=status.HTTP_202_ACCEPTED)

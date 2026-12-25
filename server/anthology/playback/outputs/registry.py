@@ -21,7 +21,6 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
-from importlib.metadata import entry_points
 from urllib.parse import urlsplit
 
 from sqlalchemy import or_, select, update
@@ -29,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from anthology.core.changes import ChangeOperation, ChangeScope, record_change
 from anthology.core.config import Settings
+from anthology.core.entry_points import installed_entry_points
 from anthology.db.types import utcnow
 from anthology.playback import service
 from anthology.playback.models import (
@@ -72,7 +72,7 @@ class UnknownOutput(LookupError):
 def load_adapters(settings: Settings) -> dict[str, OutputAdapter]:
     """The installed adapters, by entry point name (each gets the settings)."""
     adapters = {}
-    for entry in entry_points(group=ENTRY_POINT_GROUP):
+    for entry in installed_entry_points(ENTRY_POINT_GROUP, settings.plugins_path):
         try:
             adapters[entry.name] = entry.load()(settings)
         except Exception:
