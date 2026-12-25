@@ -8,6 +8,7 @@ takes a product that is an arrangement.
 
 import difflib
 import re
+import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
@@ -65,8 +66,22 @@ class Match:
 
 
 def _words(text: str) -> list[str]:
-    folded = fold(text) or " ".join(text.casefold().split())
-    return folded.split()
+    """The words of ``text`` as they are compared. ``fold`` keeps only Latin letters and
+    digits, so words with other letters stay as they are: dropping them would make different
+    titles equal ("Вечер 2" and "Утро 2")."""
+    words = []
+    for word in _separated(unicodedata.normalize("NFKC", text).casefold()):
+        kept = any(char.isalpha() and not fold(char) for char in word)
+        words += [word] if kept else fold(word).split()
+    return words or text.casefold().split()
+
+
+def _separated(text: str) -> list[str]:
+    """Split at everything that is no letter, digit or mark of a letter."""
+    return "".join(
+        char if char.isalnum() or unicodedata.category(char).startswith("M") else " "
+        for char in text
+    ).split()
 
 
 def names(persons: Iterable[str]) -> list[str]:
