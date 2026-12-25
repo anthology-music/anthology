@@ -250,11 +250,20 @@ async def test_browsing_stays_within_budget_during_a_bulk_edit(
 
 
 async def _delta_with(ws, sub: str, field: str, value: str) -> dict:
-    """The first delta of ``sub`` whose row has ``field`` = ``value``."""
+    """The first delta of ``sub`` whose row has ``field`` = ``value``, also if it arrived
+    while waiting for another subscription: their order is not defined."""
+    checked = 0
     while True:
-        data = (await ws.recv_type("delta", sub))["data"]
-        if (data.get("row") or {}).get(field) == value:
-            return data
+        for message in ws.seen[checked:]:
+            data = message["data"]
+            if (
+                message["type"] == "delta"
+                and message.get("sub") == sub
+                and (data.get("row") or {}).get(field) == value
+            ):
+                return data
+        checked = len(ws.seen)
+        await ws.recv()
 
 
 async def test_edits_reach_every_list_that_shows_them(app: FastAPI) -> None:
@@ -294,18 +303,12 @@ async def test_edits_reach_every_list_that_shows_them(app: FastAPI) -> None:
                     "fields": {"release": {"title": "Polarnacht II"}},
                 },
             )
-            while True:
-                album_row = (await ws.recv_type("delta", "a"))["data"]
-                if album_row.get("id") == str(release.id):
-                    break
-            while True:
-                track_row = (await ws.recv_type("delta", "p"))["data"]
-                if track_row.get("row", {}).get("album") == "Polarnacht II":
-                    break
+            album_row = await _delta_with(ws, "a", "title", "Polarnacht II")
+            await _delta_with(ws, "p", "album", "Polarnacht II")
 
     assert in_album["row"]["title"] == "Eisfeld (2024)"
     assert in_sampler["row"]["title"] == "Eisfeld (2024)"
-    assert album_row["row"]["title"] == "Polarnacht II"
+    assert album_row["id"] == str(release.id)
 
 
 async def test_values_of_a_selection_show_shared_and_mixed_fields(app: FastAPI) -> None:

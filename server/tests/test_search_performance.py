@@ -18,11 +18,17 @@ pytestmark = [pytest.mark.performance, pytest.mark.usefixtures("clean_db")]
 FIRST_RESULTS_SECONDS = 0.3
 INTERACTIVE_SECONDS = 2.0
 TRACKS = 500_000
-RUNS = 10
+RUNS = 20
 FIRST_ROWS = 20
 STREAMS = ("search.artists", "search.releases", "search.tracks")
 # A common title word, a two-letter prefix, a typo, filters with and without words.
 QUERIES = ("polka", "po", "Walzr", "format:flac", "polka year:>2000 format:flac")
+
+
+def _p95(values: list[float]) -> float:
+    """The 95th percentile within the measured values: the default method extrapolates beyond
+    the slowest one, so that a single interruption of the machine decides."""
+    return statistics.quantiles(values, n=20, method="inclusive")[-1]
 
 
 async def _first_results(ws: Ws, q: str, run: int) -> tuple[float, dict[str, int]]:
@@ -76,8 +82,12 @@ async def test_search_meets_the_budget(
                 for stream in STREAMS:
                     await ws.send("unsubscribe", f"{stream}-{run}")
 
-            p95_first = statistics.quantiles(first, n=20)[-1]
-            p95_scroll = statistics.quantiles(scrolls, n=20)[-1]
-            print(f"\n{q!r}: {totals}, first p95 {p95_first:.3f}s, scroll p95 {p95_scroll:.3f}s")
+            p95_first = _p95(first)
+            p95_scroll = _p95(scrolls)
+            print(
+                f"\n{q!r}: {totals}, first p95 {p95_first:.3f}s (median "
+                f"{statistics.median(first):.3f}s, slowest {max(first):.3f}s), "
+                f"scroll p95 {p95_scroll:.3f}s"
+            )
             assert p95_first <= FIRST_RESULTS_SECONDS, q
             assert p95_scroll <= INTERACTIVE_SECONDS, q
