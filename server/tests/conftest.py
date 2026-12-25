@@ -19,8 +19,31 @@ from anthology.core.config import Settings
 from anthology.db import Base, create_engine
 from anthology.db.migrations import downgrade, upgrade
 from tests.db_helpers import unlocked
+from tests.parts import parse, part_of_files
 
 TEST_DATABASE_URL = os.environ.get("ANTHOLOGY_TEST_DATABASE_URL", "")
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--part", metavar="I/N", help="run only part I of N of the test files")
+
+
+@pytest.hookimpl(tryfirst=True)  # before -m and -k, so that the parts do not depend on them
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    value = config.getoption("--part")
+    if value is None:
+        return
+    try:
+        part, parts = parse(value)
+    except ValueError as error:
+        raise pytest.UsageError(str(error)) from error
+    files = [item.nodeid.split("::", 1)[0] for item in items]
+    chosen = part_of_files(files, parts)
+    selected = [chosen[file] == part for file in files]
+    config.hook.pytest_deselected(
+        items=[item for item, keep in zip(items, selected, strict=True) if not keep]
+    )
+    items[:] = [item for item, keep in zip(items, selected, strict=True) if keep]
 
 
 @pytest.fixture(scope="session")
