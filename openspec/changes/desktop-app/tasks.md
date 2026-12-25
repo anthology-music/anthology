@@ -10,14 +10,14 @@
 
 ## 2. Pull request 2: app
 
-- [ ] 2.1 Session: three results, retry, generations, ordered writes, the page "Server not reachable" for the web client too; verify with Vitest for a rejected request, sign-out during a refresh, a removal after a pending write and several refreshes at once; manual pages on signing in (both languages) and `CHANGELOG.md`
-- [ ] 2.2 `Platform` with the web implementation, `serverUrl` at all places named in the design, lint rules; verify with the existing tests and a test per place with a server base
-- [ ] 2.3 Rust commands for credential store, configuration, device and server check, single instance; verify with `cargo test`: mock store, every row of the table in the design, trusted, untrusted and missing certificate
-- [ ] 2.4 Desktop session storage with a missing and a later failing credential store; verify with Vitest, also when the deletion fails, at the renewal and at signing out
-- [ ] 2.5 Server page, server settings, change of the server in the order of the design; verify with Vitest per scenario, with a real cache database and a write on its way
-- [ ] 2.6 Saving files with progress, success, cancel and failure; verify with `cargo test` against a local server (success, broken connection, redirect, refused path with `..` and encoded forms, unsafe name) and Vitest for the notice
-- [ ] 2.7 Links and navigation; verify with `cargo test` for the rule and Vitest for the links
-- [ ] 2.8 WebDriver test on Linux against the real server: address, sign-in, playback, restart
+- [x] 2.1 Session: three results, retry, generations, ordered writes, the page "Server not reachable" for the web client too; verify with Vitest for a rejected request, sign-out during a refresh, a removal after a pending write and several refreshes at once; manual pages on signing in (both languages) and `CHANGELOG.md`
+- [x] 2.2 `Platform` with the web implementation, `serverUrl` at all places named in the design, lint rules; verify with the existing tests and a test per place with a server base
+- [x] 2.3 Rust commands for credential store, configuration, device and server check, single instance; verify with `cargo test`: mock store, every row of the table in the design, trusted, untrusted and missing certificate
+- [x] 2.4 Desktop session storage with a missing and a later failing credential store; verify with Vitest, also when the deletion fails, at the renewal and at signing out
+- [x] 2.5 Server page, server settings, change of the server in the order of the design; verify with Vitest per scenario, with a real cache database and a write on its way
+- [x] 2.6 Saving files with progress, success, cancel and failure; verify with `cargo test` against a local server (success, broken connection, redirect, refused path with `..` and encoded forms, unsafe name) and Vitest for the notice
+- [x] 2.7 Links and navigation; verify with `cargo test` for the rule and Vitest for the links
+- [x] 2.8 WebDriver test on Linux against the real server: address, sign-in, playback, restart
 
 ## 3. Pull request 3: desktop behavior and release
 

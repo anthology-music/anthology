@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from '@/App.vue';
 import { type AudioLike, setAudioFactory } from '@/features/playback/audio';
 
+import { setPlatform, webPlatform } from '@/platform/platform';
+
 import { json, tokens } from './fakeServer';
 import type { FakeSocket } from './fakeSocket';
 import { welcome } from './fakeSocket';
@@ -185,6 +187,17 @@ afterEach(() => {
 });
 
 describe('player', () => {
+  it('loads the audio from the server the app belongs to', async () => {
+    setPlatform({ ...webPlatform, serverBase: () => 'https://music.example.org' });
+    const { socket, audio } = await setup();
+
+    await serveState(socket, state('1', { next: '2' }));
+
+    await vi.waitFor(() =>
+      expect(audio.src).toBe('https://music.example.org/api/v1/media/originals/file-1?sig=x'),
+    );
+  });
+
   it('resumes paused at the reported position after a reload', async () => {
     const { wrapper, socket, audio, calls } = await setup();
     await serveState(socket, state('1', { next: '2', position: 120_000, playing: true }));

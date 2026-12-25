@@ -92,7 +92,7 @@ describe('AuthSession', () => {
       { 'anthology.refreshToken': 'device-1.stolen', 'anthology.deviceId': 'device-1' },
     );
 
-    expect(await auth.restore()).toBe(false);
+    expect(await auth.restore()).toBe('signed-out');
     expect(auth.signedIn).toBe(false);
     expect(storage.get('anthology.refreshToken')).toBeNull();
     expect(storage.get('anthology.deviceId')).toBe('device-1');

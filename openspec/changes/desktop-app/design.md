@@ -90,7 +90,7 @@ The services are singletons, and lists, signed URLs and timers of the old server
 1. The new address is checked and confirmed. Until then cancelling changes nothing.
 2. Player and sync connection stop.
 3. The app signs out at the old server, with a refreshed token if needed, for at most three seconds.
-4. The cache database is closed and deleted; its name contains the server, so a write on its way cannot reach the new server's lists.
+4. The cache database is closed and deleted; its name contains the server, so a write on its way cannot reach the new server's lists. The web engine's own data (HTTP cache with covers and audio) is cleared as well; the chosen language stays.
 5. Token and device ID (it belongs to one server) are removed, the new address is written.
 6. The interface is loaded afresh.
 
@@ -113,13 +113,13 @@ Rust commands `secret_get/set/delete` on the `keyring-core` crate with the store
 
 ### Links and files
 
-- `on_navigation` allows only the app's origin; `on_new_window` always denies. `http(s)` addresses open in the system browser (`tauri-plugin-opener`), all other schemes are dropped.
+- `on_navigation` allows only the app's origin; `on_new_window` always denies. `http(s)` addresses open in the system browser (`tauri-plugin-opener`, called by Rust only; the interface needs no permission for it), all other schemes are dropped.
 - Downloads: Rust command `save_url(path, name)`: save dialog, then a streamed request to the configured server into a temporary file next to the target, renamed when complete. It takes a path, never a full address; the path is resolved first (`..`, encoded forms) and must then lie below `/api/v1/`. Redirects are refused. It sends no token (the URLs are signed). The suggested name is reduced to a file name. `saveBlob` writes through `save_bytes` after the same dialog.
-- The download notice, today only "untagged" and "failed", learns progress and success; a cancelled dialog shows nothing.
+- The download notice, today only "untagged" and "failed", learns progress and success; a cancelled dialog shows nothing. The interface names each download, so that the progress of two at once cannot be mixed up.
 
 ### Security
 
-- Capabilities: one window, local content only, no `remote` URLs, only these commands: `check_server`, `server_get/set`, `device_info`, `secret_get/set/delete`, `save_url`, `save_bytes`, `tray_state`, hide, show and quit; the opener for `http(s)` addresses; and listening to the events for closing, tray and download progress. No shell, no general file access, asset protocol off.
+- Capabilities: one window, local content only, no `remote` URLs, only these commands: `check_server`, `server_get/set`, `device_info`, `secret_get/set/delete`, `web_data_clear`, `save_url`, `save_bytes`, `tray_state`, hide, show and quit; and listening to the events for closing, tray and download progress. No shell, no general file access, asset protocol off.
 - CSP: scripts only from the app; `connect-src`, `img-src`, `media-src` allow `http:`, `https:`, `ws:`, `wss:`, `blob:`, because the server's address is the user's choice, and `connect-src` Tauri's own `ipc:` and `http://ipc.localhost`. Quasar needs inline style attributes: Tauri's nonces must not switch them off for `style-src`.
 - TLS: the system's trust store decides, in the web engine and in Rust (platform verifier). No option to ignore errors; the manual explains how to trust an own authority.
 

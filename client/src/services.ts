@@ -1,8 +1,8 @@
 import { createApi, type Api } from '@/api/client';
 import { playableFormats } from '@/features/playback/formats';
 import { AuthSession } from '@/features/users/session';
+import { webSocketUrl } from '@/platform/address';
 import { platform } from '@/platform/platform';
-import { browserStorage } from '@/platform/storage';
 import { SyncCache } from '@/sync/cache';
 import { SyncClient } from '@/sync/client';
 import { SyncConnection } from '@/sync/connection';
@@ -16,9 +16,9 @@ export interface Services {
 
 let services: Services | null = null;
 
-function websocketUrl(): string {
-  const { protocol, host } = globalThis.location;
-  return `${protocol === 'https:' ? 'wss' : 'ws'}://${host}/api/v1/ws`;
+/** One cache per server: a write on its way cannot reach another server's lists. */
+export function cacheName(serverBase: string): string {
+  return serverBase ? `anthology-sync|${serverBase}` : 'anthology-sync';
 }
 
 /** Start the sync connection while signed in, stop it when signed out. */
@@ -33,14 +33,14 @@ let formats: string[] | null = null;
 export function getServices(): Services {
   if (!services) {
     const baseUrl = platform().serverBase();
-    const session = new AuthSession(browserStorage, { baseUrl });
+    const session = new AuthSession(platform().sessionStorage, { baseUrl });
     const connection = new SyncConnection({
-      url: websocketUrl(),
+      url: webSocketUrl('/api/v1/ws'),
       tokens: session,
       deviceId: () => session.state.deviceId,
       formats: () => (formats ??= typeof Audio === 'undefined' ? null : playableFormats()),
     });
-    const cache = typeof indexedDB === 'undefined' ? null : new SyncCache();
+    const cache = typeof indexedDB === 'undefined' ? null : new SyncCache(cacheName(baseUrl));
     const sync = new SyncClient(connection, cache, () => session.state.user?.id ?? 'anonymous');
     connectSyncToSession(session, sync);
     services = { session, api: createApi(session, { baseUrl }), sync };

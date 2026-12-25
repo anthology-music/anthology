@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const ADMIN = { name: 'Lukas', username: 'lukas', password: 'correct horse battery' };
 const BUDGET_MS = 2_000;
@@ -6,6 +6,13 @@ const DEMO_ROWS = Number(process.env.ANTHOLOGY_E2E_DEMO_ROWS ?? 500_000);
 const LIBRARY_TRACKS = Number(process.env.ANTHOLOGY_E2E_LIBRARY_TRACKS ?? 20_000);
 
 test.describe.configure({ mode: 'serial' });
+
+/** The adapter list arrives after the editor: a click before it opens no menu and is lost. */
+async function chooseAdapter(page: Page, editor: Locator, name: string) {
+  await expect(editor.getByText('Strukturierte Daten')).toBeVisible();
+  await editor.getByTestId('publisher-adapter').click();
+  await page.getByRole('option', { name }).click();
+}
 
 async function signIn(page: Page) {
   await page.goto('/login');
@@ -1030,8 +1037,7 @@ test('importing a catalogue file, activating it and accepting a suggestion', asy
   await page.getByTestId('publisher-add').click();
   const editor = page.getByTestId('publisher-editor');
   await editor.getByLabel('Name', { exact: true }).fill('Band Archive');
-  await editor.getByTestId('publisher-adapter').click();
-  await page.getByRole('option', { name: 'Katalogdatei' }).click();
+  await chooseAdapter(page, editor, 'Katalogdatei');
   await page.getByTestId('publisher-save').click();
 
   // No file yet: no test search and no activation.
@@ -1098,8 +1104,7 @@ test('setting up a publisher read by a language model and accepting its suggesti
   await editor.getByLabel('Name', { exact: true }).fill('Plain Winds');
   await editor.getByLabel('Website').fill(FAKE_PUBLISHER);
   await editor.getByLabel('Anfragen pro Minute').fill('60');
-  await editor.getByTestId('publisher-adapter').click();
-  await page.getByRole('option', { name: 'Sprachmodell' }).click();
+  await chooseAdapter(page, editor, 'Sprachmodell');
   await expect(editor.getByTestId('publisher-read-by')).toHaveText(
     `Gelesen von fake-model auf ${FAKE_MODEL_HOST}`,
   );

@@ -33,6 +33,10 @@ The app SHALL ask for the address of the server before the first sign-in, SHALL 
 - **WHEN** an Anthology server answers that does not accept requests from the app
 - **THEN** the app says that the server has to be updated
 
+#### Scenario: Signed out
+- **WHEN** a user of the app is not signed in
+- **THEN** the sign-in page names the server and offers to change it
+
 #### Scenario: Server settings over HTTP
 - **WHEN** a user of a server without encryption opens the server settings
 - **THEN** they show that the connection is not encrypted
@@ -54,7 +58,7 @@ The app SHALL be connected to one server at a time. Changing it SHALL sign the d
 #### Scenario: Moving to another server
 - **WHEN** a signed-in user changes the server
 - **THEN** the app shows the sign-in of the new server
-- **AND** no lists of the previous server are shown or kept
+- **AND** no lists, images or audio of the previous server are shown or kept
 
 #### Scenario: Previous server not reachable
 - **WHEN** a user changes the server while the previous one cannot be reached

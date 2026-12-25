@@ -1,66 +1,187 @@
-//! `server.json` in the app's configuration folder: which server the app belongs to.
+//! `server.json` in the app's configuration folder: which server the app belongs to, its device
+//! ID there and the servers whose stored sign-in is invalid. No secrets.
 
-use std::{fs, io::ErrorKind, path::Path};
+use std::{
+    fs,
+    io::ErrorKind,
+    path::PathBuf,
+    sync::{Mutex, PoisonError},
+};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Default, Deserialize)]
-struct ServerFile {
-    server: Option<String>,
+use crate::failure::Failure;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Server {
+    pub url: String,
+    pub device_id: Option<String>,
+    pub insecure_confirmed: bool,
 }
 
-/// The stored address of the server, without a trailing slash. A missing or broken file means
-/// that no server is stored.
-pub fn read_server(path: &Path) -> Option<String> {
-    let text = match fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) => {
-            if error.kind() != ErrorKind::NotFound {
-                eprintln!("cannot read {}: {error}", path.display());
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Content {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    server: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    device_id: Option<String>,
+    insecure_confirmed: bool,
+    /// Servers whose entry in the credential store could be neither replaced nor deleted.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    invalid_sign_ins: Vec<String>,
+}
+
+pub struct ConfigFile {
+    path: PathBuf,
+    writing: Mutex<()>,
+}
+
+impl ConfigFile {
+    pub fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            writing: Mutex::new(()),
+        }
+    }
+
+    /// A missing or broken file is an empty one.
+    fn read(&self) -> Content {
+        let text = match fs::read_to_string(&self.path) {
+            Ok(text) => text,
+            Err(error) => {
+                if error.kind() != ErrorKind::NotFound {
+                    eprintln!("cannot read server.json: {}", error.kind());
+                }
+                return Content::default();
             }
-            return None;
+        };
+        serde_json::from_str(&text).unwrap_or_else(|_| {
+            eprintln!("server.json is broken");
+            Content::default()
+        })
+    }
+
+    fn change(&self, change: impl FnOnce(&mut Content)) -> Result<(), Failure> {
+        let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut content = self.read();
+        change(&mut content);
+        let text = serde_json::to_string_pretty(&content).map_err(|_| Failure::WRITE_FAILED)?;
+        let temporary = self.path.with_extension("json.new");
+        let written = self
+            .path
+            .parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| fs::write(&temporary, text))
+            .and_then(|()| fs::rename(&temporary, &self.path));
+        written.map_err(|error| {
+            eprintln!("cannot write server.json: {}", error.kind());
+            Failure::WRITE_FAILED
+        })
+    }
+
+    pub fn server(&self) -> Option<Server> {
+        let content = self.read();
+        let url = content.server?.trim_end_matches('/').to_owned();
+        (!url.is_empty()).then_some(Server {
+            url,
+            device_id: content.device_id,
+            insecure_confirmed: content.insecure_confirmed,
+        })
+    }
+
+    pub fn set_server(&self, server: Option<&Server>) -> Result<(), Failure> {
+        self.change(|content| {
+            content.server = server.map(|server| server.url.trim_end_matches('/').to_owned());
+            content.device_id = server.and_then(|server| server.device_id.clone());
+            content.insecure_confirmed = server.is_some_and(|server| server.insecure_confirmed);
+        })
+    }
+
+    pub fn is_sign_in_invalid(&self, server: &str) -> bool {
+        self.read().invalid_sign_ins.iter().any(|url| url == server)
+    }
+
+    pub fn set_sign_in_invalid(&self, server: &str, invalid: bool) -> Result<(), Failure> {
+        if self.is_sign_in_invalid(server) == invalid {
+            return Ok(());
         }
-    };
-    let file: ServerFile = match serde_json::from_str(&text) {
-        Ok(file) => file,
-        Err(error) => {
-            eprintln!("cannot read {}: {error}", path.display());
-            return None;
-        }
-    };
-    let server = file.server?.trim_end_matches('/').to_owned();
-    (!server.is_empty()).then_some(server)
+        self.change(|content| {
+            content.invalid_sign_ins.retain(|url| url != server);
+            if invalid {
+                content.invalid_sign_ins.push(server.to_owned());
+            }
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::TempDir;
 
-    fn read(name: &str, content: Option<&str>) -> Option<String> {
-        let path =
-            std::env::temp_dir().join(format!("anthology-{}-{name}.json", std::process::id()));
+    fn config(folder: &TempDir, content: Option<&str>) -> ConfigFile {
+        let path = folder.path().join("sub").join("server.json");
         if let Some(content) = content {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(&path, content).unwrap();
         }
-        let server = read_server(&path);
-        let _ = fs::remove_file(path);
-        server
+        ConfigFile::new(path)
     }
 
     #[test]
-    fn reads_the_address_without_a_trailing_slash() {
-        let content = r#"{"server": "https://music.example.org:8400/", "device_id": "x"}"#;
+    fn reads_a_file_with_the_address_only() {
+        let folder = TempDir::new("config-check");
+        let content = r#"{"server": "http://192.0.2.7:8400/"}"#;
         assert_eq!(
-            read("stored", Some(content)).as_deref(),
-            Some("https://music.example.org:8400")
+            config(&folder, Some(content)).server(),
+            Some(Server {
+                url: "http://192.0.2.7:8400".into(),
+                device_id: None,
+                insecure_confirmed: false,
+            })
         );
     }
 
     #[test]
+    fn stores_and_removes_the_server() {
+        let folder = TempDir::new("config-write");
+        let file = config(&folder, None);
+        let server = Server {
+            url: "https://music.example.org".into(),
+            device_id: Some("device".into()),
+            insecure_confirmed: true,
+        };
+        file.set_server(Some(&server)).unwrap();
+        assert_eq!(file.server(), Some(server));
+        file.set_server(None).unwrap();
+        assert_eq!(file.server(), None);
+    }
+
+    #[test]
     fn no_file_no_address_and_broken_content_mean_no_server() {
-        assert_eq!(read("missing", None), None);
-        assert_eq!(read("empty", Some("{}")), None);
-        assert_eq!(read("blank", Some(r#"{"server": ""}"#)), None);
-        assert_eq!(read("broken", Some("not json")), None);
+        for content in [
+            None,
+            Some("{}"),
+            Some(r#"{"server": ""}"#),
+            Some("not json"),
+        ] {
+            let folder = TempDir::new("config-none");
+            assert_eq!(config(&folder, content).server(), None);
+        }
+    }
+
+    #[test]
+    fn answers_in_camel_case() {
+        let server = Server {
+            url: "https://a.test".into(),
+            device_id: None,
+            insecure_confirmed: false,
+        };
+        assert_eq!(
+            serde_json::to_value(server).unwrap(),
+            serde_json::json!({"url": "https://a.test", "deviceId": null, "insecureConfirmed": false})
+        );
     }
 }

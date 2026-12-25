@@ -20,6 +20,47 @@ const en: typeof de = {
     reconnecting: 'Reconnecting',
     outdated: 'App outdated – please update',
   },
+  server: {
+    title: 'Choose a server',
+    hint: 'Enter the address of your Anthology server, for example music.example.org or 192.168.1.10:8400.',
+    address: 'Server address',
+    connect: 'Connect',
+    change: 'Change server',
+    cancel: 'Cancel',
+    changeWarning:
+      'Changing signs you out at the previous server and deletes everything of it that is stored on this computer.',
+    insecure:
+      'The connection to {url} is not encrypted. Others in the same network can read it, including your password.',
+    useInsecure: 'Connect without encryption',
+    saveFailed: 'The address could not be saved.',
+    changeFailed: 'The server could not be changed. Try again or cancel.',
+    failed: 'That did not work. Please try again.',
+    current: 'Connected to',
+    encrypted: 'The connection is encrypted (HTTPS).',
+    notEncrypted: 'The connection is not encrypted (HTTP).',
+    outcomes: {
+      certificate:
+        'This computer does not trust the certificate of the server. Therefore no connection is made.',
+      not_anthology: 'No Anthology server was found at this address.',
+      too_old: 'The server is too old for the app. It has to be updated.',
+      unreachable: 'The server is not reachable.',
+      invalid_address:
+        'This address is not valid. Enter only a host name or IP address, if needed with http:// or https:// and a port.',
+      insecure_redirect:
+        'The server redirects from HTTPS to an unencrypted address. Therefore no connection is made.',
+      blocked: 'The server answers, but your system blocks the connection.',
+    },
+  },
+  unreachable: {
+    title: 'Server not reachable',
+    text: 'Anthology cannot reach the server right now. Your sign-in stays stored.',
+    retry: 'Try again',
+  },
+  signInNotKept: {
+    text: 'The sign-in cannot be stored safely. It ends when you close the app.',
+    dismiss: 'Dismiss notice',
+    waiting: 'Anthology is waiting for the keyring of your system. Unlock it if you are asked to.',
+  },
   auth: {
     username: 'User name',
     displayName: 'Display name',
@@ -367,6 +408,10 @@ const en: typeof de = {
       release: 'Download album',
       untagged: 'Downloaded without context tags: the tagger is not reachable right now.',
       failed: 'The download could not be started.',
+      saving: 'Saving {name} …',
+      saved: 'The file has been saved.',
+      savedUntagged: 'Saved, but without context tags: the tagger is not reachable right now.',
+      saveFailed: 'The file could not be saved.',
       dismiss: 'Dismiss notice',
     },
     source: '{source}, retrieved on {date}',

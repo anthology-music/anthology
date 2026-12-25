@@ -145,6 +145,12 @@ _Last updated: 2026-12-25_
   the third): the first (proof: CORS, bare shell, `tools/desktop-check`, workflow `desktop`,
   licenses of the crates, ADR 0025) passes on Linux, Windows and macOS.
   The maintainer adds `desktop checks` to the required checks.
+  The second (server page and change of the server, sign-in in the credential store, session with
+  "Server not reachable" for the web client too, downloads through Rust, WebDriver test in
+  `client/e2e/desktop/`) is implemented. Next: section 3 (closing, tray, packages, release).
+- **Delivery of the apps through the server** (change `app-delivery`, agreed by the maintainer):
+  starts after the third pull request of `desktop-app` and should be done before the first
+  release with the app, or its first users have to update by hand.
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).
   `effective-quality-duplicate-checks` covers CD import and sources only; it waits for them.
 
@@ -161,6 +167,8 @@ _Last updated: 2026-12-25_
 
 - The dev box delegates only the `pids` cgroup, so `podman --memory` fails; limit cargo with
   `CARGO_BUILD_JOBS`.
+- The WebDriver test of the desktop app runs against the real server, but pull requests that change
+  only the server do not start the workflow `desktop`; a break shows on `main`.
 - Web engines treat loopback as secure: what concerns plain HTTP from the desktop app has to be
   tried against another address (`tools/desktop-check` takes the computer's LAN address).
 - `.claude/CLAUDE.md` and `*.local.md` are git-ignored and private; never reference them.

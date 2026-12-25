@@ -143,6 +143,19 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/features/users/pages/LoginPage.vue'),
       },
       {
+        path: 'unreachable',
+        name: 'unreachable',
+        meta: { public: true },
+        component: () => import('@/features/users/pages/UnreachablePage.vue'),
+      },
+      {
+        // Only for clients that choose their server (spec: client-apps, Choosing the server).
+        path: 'server',
+        name: 'server',
+        meta: { public: true },
+        component: () => import('@/features/client-apps/pages/ServerPage.vue'),
+      },
+      {
         path: 'setup',
         name: 'setup',
         meta: { public: true },

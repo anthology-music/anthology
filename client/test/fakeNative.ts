@@ -1,0 +1,143 @@
+/**
+ * The native side of the desktop app as the interface sees it: the commands and the event of
+ * the app. It behaves as the Rust side promises, including the credential store that marks a
+ * stored sign-in as invalid when it refuses to change it.
+ */
+import type { ServerCheck, StoredServer } from '@/platform/platform';
+
+export interface Invocation {
+  command: string;
+  args: unknown;
+  options: unknown;
+}
+
+export interface SaveOutcome {
+  saved?: boolean;
+  chosenName?: string;
+  /** Reject with this code. */
+  code?: string;
+  progress?: { received: number; total: number | null }[];
+}
+
+type Listener = (event: { payload: unknown }) => void;
+
+export function fakeNative(initial: { server?: StoredServer | null; token?: string } = {}) {
+  const native = {
+    server: initial.server ?? null,
+    /** Entries of the credential store, named after the server. */
+    secrets: new Map<string, string>(),
+    /** The stored sign-in is marked as invalid. */
+    marked: false,
+    available: true,
+    refuseWrite: false,
+    refuseDelete: false,
+    /** `server_set` and `web_data_clear` reject. */
+    refuseServerSet: false,
+    refuseClear: false,
+    /** What `check_server` answers, by the address as typed. */
+    checks: new Map<string, ServerCheck>(),
+    save: { saved: true } as SaveOutcome,
+    calls: [] as Invocation[],
+    listeners: new Set<Listener>(),
+    invoke: (command: string, args?: unknown, options?: unknown): Promise<unknown> => {
+      native.calls.push({ command, args, options });
+      try {
+        return Promise.resolve(run(command, args, options));
+      } catch (error) {
+        return Promise.reject(error as Error);
+      }
+    },
+    listen: (_event: string, listener: Listener) => {
+      native.listeners.add(listener);
+      return Promise.resolve(() => void native.listeners.delete(listener));
+    },
+    /** The token the next start of the app would read. */
+    storedToken: () =>
+      native.marked ? null : (native.secrets.get(native.server?.url ?? '') ?? null),
+    commands: (name: string) => native.calls.filter((call) => call.command === name),
+  };
+  if (initial.token && native.server) native.secrets.set(native.server.url, initial.token);
+
+  function refuse(code: string): never {
+    // Tauri rejects with the value the command returned, not with an Error.
+    throw { code } as unknown as Error;
+  }
+
+  function run(command: string, args: unknown, options: unknown): unknown {
+    const entry = native.server?.url ?? '';
+    switch (command) {
+      case 'server_get':
+        return native.server;
+      case 'web_data_clear':
+        if (native.refuseClear) refuse('unavailable');
+        // Like the system: the storage of the web engine goes too.
+        localStorage.clear();
+        return null;
+      case 'server_set':
+        if (native.refuseServerSet) refuse('write_failed');
+        native.server = (args as { server: StoredServer | null }).server;
+        return null;
+      case 'device_info':
+        return { name: 'studio-pc', platform: 'Linux x86_64' };
+      case 'secret_get':
+        return {
+          value: native.available ? native.storedToken() : null,
+          available: native.available,
+        };
+      case 'secret_set':
+        if (!native.available || native.refuseWrite) {
+          if (native.refuseDelete) native.marked = true;
+          else native.secrets.delete(entry);
+          refuse('unavailable');
+        }
+        native.secrets.set(entry, (args as { value: string }).value);
+        native.marked = false;
+        return null;
+      case 'secret_delete':
+        if (!native.available || native.refuseDelete) native.marked = true;
+        else native.secrets.delete(entry);
+        return null;
+      case 'check_server': {
+        const { address } = args as { address: string };
+        return (
+          native.checks.get(address) ?? {
+            outcome: 'unreachable',
+            url: null,
+            encrypted: false,
+            version: null,
+          }
+        );
+      }
+      case 'save_url':
+      case 'save_bytes': {
+        const outcome = native.save;
+        const id = (args as { id?: string })?.id;
+        // Events name the file the user chose, not the one that was suggested.
+        const name =
+          outcome.chosenName ??
+          (command === 'save_url'
+            ? (args as { name: string }).name
+            : decodeURIComponent(
+                (options as { headers: Record<string, string> }).headers['x-file-name']!,
+              ));
+        for (const progress of outcome.progress ?? []) {
+          for (const listener of native.listeners) {
+            listener({ payload: { id, name, ...progress } });
+          }
+        }
+        if (outcome.code) refuse(outcome.code);
+        return { saved: outcome.saved };
+      }
+      default:
+        return null;
+    }
+  }
+
+  return native;
+}
+
+export type FakeNative = ReturnType<typeof fakeNative>;
+
+export function checked(url: string, outcome: ServerCheck['outcome'] = 'ok'): ServerCheck {
+  return { outcome, url, encrypted: url.startsWith('https://'), version: '0.2.0' };
+}

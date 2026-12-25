@@ -8,6 +8,7 @@
             <span>{{ t('app.name') }}</span>
           </div>
           <router-view />
+          <SignInNotKept class="auth-card__note" />
         </div>
       </q-page>
     </q-page-container>
@@ -16,6 +17,8 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
+
+import SignInNotKept from '@/features/client-apps/components/SignInNotKept.vue';
 
 const { t } = useI18n();
 </script>
@@ -35,6 +38,10 @@ const { t } = useI18n();
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
+}
+
+.auth-card__note {
+  margin-top: var(--space-4);
 }
 
 .auth-card__brand {

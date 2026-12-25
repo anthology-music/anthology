@@ -36,6 +36,15 @@ describe('authentication pages', () => {
     await vi.waitFor(() => expect(wrapper.router.currentRoute.value.path).toBe('/works'));
   });
 
+  it('names no server in the web client, which was loaded from it', async () => {
+    fakeServices({ 'GET /api/v1/setup': () => json({ required: false }) });
+
+    const wrapper = await mountWithApp(App, { path: '/login', guard: true });
+
+    expect(wrapper.text()).not.toContain('Server wechseln');
+    expect(wrapper.find('[data-testid="current-server-change"]').exists()).toBe(false);
+  });
+
   it('shows wrong credentials as an alert with text', async () => {
     fakeServices({
       'GET /api/v1/setup': () => json({ required: false }),

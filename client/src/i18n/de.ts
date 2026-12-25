@@ -18,6 +18,49 @@ export default {
     reconnecting: 'Verbindung wird wiederhergestellt',
     outdated: 'App veraltet – bitte aktualisieren',
   },
+  server: {
+    title: 'Server wählen',
+    hint: 'Gib die Adresse deines Anthology-Servers ein, zum Beispiel music.example.org oder 192.168.1.10:8400.',
+    address: 'Adresse des Servers',
+    connect: 'Verbinden',
+    change: 'Server wechseln',
+    cancel: 'Abbrechen',
+    changeWarning:
+      'Beim Wechsel wirst du beim bisherigen Server abgemeldet, und alles, was von ihm auf diesem Computer gespeichert ist, wird gelöscht.',
+    insecure:
+      'Die Verbindung zu {url} ist nicht verschlüsselt. Andere im selben Netz können mitlesen, auch dein Passwort.',
+    useInsecure: 'Ohne Verschlüsselung verbinden',
+    saveFailed: 'Die Adresse konnte nicht gespeichert werden.',
+    changeFailed:
+      'Der Server konnte nicht gewechselt werden. Versuche es noch einmal oder brich ab.',
+    failed: 'Das hat nicht geklappt. Bitte versuche es noch einmal.',
+    current: 'Verbunden mit',
+    encrypted: 'Die Verbindung ist verschlüsselt (HTTPS).',
+    notEncrypted: 'Die Verbindung ist nicht verschlüsselt (HTTP).',
+    outcomes: {
+      certificate:
+        'Das Zertifikat des Servers wird von diesem Computer nicht als vertrauenswürdig eingestuft. Deshalb wird keine Verbindung aufgebaut.',
+      not_anthology: 'Unter dieser Adresse wurde kein Anthology-Server gefunden.',
+      too_old: 'Der Server ist zu alt für die App. Er muss aktualisiert werden.',
+      unreachable: 'Der Server ist nicht erreichbar.',
+      invalid_address:
+        'Diese Adresse ist nicht gültig. Gib nur Rechnernamen oder IP-Adresse an, bei Bedarf mit http:// oder https:// und Port.',
+      insecure_redirect:
+        'Der Server leitet von HTTPS auf eine unverschlüsselte Adresse um. Deshalb wird keine Verbindung aufgebaut.',
+      blocked: 'Der Server antwortet, aber dein System blockiert die Verbindung.',
+    },
+  },
+  unreachable: {
+    title: 'Server nicht erreichbar',
+    text: 'Anthology erreicht den Server gerade nicht. Deine Anmeldung bleibt gespeichert.',
+    retry: 'Erneut versuchen',
+  },
+  signInNotKept: {
+    text: 'Die Anmeldung kann nicht sicher gespeichert werden. Sie endet, wenn du die App beendest.',
+    dismiss: 'Hinweis schließen',
+    waiting:
+      'Anthology wartet auf den Schlüsselbund deines Systems. Entsperre ihn, falls du danach gefragt wirst.',
+  },
   auth: {
     username: 'Benutzername',
     displayName: 'Anzeigename',
@@ -367,6 +410,10 @@ export default {
       release: 'Album herunterladen',
       untagged: 'Ohne Kontext-Tags geladen: Der Tagger ist gerade nicht erreichbar.',
       failed: 'Der Download konnte nicht gestartet werden.',
+      saving: '{name} wird gespeichert …',
+      saved: 'Die Datei wurde gespeichert.',
+      savedUntagged: 'Gespeichert, aber ohne Kontext-Tags: Der Tagger ist gerade nicht erreichbar.',
+      saveFailed: 'Die Datei konnte nicht gespeichert werden.',
       dismiss: 'Hinweis schließen',
     },
     title: 'Bibliothek',
