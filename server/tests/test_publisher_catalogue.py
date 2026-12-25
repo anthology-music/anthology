@@ -1030,7 +1030,13 @@ async def test_imports_a_deletion_and_a_decision_at_the_same_time(env: Env) -> N
     )
 
     assert [results[0].message, results[1].message] == ["done", "done"]
-    assert (results[2].status_code, results[3].status_code) == (204, 200)
+    assert results[2].status_code == 204
+    # The import of the entry's publisher closes it; the decision comes before or after that.
+    [decided] = [e for e in await env.entries(works[0], status=None) if e.id == entry.id]
+    assert (results[3].status_code, decided.status.value, decided.note) in [
+        (200, "accepted", None),
+        (409, "obsolete", "source_changed"),
+    ]
 
 
 def test_similarity_pads_every_word_like_pg_trgm() -> None:
