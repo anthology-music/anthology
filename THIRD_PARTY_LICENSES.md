@@ -540,9 +540,12 @@ source is available at the address in the table (ADR 0025).
 | `window-vibrancy` | 0.8.1 | Apache-2.0 OR MIT | <https://github.com/tauri-apps/tauri-plugin-vibrancy> |
 | `windows` | 0.62.2 | MIT OR Apache-2.0 | <https://github.com/microsoft/windows-rs> |
 | `windows-collections` | 0.3.2 | MIT OR Apache-2.0 | <https://github.com/microsoft/windows-rs> |
+| `windows-core` | 0.101.0 | MIT OR Apache-2.0 | <https://github.com/microsoft/windows-rs> |
 | `windows-core` | 0.62.2 | MIT OR Apache-2.0 | <https://github.com/microsoft/windows-rs> |
 | `windows-future` | 0.3.2 | MIT OR Apache-2.0 | <https://github.com/microsoft/windows-rs> |
+| `windows-implement` | 0.101.0 | MIT OR Apache-2.0 | <https://github.com/microsoft/windows-rs> |
 | `windows-implement` | 0.60.2 | MIT OR Apache-2.0 | <https://github.com/microsoft/windows-rs> |
+| `windows-interface` | 0.101.0 | MIT OR Apache-2.0 | <https://github.com/microsoft/windows-rs> |
 | `windows-interface` | 0.59.3 | MIT OR Apache-2.0 | <https://github.com/microsoft/windows-rs> |
 | `windows-link` | 0.101.0 | MIT OR Apache-2.0 | <https://github.com/microsoft/windows-rs> |
 | `windows-link` | 0.2.1 | MIT OR Apache-2.0 | <https://github.com/microsoft/windows-rs> |
