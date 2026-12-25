@@ -7,11 +7,11 @@
 - [ ] 1.3 Reading from an address with the parameters of `Network.get`; verify with tests for content types, size, total time, redirects, internal, listed and link-local hosts
 - [ ] 1.4 `profiles/read`, creating a publisher with a profile, removing the profile; verify with tests for edits before saving, a missing adapter, the same profile twice and "Only admins"
 - [ ] 1.5 Three-way comparison as a pure function; verify with table tests for local changes, conflicts, defaults, added and removed options and another adapter type
-- [ ] 1.6 `profile/compare` and `profile/update` with the token; verify with tests for the activation gate, the rate limit only, an invalid choice, a changed publisher, an update without a taken value, and two updates at the same time on PostgreSQL
+- [ ] 1.6 `profile/compare` and `profile/update` with the token; verify with tests for a newer version at the address and as a file, the same, an older and another profile, a changed document, the activation gate, the rate limit only, an invalid choice, a changed publisher, an update without a taken value, and two updates at the same time on PostgreSQL
 
 ## 2. Plugins (server and deployment)
 
-- [ ] 2.1 Helper for entry points outside the plugin folder, used by publishers and outputs; `ANTHOLOGY_PLUGINS_DIR`, guarded loading, plugin list, `GET /publishers/plugins`; verify with generated plugins: working, damaged metadata, `SystemExit`, invalid adapter, wrong interface version, name taken (built-in and plugin), an output, removed again
+- [ ] 2.1 Helper for entry points outside the plugin folder, used by publishers and outputs; `ANTHOLOGY_PLUGINS_DIR`, guarded loading, plugin list, `GET /publishers/plugins`; verify with generated plugins: working, damaged metadata, `SystemExit`, invalid adapter, wrong interface version, name taken (built-in and plugin), an output, removed again; the damaged plugin with the whole app started, including the outputs
 - [ ] 2.2 Root-owned folder in the image, read-only volume in `deploy/compose.yaml` and the Quadlet files, command in `docs/install.md`; verify that the image starts with an empty and with a missing folder and cannot write to it
 
 ## 3. Client and documentation
