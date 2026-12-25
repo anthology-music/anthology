@@ -18,11 +18,11 @@ Users SHALL be able to mark albums and playlists for offline use on a device; on
 - **THEN** the track is downloaded on the next sync
 
 ### Requirement: Platform support
-The native desktop and mobile apps SHALL store offline content persistently; the web app (PWA) SHALL offer offline storage on a best-effort basis within the browser's storage and SHALL tell the user that it may be removed by the browser.
+The installed desktop and mobile apps SHALL store offline content persistently. The web client SHALL NOT offer offline content, because a browser may delete it at any time.
 
-#### Scenario: PWA on iOS
-- **WHEN** a user marks an album offline in the PWA on iOS
-- **THEN** the app explains that the browser may delete offline content and recommends the native app
+#### Scenario: Album in the browser
+- **WHEN** a user opens an album in the web client
+- **THEN** no action for offline use is offered
 
 ### Requirement: Offline quality
 Offline copies SHALL be stored in the offline bitrate set for the user and device (default: the device's streaming bitrate), using format-aware delivery (see transcoding).
