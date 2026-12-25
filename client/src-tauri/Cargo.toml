@@ -63,7 +63,7 @@ aws-lc-rs = { version = "1", features = ["prebuilt-nasm"] }
 windows-native-keyring-store = { version = "1", default-features = false }
 # The web engine of Tauri, to clear its data and wait for it; the versions are Tauri's.
 webview2-com = "0.39"
-windows-core = "0.62"
+windows-core = "0.101"
 
 [dev-dependencies]
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto", "pem"] }
