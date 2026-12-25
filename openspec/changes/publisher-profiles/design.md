@@ -13,7 +13,8 @@ Since `publisher-registry`, a publisher is a row with adapter type and configura
 
 **Non-Goals:**
 - The repository `anthology-publishers` and its contents, and browsing a directory of profiles.
-- Exporting a publisher as a profile.
+- Exporting a publisher as a profile, and attaching a profile to a publisher that was set up by hand.
+- Looking for newer versions without an admin asking: it would contact third parties unattended and needs a job, a schedule and a stored offer.
 - Installing plugins from the user interface: whoever may do that can run code on the server.
 - CSV/Excel import and the LLM extractor (`publisher-adapters-core-split`).
 
@@ -35,57 +36,59 @@ Since `publisher-registry`, a publisher is a row with adapter type and configura
 }
 ```
 
-`id` matches `[a-z0-9][a-z0-9-]{0,63}`, `version` is a positive integer. A pydantic model with the limits of `PublisherIn` parses it; unknown keys are refused, and so are documents above 64 KB. The adapter validates the configuration as for a manual entry. A profile never activates a publisher and cannot confirm terms of use; an adapter type that is not installed is reported as such.
+`id` matches `[a-z0-9][a-z0-9-]{0,63}`, `version` is a positive 32-bit integer. `format` is checked first (`unsupported_format`). Then a pydantic model with the limits of `PublisherIn` parses the document; unknown keys and documents above 64 KB are refused. The adapter validates the configuration as for a manual entry, so the first problem is reported with field and reason. A profile never activates a publisher and cannot confirm terms of use.
+
+Errors carry only codes of our own and the names of known fields, never pydantic's text: it contains the input, and with an address the input is an answer the admin may not be meant to see.
 
 ### Importing
 
-`POST /publishers/profiles/read` takes `{document}` or `{url}` and stores nothing. It answers with the parsed profile, problems per field, and the publishers that already use this `id`. The client opens the normal form filled with it. Saving sends `PublisherIn` with an optional `profile: {document, url}`; the server parses the document again and stores it as the base of later comparisons. So the admin can edit before saving, and there is one way to create a publisher.
+`POST /publishers/profiles/read` takes `{document}` or `{url}` and stores nothing. It answers with the parsed profile, or refuses it with field and reason. It also names publishers that use the same profile or name already, as a hint: several publishers may use one profile. The client opens the normal form filled with the values. Saving sends `PublisherIn` with an optional `profile: {document, url}`; the server parses the document again and stores its values as the base of later comparisons. So the admin can edit before saving, and there is one way to create a publisher.
 
 Alternative considered: creating the publisher directly from the document. Rejected: a name that is already taken or a missing adapter would need a second editing path.
 
 ### Requests for profiles
 
-`publishers/profiles.py` uses `Network.get` directly, not `PublisherClient`: there is no publisher yet, and the file is one document that an admin asked for, not a site that is searched. The rule in `server/AGENTS.md` is extended accordingly.
+`publishers/profiles.py` uses `Network.get` directly, not `PublisherClient`: there may be no publisher yet, and the file is one document an admin asked for, not a site that is searched. The rule in `server/AGENTS.md` is extended accordingly. Requests run outside any transaction.
 
-- https only, on any public host; `ANTHOLOGY_PUBLISHERS_PRIVATE_HOSTS` applies as for publishers and also permits http for the listed hosts.
-- At most three redirects; every step is parsed and checked again.
-- `Network.get` gets parameters for the accepted content types and the size limit; profiles also accept `text/plain`, which code hosting sites send for raw files.
+- https to public hosts. For the host the admin entered, `ANTHOLOGY_PUBLISHERS_PRIVATE_HOSTS` applies as for publishers and also permits http.
+- At most three redirects, each parsed and checked again. A redirect leads to a public https address or stays on the entered host; the exception for listed hosts does not apply to other hosts, or the owner of a public address could direct the server to an internal one.
+- 20 seconds for the whole chain.
+- `Network.get` gets parameters for the accepted content types, the size limit and whether listed hosts are allowed; profiles also accept `text/plain`, which code hosting sites send for raw files.
 - An address may contain an access token: it is shown to admins only, and is neither logged nor written to the audit log.
 
 ### Storage
 
-Migration `0029` adds to `publishers`: `profile_json` (the imported document), `profile_url`, `profile_latest_json` (a newer document that was found), `profile_checked_at` and `profile_error` (code of the last failed check). `profile_ref` holds `id@version`. All are nullable. "Removing the profile" clears them and leaves the publisher as it is.
+Migration `0029` adds the table `publisher_profiles`: `publisher_id` (primary key, cascade), `base_json`, `url` (nullable), `updated_at`. `base_json` holds the profile's values **as the server would store them**: website, name and configuration normalised by the same functions as a publisher, with the defaults of the adapter. Compared with the raw document, every default would look like a local change. `publishers.profile_ref` holds `id@version` for the list. A table of its own keeps the document out of every query for publishers. Removing the profile deletes the row, clears `profile_ref` and leaves the publisher as it is.
 
 ### Updating
 
-An update compares three documents: the base, the publisher's current values and the newer profile. Adapter options count as single fields.
+`POST /publishers/{id}/profile/compare` takes a `{document}`, or nothing to read the stored address. It stores nothing and answers with the document, its version, the changes and a token. Refusals: `other_profile` (another `id`), `not_newer` (with the version), `adapter_missing`, and the errors of a read. A newer version that cannot be used is therefore never offered.
 
-- Only the profile changed a field: the new value is preselected.
-- Only the admin changed it: the local value stays and is not listed as a change.
-- Both changed it: both values are shown, and the local one is preselected.
+The comparison is a pure function of three sets of values: base, current and new (normalised). Adapter options count as single fields; "missing" is a value like any other, which covers added and removed options.
 
-`GET /publishers/{id}/profile` returns this list. `POST /publishers/{id}/profile/update` takes `{version, config_version, take: [field…]}` and is refused with `changed` if either version is no longer the one shown. It applies the values through `service.update_publisher`, so the publisher is deactivated and needs a test search if the website, the adapter type or the configuration changed, and a new confirmation of the terms for another origin. The new document becomes the base. If the adapter type changes, the options of the old type make no sense for the new one: type and options are then one single choice.
+- Current equals new, or base equals new: nothing to show. So values changed only locally stay.
+- Current equals base: the new value is preselected.
+- All three differ: both values are shown and marked as a conflict; the local one is preselected.
+- If the adapter type changes, type and options are one single choice, a conflict if any of them was changed locally.
 
-A newer document is one with the same `id` and a higher `version`. A file is updated through `profiles/read` on the publisher's page (`publisher_id` in the request), which stores it as `profile_latest_json`; an address is read by the check.
+`POST /publishers/{id}/profile/update` takes `{document, token, take: [field…]}`. The token is a hash of the current values, the base and the document; it is compared under the publisher's lock, and `changed` is answered if it differs. `config_version` is not enough: it does not rise for name, country and rate limit. The taken values go through `service.update_publisher`, so the publisher is deactivated and needs a test search if website, adapter type or configuration changed, and a new confirmation of the terms for another origin. A choice that is invalid as a whole (a search URL without its website, a name already taken) is refused with field and reason, and nothing is applied.
 
-### Checking for updates
-
-The job `publisher_profiles` has one item per publisher with a `profile_url`. It runs weekly (its own schedule, which admins can change or switch off) and on demand for one publisher. A failed check stores its code and keeps a version found before. The list shows "update available" through the existing stream `publishers.list`.
+The new document becomes the base even if no value was taken; a declined value then counts as a local change. The update always writes a change entry and an audit row `profile_update` with both versions and the names of the fields taken.
 
 ### Plugins
 
-- `ANTHOLOGY_PLUGINS_DIR` (default `<data_dir>/plugins`). At startup, before `load_adapters`, the server **appends** the folder to `sys.path`, so a plugin's dependency can never replace a package of the server.
-- `load_adapters` returns the adapters and a list of plugins: distribution, version, license, entry points, state (`loaded`, or `failed` with `import_error`, `interface_version`, `name_taken`). Built-in adapters win over a plugin with the same name. The details of an import error are only logged.
+- `ANTHOLOGY_PLUGINS_DIR` (default `<data_dir>/plugins`), used as an absolute path. Built-in adapters are loaded first, without the folder. Then the server **appends** the folder to `sys.path` once, so installed packages of the server win, and reads its distributions one by one with `importlib.metadata.distributions(path=[folder])`, in the order of their names. Each is guarded, also against `SystemExit`: with `entry_points()`, one damaged metadata file fails for all packages.
+- Only the group `anthology.publishers` is read from the folder. The discovery of outputs (`playback/outputs/registry.py`) must not see it, whatever the order at startup; both use one helper in `core` that lists the entry points of a group outside the plugin folder.
+- After loading, the interface version, `fields` (all `ConfigField`), and that `validate` and `search` can be called are checked. An unexpected exception of a plugin's `validate` becomes a `ConfigError`.
+- `load_adapters` returns the adapters and a list of plugins: distribution, version, license (`License-Expression`, else `License`, else the classifiers; shortened), adapter names, state (`loaded`, or `failed` with `invalid_metadata`, `import_error`, `invalid_adapter`, `interface_version`, `name_taken`). `name_taken` also applies to a second plugin with the same name. Details are only logged.
 - `GET /publishers/plugins` returns the list; the settings section shows it only if there are plugins.
-- Publishers whose adapter is missing are already shown as unavailable; nothing changes there.
-- The operator installs a plugin by unpacking its wheel into the folder and restarting the server. Compose and Quadlet get the volume, mounted read-only for the server.
+- The operator places a plugin and its dependencies in the folder and restarts every server process. The image creates the folder owned by root, after the `chown` of `/data`; Compose and Quadlet mount a volume read-only (Quadlet without `:U`). Otherwise a bug that writes files would become one that runs code. `docs/install.md` gives the command that fills the volume.
 - Plugins must be MIT-compatible (ADR 0004). The server shows the declared license and does not enforce it.
-
-Several server processes read the same folder at their start; all have to be restarted.
 
 ## Risks / Trade-offs
 
 - [A plugin is code with the rights of the server] → only the operator can place files in the folder; no upload; the list shows what is loaded.
 - [A profile points the search at a wrong or hostile site] → the form shows the website before saving; test search, confirmation of terms and the network checks apply unchanged.
-- [An address is used to reach the internal network] → same resolver, address check and pinning as for publishers; answers are only returned if they parse as a profile, otherwise just a code.
-- [Weekly requests to a third party tell it that this server exists] → only addresses an admin entered; the schedule can be switched off.
+- [An address is used to reach the internal network] → same resolver, address check and pinning as for publishers, stricter redirects, and errors without content.
+- [A publisher changes its site and nobody looks for a new version] → the failed searches show it (`publisher-editions`); a check by schedule can be added later.
+- [Keeping a local value in a conflict may leave the search broken] → conflicts are marked in the dialog, and the test search shows it before activation.
