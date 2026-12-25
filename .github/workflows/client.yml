@@ -15,6 +15,7 @@ on:
       - "tools/fake-source-service/**"
       - "tools/fake-raumfeld/**"
       - "tools/fake-publisher/**"
+      - "tools/fake-language-model/**"
       - ".github/workflows/client.yml"
   # No path filter: the job `changes` decides, so that the required check always reports.
   pull_request:
@@ -52,6 +53,7 @@ jobs:
             tools/fake-source-service/**
             tools/fake-raumfeld/**
             tools/fake-publisher/**
+            tools/fake-language-model/**
             .github/workflows/client.yml
             .github/actions/**
 

@@ -173,7 +173,9 @@ def is_plain_original(work: WorkFacts) -> bool:
 
 
 def match(work: WorkFacts, hit: Hit) -> Match | None:
-    """How ``hit`` matches ``work``; None if it does not (incomplete hits never do)."""
+    """How ``hit`` matches ``work``; None if it does not (incomplete hits never do). What a
+    language model read is never confirmed and matches with medium confidence at most: an equal
+    identifier then counts as much as the titles agreeing."""
     if not hit.complete or not hit.title:
         return None
     arrangers, hit_arrangers = names(work.arrangers), names(hit.arrangers)
@@ -188,10 +190,13 @@ def match(work: WorkFacts, hit: Hit) -> Match | None:
             return None
     iswc = _code(work.iswc)
     ismn = normalize.ismn(hit.ismn)
-    if (iswc and iswc == _code(hit.iswc)) or (
+    identified = (iswc and iswc == _code(hit.iswc)) or (
         ismn and ismn in {normalize.ismn(value) for value in work.ismns}
-    ):
-        return Match(Confidence.HIGH, confirmed=True)
+    )
+    if identified:
+        return (
+            Match(Confidence.MEDIUM) if hit.from_model else Match(Confidence.HIGH, confirmed=True)
+        )
     if not similar_titles(work.title, hit.title):
         return None
     persons_agree = (
@@ -199,7 +204,9 @@ def match(work: WorkFacts, hit: Hit) -> Match | None:
         if arrangers or hit_arrangers
         else agree(composers, hit_composers)
     )
-    high = title_words(work.title) == title_words(hit.title) and persons_agree
+    high = (
+        not hit.from_model and title_words(work.title) == title_words(hit.title) and persons_agree
+    )
     return Match(Confidence.HIGH if high else Confidence.MEDIUM)
 
 

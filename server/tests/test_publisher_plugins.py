@@ -22,7 +22,7 @@ from tests.users_helpers import setup_admin
 
 API = "/api/v1/publishers"
 GROUP = "anthology.publishers"
-BUILT_IN = {"structured_data", "html_selectors", "catalogue_file"}
+BUILT_IN = {"structured_data", "html_selectors", "catalogue_file", "language_model"}
 
 ADAPTER = """
 from anthology.publishers.adapters.structured_data import StructuredDataAdapter
@@ -180,8 +180,18 @@ def test_a_plugin_that_cannot_be_loaded(folder: Path, code: str) -> None:
         ADAPTER + "    fields = ('search_url',)\n",
         ADAPTER + "    fields = None\n",
         ADAPTER + "    reads_catalogue = 'yes'\n",
+        ADAPTER + "    uses_model = 'yes'\n",
+        ADAPTER + "    uses_model = True\n    reads_catalogue = True\n",
     ],
-    ids=["nothing", "no search", "no fields", "fields none", "reads_catalogue not a bool"],
+    ids=[
+        "nothing",
+        "no search",
+        "no fields",
+        "fields none",
+        "reads_catalogue not a bool",
+        "uses_model not a bool",
+        "a catalogue and a model",
+    ],
 )
 def test_an_invalid_adapter(folder: Path, code: str) -> None:
     install(folder, "broken", code)
@@ -308,7 +318,7 @@ async def test_the_server_starts_with_a_damaged_plugin(
         admin = await setup_admin(client)
         plugins = (await client.get(f"{API}/plugins", headers=admin.headers)).json()
 
-        assert set(app.state.publisher_adapters) == BUILT_IN
+        assert set(app.state.publisher_adapters) == BUILT_IN - {"language_model"}
         assert "raumfeld" in app.state.outputs.adapters
 
     assert [(plugin["name"], plugin["reason"]) for plugin in plugins] == [
@@ -382,3 +392,12 @@ async def test_an_unexpected_error_of_a_plugin_is_a_configuration_error(
         "field": "adapter_config",
         "reason": "invalid",
     }
+
+
+def test_the_name_of_an_adapter_of_the_core_cannot_be_taken(folder: Path) -> None:
+    install(folder, "copy", adapters={"language_model": "Adapter"})
+
+    adapters, plugins = load_adapters(folder)
+
+    assert set(adapters) == BUILT_IN
+    assert [plugin.state for plugin in plugins] == ["failed"]

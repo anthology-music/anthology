@@ -32,7 +32,7 @@ export type ReviewType =
   | 'quality_finding'
   | 'tag_conflict'
   | 'work_assignment';
-export type ReviewOrigin = 'fuzzy_match' | 'musicbrainz' | 'import' | 'quality_analysis' | 'publisher';
+export type ReviewOrigin = 'fuzzy_match' | 'musicbrainz' | 'import' | 'quality_analysis' | 'publisher' | 'llm';
 export type Confidence = 'high' | 'medium' | 'low';
 export type ReviewStatus = 'open' | 'accepted' | 'rejected' | 'deferred' | 'obsolete';
 export type ChangeSetKind = 'edit' | 'undo';

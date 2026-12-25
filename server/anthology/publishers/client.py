@@ -1,7 +1,8 @@
 """``PublisherClient``: the only way of an adapter to a publisher's site (spec: publishers, Fair
 use of publisher sites; design of change publisher-registry), or to the products of its imported
 catalogue file (spec: publishers, Catalogue file). A client has one of the two: with
-``reads_catalogue`` it refuses every request, without it the catalogue.
+``reads_catalogue`` it refuses every request, without it the catalogue. Only a client of an
+adapter that ``uses_model`` gives its pages to the language model (``ModelUse``).
 
 Every outcome of an address is stored, not only pages: a job item that waited for a request
 slot starts again from the beginning and must not request anything twice. A request follows,
@@ -9,7 +10,9 @@ in order: the origin of the website, a stored outcome, robots.txt, the request s
 all server processes, and the request itself (``network.py``).
 """
 
+import asyncio
 import hashlib
+import json
 import zlib
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -19,21 +22,27 @@ from urllib.parse import parse_qsl
 
 import httpx
 from protego import Protego
-from sqlalchemy import delete, func, select, tuple_
+from sqlalchemy import and_, delete, func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from anthology.core.language_model import Busy, LanguageModel, LanguageModelError, Unusable
+from anthology.core.language_model import LimitReached as ModelLimitReached
 from anthology.core.request_slots import Clock, Schedule
 from anthology.db.types import utcnow
-from anthology.publishers import catalogue
+from anthology.publishers import catalogue, extraction
 from anthology.publishers.adapters import normalize
 from anthology.publishers.adapters.base import Hit, Query
+from anthology.publishers.adapters.pages import base_url, parse
 from anthology.publishers.errors import (
     Failed,
+    ModelFailed,
+    ModelLimit,
     NotMetadata,
     Overloaded,
+    PageNotRead,
     PublisherError,
     PublisherGone,
     Refused,
@@ -41,7 +50,7 @@ from anthology.publishers.errors import (
     TooLarge,
     Wait,
 )
-from anthology.publishers.models import PageOutcome, PublisherPage
+from anthology.publishers.models import PageOutcome, PublisherExtraction, PublisherPage
 from anthology.publishers.network import (
     ROBOTS_AGENT,
     Answer,
@@ -52,6 +61,7 @@ from anthology.publishers.network import (
     on_website,
     parse_url,
 )
+from anthology.publishers.page import Page
 
 PAGE_TTL = timedelta(days=30)
 ERROR_TTL = timedelta(hours=1)
@@ -63,6 +73,13 @@ DEFAULT_PAUSE = 60.0
 MAX_PAUSE = 24 * 60 * 60.0
 CACHE_LIMIT_BYTES = 200 * 1024 * 1024
 MASK = "…"
+# Stored answers of the language model: unusable ones, and ones not used any more.
+UNUSABLE_TTL = timedelta(days=1)
+UNUSED_TTL = timedelta(days=365)
+USED_STEP = timedelta(days=1)
+# The pause after a request to the model, after which the item starts again.
+MODEL_PAUSE = 1.0
+_NOT_STORED = object()
 
 
 def slot_target(publisher_id) -> str:
@@ -107,11 +124,13 @@ def term_parameters(template: str) -> frozenset[str]:
 
 
 @dataclass(frozen=True)
-class Page:
-    url: str  # after redirects
-    body: bytes
-    content_type: str
-    charset: str | None
+class ModelUse:
+    """How a client asks the language model. ``share``: of the daily limit. ``confirm``
+    raises ``Outdated`` if nothing more may be sent; None in a test search."""
+
+    model: LanguageModel
+    share: float = 1.0
+    confirm: Callable[[], Awaitable[None]] | None = None
 
 
 @dataclass
@@ -127,6 +146,7 @@ class _Outcome:
     body: bytes | None = None  # compressed
     robots: str | None = None
     fetched_at: datetime | None = None
+    mining_reserved: bool = False
 
 
 @dataclass
@@ -160,6 +180,7 @@ class PublisherClient:
         fresh_since: datetime | None = None,
         mask: Callable[[str], str] = lambda url: mask_url(url, ""),
         on_request: Callable[[], Awaitable[None]] | None = None,
+        model: ModelUse | None = None,
     ) -> None:
         self._sessionmaker = sessionmaker
         self._slots = slots
@@ -178,6 +199,14 @@ class PublisherClient:
         self.requested = 0
         # Requested address -> when its page was read (stored pages may be older).
         self.read: dict[str, datetime] = {}
+        self._model = model
+        # Requested address -> its page and whether the answer's header reserves it.
+        self._pages: dict[str, tuple[Page, bool]] = {}
+        self._tdm: dict[str, list[tuple[str, bool]]] = {}
+        self._asked = False
+        # The product pages the model answered for, and why one gave nothing to read.
+        self.answered: set[str] = set()
+        self.unread: str | None = None
 
     def on_website(self, url: str) -> bool:
         """Whether ``url`` leads to the publisher's website (its origin)."""
@@ -202,8 +231,176 @@ class PublisherClient:
                 raise self._error(outcome, target)
             self.read[str(parse_url(url))] = outcome.fetched_at
             mime, charset = content_type(httpx.Headers({"content-type": outcome.content_type}))
-            return Page(str(target), zlib.decompress(outcome.body), mime, charset)
+            page = Page(str(target), zlib.decompress(outcome.body), mime, charset)
+            self._pages[str(parse_url(url))] = (page, outcome.mining_reserved)
+            return page
         raise Failed("too_many_redirects")
+
+    # --- the language model -------------------------------------------------------------------
+
+    async def products_on(self, address: str) -> list[tuple[str, str]]:
+        """Title and address of the products a page of results offers, read by the language
+        model."""
+        address, text, stored = await self._extract(extraction.RESULTS, address)
+        if stored is None:
+            return []
+        return [(title, text.links[number]) for title, number in stored]
+
+    async def product_on(self, address: str) -> Hit | None:
+        """The product of a page, read by the language model; None if it names none.
+        ``PageNotRead``: the page is reserved or the answer cannot be used."""
+        try:
+            address, _text, stored = await self._extract(extraction.PRODUCT, address)
+        except PageNotRead as error:
+            self.unread = error.code
+            raise
+        if stored is None:
+            return None
+        self.answered.add(address)
+        return Hit(**stored, link=address, from_model=True) if stored else None
+
+    def mark(self, hits: list[Hit]) -> None:
+        """Mark the hits the model read, however the adapter put them together."""
+        for hit in hits:
+            unknown = hit.link not in self.read
+            if hit.link in self.answered or (unknown and self.answered):
+                hit.from_model = True
+
+    async def _extract(self, kind: str, address: str):
+        """The address as requested, the text of its page and the checked answer about it;
+        None for the answer if the page is nothing to read. The model is asked once per
+        client: ``Wait`` then lets the job item start again."""
+        if self._model is None:
+            raise Refused("no_model")
+        address = str(parse_url(address))
+        if address not in self._pages:
+            await self.get(address)
+        page, header = self._pages[address]
+        if page.content_type not in extraction.HTML_TYPES:
+            return address, None, None
+        soup = await asyncio.to_thread(parse, page)
+        if await self._reserved(page, header, soup):
+            raise PageNotRead("mining_reserved")
+        model = self._model.model
+        base = base_url(soup, page)
+        text = await asyncio.to_thread(
+            extraction.page_text,
+            soup,
+            lambda href: normalize.link(href, base, self),
+            model.text_chars,
+        )
+        if not text.marked:
+            return address, text, None
+        key = extraction.answer_key(model.api, model.host, model.name, kind, text.marked)
+        stored = await self._load_answer(key)
+        if stored is _NOT_STORED:
+            await self._ask(kind, text, key)
+        if stored is None:
+            raise PageNotRead("model_unusable")
+        return address, text, stored
+
+    async def _ask(self, kind: str, text: "extraction.PageText", key: str) -> None:
+        """One request to the model; always ends with an exception."""
+        use = self._model
+        if use.confirm is not None:
+            await use.confirm()
+        if self._asked:
+            raise Wait(MODEL_PAUSE, asked=False)
+        try:
+            answer = await use.model.answer(
+                extraction.INSTRUCTIONS[kind],
+                text.marked,
+                extraction.SCHEMAS[kind],
+                share=use.share,
+            )
+            check = (
+                extraction.check_results if kind == extraction.RESULTS else extraction.check_product
+            )
+            checked = await asyncio.to_thread(check, answer, text)
+        except Busy:
+            raise Wait(MODEL_PAUSE, asked=False) from None
+        except (Unusable, extraction.BadAnswer):
+            checked = None
+        except ModelLimitReached:
+            raise ModelLimit from None
+        except LanguageModelError as error:
+            raise ModelFailed(error.code) from None
+        self._asked = True
+        await self._store_answer(key, checked)
+        raise Wait(MODEL_PAUSE, asked=False)
+
+    async def _load_answer(self, key: str):
+        now = self._clock()
+        async with self._sessionmaker() as session, session.begin():
+            row = await session.get(PublisherExtraction, (self._publisher_id, key))
+            if row is None:
+                return _NOT_STORED
+            if row.answer_json is None:
+                return None if row.created_at + UNUSABLE_TTL > now else _NOT_STORED
+            answer = json.loads(row.answer_json)
+            if row.used_at + USED_STEP <= now:
+                row.used_at = now
+            return answer
+
+    async def _store_answer(self, key: str, answer) -> None:
+        now = self._clock()
+        values = {
+            "publisher_id": self._publisher_id,
+            "key": key,
+            "answer_json": None if answer is None else json.dumps(answer),
+            "created_at": now,
+            "used_at": now,
+        }
+        await self._upsert(PublisherExtraction, ("publisher_id", "key"), values)
+
+    # --- reservations ---------------------------------------------------------------------------
+
+    async def _reserved(self, page: Page, header: bool, soup) -> bool:
+        """Whether the publisher reserves the page from text and data mining, in the answer's
+        header, in the page or in its ``tdmrep.json``."""
+        if header or extraction.meta_reserved(soup):
+            return True
+        url = parse_url(page.url)
+        rules = await self._tdm_rules(url.join(extraction.TDMREP_PATH))
+        return extraction.path_reserved(rules, url.path)
+
+    async def _tdm_rules(self, start: httpx.URL) -> list[tuple[str, bool]]:
+        """The rules of the origin's reservation file, read like robots.txt; none without one,
+        ``mining_unreadable`` while it cannot be read."""
+        if (known := self._tdm.get(str(start))) is not None:
+            return known
+        current = start
+        for _hop in range(MAX_REDIRECTS + 1):
+            if not on_website(current, self._website):
+                break
+            outcome = await self._load(str(current), fresh_since=None)
+            if outcome is None:
+                if not (await self._robots(current)).allows(str(current)):
+                    break
+                await self._reserve(self._interval)
+                outcome = await self._request(current, robots=True)
+                missing = outcome.status is not None and 400 <= outcome.status < 500
+                readable = outcome.outcome in (PageOutcome.PAGE, PageOutcome.REDIRECT)
+                await self._store(outcome, ROBOTS_TTL if readable or missing else ERROR_TTL)
+                await self._done(outcome)
+            else:
+                self._line(outcome, stored=True)
+            if outcome.outcome == PageOutcome.REDIRECT:
+                try:
+                    current = self._join(current, outcome.redirect_url)
+                except Refused:
+                    break
+                continue
+            rules = None
+            if outcome.outcome == PageOutcome.PAGE:
+                rules = extraction.tdm_rules(zlib.decompress(outcome.body))
+            elif outcome.status is not None and 400 <= outcome.status < 500:
+                rules = []
+            if rules is None:
+                break
+            self._tdm[str(start)] = rules
+            return rules
+        raise ModelFailed("mining_unreadable")
 
     async def catalogue(self, query: Query, limit: int) -> list[Hit]:
         """The first ``limit`` products of the imported file for ``query``; links that do not
@@ -302,6 +499,7 @@ class PublisherClient:
             status=200,
             content_type=answer.headers.get("content-type", "")[:255],
             body=zlib.compress(answer.body),
+            mining_reserved=answer.headers.get("tdm-reservation", "").strip() == "1",
         )
 
     async def _overloaded(self, url: str, answer: Answer) -> None:
@@ -405,6 +603,7 @@ class PublisherClient:
             row.body,
             row.robots,
             row.fetched_at,
+            row.mining_reserved,
         )
 
     async def _store(self, outcome: _Outcome, ttl: timedelta) -> None:
@@ -423,19 +622,19 @@ class PublisherClient:
             "robots": outcome.robots,
             "fetched_at": outcome.fetched_at,
             "expires_at": outcome.fetched_at + ttl,
+            "mining_reserved": outcome.mining_reserved,
         }
+        await self._upsert(PublisherPage, ("publisher_id", "url_hash"), values)
+
+    async def _upsert(self, table, key: tuple[str, ...], values: dict) -> None:
         try:
             async with self._sessionmaker() as session, session.begin():
                 insert = pg_insert if session.bind.dialect.name == "postgresql" else sqlite_insert
-                statement = insert(PublisherPage).values(**values)
+                statement = insert(table).values(**values)
                 await session.execute(
                     statement.on_conflict_do_update(
-                        index_elements=["publisher_id", "url_hash"],
-                        set_={
-                            name: statement.excluded[name]
-                            for name in values
-                            if name not in ("publisher_id", "url_hash")
-                        },
+                        index_elements=list(key),
+                        set_={name: statement.excluded[name] for name in values if name not in key},
                     )
                 )
         except IntegrityError as error:
@@ -474,10 +673,21 @@ async def cleanup(
     now: datetime | None = None,
     limit: int = CACHE_LIMIT_BYTES,
 ) -> None:
-    """Remove expired outcomes, and the oldest ones while the stored pages exceed ``limit``."""
+    """Remove expired outcomes, and the oldest ones while the stored pages exceed ``limit``;
+    also stored answers of the language model that are not used any more."""
+    now = now or utcnow()
     async with sessionmaker() as session, session.begin():
+        await session.execute(delete(PublisherPage).where(PublisherPage.expires_at <= now))
         await session.execute(
-            delete(PublisherPage).where(PublisherPage.expires_at <= (now or utcnow()))
+            delete(PublisherExtraction).where(
+                or_(
+                    PublisherExtraction.used_at <= now - UNUSED_TTL,
+                    and_(
+                        PublisherExtraction.answer_json.is_(None),
+                        PublisherExtraction.created_at <= now - UNUSABLE_TTL,
+                    ),
+                )
+            )
         )
         size = func.coalesce(func.length(PublisherPage.body), 0)
         excess = (await session.scalar(select(func.sum(size))) or 0) - limit

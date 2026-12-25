@@ -7,8 +7,8 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup, Tag, XMLParsedAsHTMLWarning
 
 from anthology.publishers.adapters.base import split_selector
-from anthology.publishers.client import Page
 from anthology.publishers.errors import Failed, NotMetadata, Refused, RobotsDisallowed, TooLarge
+from anthology.publishers.page import Page
 
 # A product page that gives no page: the hit keeps what was read before.
 UNUSABLE = (Failed, NotMetadata, Refused, RobotsDisallowed, TooLarge)

@@ -26,6 +26,7 @@ from anthology.jobs.models import Job, ScheduleFrequency
 from anthology.jobs.schedules import ScheduleConfig, ScheduleSpec
 from anthology.publishers import editions, importing, searching, service
 from anthology.publishers.adapters.base import Hit, Query
+from anthology.publishers.adapters.language_model import fits
 from anthology.publishers.client import PublisherClient, cleanup, mask_url, term_parameters
 from anthology.publishers.errors import Overloaded, PublisherError, PublisherGone, Wait
 from anthology.publishers.models import (
@@ -116,6 +117,7 @@ class PublisherTestHandler:
             mask=lambda url: mask_url(url, query.term, term_parameters(template)),
             on_request=progress,
         )
+        model_read = access.uses_model(test.adapter_type)
         try:
             hits = await adapter.search(client, config, query, TEST_HITS)
         except (Wait, Overloaded) as pause:
@@ -134,9 +136,20 @@ class PublisherTestHandler:
                 detail=error.detail,
                 client=client,
             )
-        found = any(hit.title for hit in hits)
-        state = TestState.OK if found else TestState.NOTHING_FOUND
-        return await self._finish(ctx, publisher_id, state, None, hits=hits, client=client)
+        client.mark(hits)
+        code = None
+        if not model_read:
+            state = TestState.OK if any(hit.title for hit in hits) else TestState.NOTHING_FOUND
+        elif any(hit.title and hit.complete for hit in hits):
+            # Without a product the model read, the test would say nothing about it.
+            state = TestState.OK
+        elif client.unread:
+            state, code = TestState.FAILED, client.unread
+        else:
+            state = TestState.NOTHING_FOUND
+            if hits and not any(hit.title and fits(query.title, hit.title) for hit in hits):
+                code = "no_similar_title"
+        return await self._finish(ctx, publisher_id, state, code, hits=hits, client=client)
 
     async def _drop_old_links(
         self, session: AsyncSession, publisher_id: uuid.UUID, hits: list[Hit]
@@ -283,7 +296,7 @@ class _WorkSearch:
             else:
                 try:
                     outcome = await searching.search_work(
-                        access, publisher_id, config_version, work_id
+                        access, publisher_id, config_version, work_id, manual=manual
                     )
                 except (Wait, Overloaded) as pause:
                     asked = isinstance(pause, Overloaded) or pause.asked
@@ -293,6 +306,9 @@ class _WorkSearch:
                         return ItemResult(wait_seconds=pause.seconds, message="waiting")
                     code = "overloaded" if asked else "too_slow"
                     outcome = searching.Outcome(SearchOutcome.FAILED, code)
+            # The daily run ends at the limit; earlier outcomes stay.
+            if outcome.code == "model_limit" and not manual:
+                return ItemResult(message="model_limit")
             await searching.record(access, publisher_id, config_version, work_id, outcome)
         except searching.Stopped as stop:
             if stop.reason == "deleted":
@@ -344,12 +360,26 @@ class PublisherCatalogueHandler(_WorkSearch):
             row is not None and row.searched_at is not None and row.searched_at >= started
         ):
             return ItemResult(message="skipped")
+        if (row is None or row.started_at is None) and await self._limit_reached(publisher_id):
+            return ItemResult(message="skipped")
         result = await self._search(
             publisher_id, ctx.params["config_version"], work_id, manual=False
         )
         if result.message == "work_deleted":
             return ItemResult(message="skipped")
         return result
+
+    async def _limit_reached(self, publisher_id: uuid.UUID) -> bool:
+        """Whether this publisher needs the language model and the automatic search has used
+        its part of the day's requests."""
+        access = self._access
+        async with access.sessionmaker() as session:
+            adapter_type = await session.scalar(
+                select(Publisher.adapter_type).where(Publisher.id == publisher_id)
+            )
+        if not access.uses_model(adapter_type) or access.language_model is None:
+            return False
+        return await access.language_model.usage.reached(searching.AUTOMATIC_SHARE)
 
 
 class PublisherFileSearchHandler(_WorkSearch):

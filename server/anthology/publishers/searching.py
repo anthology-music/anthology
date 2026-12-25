@@ -27,6 +27,7 @@ from anthology.publishers.adapters.base import Hit, reads_catalogue
 from anthology.publishers.client import PublisherClient
 from anthology.publishers.errors import (
     Failed,
+    Outdated,
     Overloaded,
     PublisherError,
     PublisherGone,
@@ -43,6 +44,7 @@ from anthology.publishers.models import (
 from anthology.publishers.service import PublisherAccess, config_of
 from anthology.publishers.service import changed as publisher_changed
 from anthology.review import service as review_list
+from anthology.review.models import ReviewOrigin
 from anthology.tagging.models import ProvenanceSource
 from anthology.works import service as works
 
@@ -66,13 +68,25 @@ AGAIN_AFTER = timedelta(days=90)
 RETRY_AFTER = timedelta(days=1)
 # Codes that are failures of the publisher, not of one search.
 PUBLISHER_FAILURES = frozenset(
-    {"unreachable", "server_error", "overloaded", "robots_disallowed", "robots_unreadable"}
+    {
+        "unreachable",
+        "server_error",
+        "overloaded",
+        "robots_disallowed",
+        "robots_unreadable",
+        "model_unavailable",
+        "model_rejected",
+        "model_context",
+        "mining_unreadable",
+    }
 )
+# Parts of the daily limit of the language model: a fifth is kept for people.
+AUTOMATIC_SHARE = 0.8
 
 
 class Stopped(Exception):
     """Nothing of this search is stored: ``deleted``, ``deactivated``, ``changed``,
-    ``adapter_unavailable`` (the publisher) or ``work_deleted``."""
+    ``adapter_unavailable``, ``model_changed`` (the publisher) or ``work_deleted``."""
 
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
@@ -169,6 +183,8 @@ async def store_match(
             match = matching.match(await editions.facts(session, work), hit)
             if match is None:
                 return False
+            if hit.from_model and await editions.known_elsewhere(session, publisher, work.id, hit):
+                return True
             stored = await editions.store(session, publisher, hit, fetched_at)
             if stored is None:
                 return False
@@ -211,6 +227,15 @@ async def store_match(
                     user_id=None,
                     source=ProvenanceSource.PUBLISHER,
                 )
+            if not hit.from_model:
+                # An undecided entry of a language model for this product is made again.
+                await review_list.close_suggestion(
+                    session,
+                    editions.TYPE,
+                    editions.suppression(work.id, publisher.id, publication.product_key),
+                    "source_changed",
+                    origin=ReviewOrigin.LLM,
+                )
             await review.propose(
                 session, work, publisher, publication, hit, match, link=not match.confirmed
             )
@@ -219,19 +244,27 @@ async def store_match(
         raise await _gone(access, work_id) from error
 
 
-def _client(access: PublisherAccess, publisher: Publisher) -> PublisherClient:
+def _client(access: PublisherAccess, publisher: Publisher, manual: bool) -> PublisherClient:
     return access.client(
         publisher.id,
         publisher.website,
         publisher.rate_limit_per_min,
         adapter_type=publisher.adapter_type,
+        config_version=publisher.config_version,
+        share=1.0 if manual else AUTOMATIC_SHARE,
     )
 
 
 async def search_work(
-    access: PublisherAccess, publisher_id: uuid.UUID, config_version: int, work_id: uuid.UUID
+    access: PublisherAccess,
+    publisher_id: uuid.UUID,
+    config_version: int,
+    work_id: uuid.UUID,
+    *,
+    manual: bool = False,
 ) -> Outcome:
-    """Search one work at one publisher and store what matches."""
+    """Search one work at one publisher and store what matches. ``manual``: a person asked, so
+    the whole daily limit of the language model may be used."""
     async with access.sessionmaker() as session:
         publisher = _check(await session.get(Publisher, publisher_id), config_version)
         if not await works.exists(session, work_id):
@@ -240,7 +273,7 @@ async def search_work(
     adapter = access.adapters.get(publisher.adapter_type)
     if adapter is None:
         raise Stopped("adapter_unavailable")
-    client = _client(access, publisher)
+    client = _client(access, publisher, manual)
     config = config_of(publisher)
     queries = matching.queries(facts)
     generation = None
@@ -256,6 +289,7 @@ async def search_work(
             hits = await adapter.search(client, config, query, LIMIT)
             if hits:
                 break
+        client.mark(hits)
         matched = 0
         for hit in hits:
             if not reads_catalogue(adapter):
@@ -270,6 +304,8 @@ async def search_work(
             )
     except (Wait, Overloaded, Stopped):
         raise
+    except Outdated as error:
+        raise Stopped(error.reason) from None
     except PublisherGone as error:
         raise Stopped("deleted") from error
     except PublisherError as error:
@@ -284,6 +320,9 @@ async def search_work(
     finally:
         if client.requested:
             await _queried(access, publisher_id)
+    # A reserved page or an unusable answer says more than "unreadable" or "nothing found".
+    if client.unread and not any(hit.complete for hit in hits):
+        return Outcome(SearchOutcome.FAILED, client.unread, matched, generation)
     if any(matching.unreadable(facts, hit) for hit in hits):
         return Outcome(SearchOutcome.FAILED, "page_unreadable", matched, generation)
     state = SearchOutcome.FOUND if matched else SearchOutcome.NOTHING_FOUND
@@ -404,21 +443,29 @@ async def start_search(
     if not publishers:
         raise SearchError("no_active_publisher")
     publishers.sort(key=lambda publisher: publisher.sort_name)
-    job = await jobs.create_job(
-        session,
-        type_=SEARCH_JOB,
-        title=f"Publisher search: {work.title}"[:256],
-        items=[publisher.name for publisher in publishers],
-        created_by=user_id,
-        params={
-            "work_id": str(work_id),
-            "publishers": [[str(p.id), p.config_version] for p in publishers],
-        },
-        priority_class=PriorityClass.INTERACTIVE,
-        parallel_items=len(publishers),
-    )
-    for publisher in publishers:
-        await _upsert(session, publisher.id, work_id, {"job_id": job.id, "started_at": None})
+    # A job starts its items again only when all that run together have ended, so a slow model
+    # would delay every publisher of its job: each that uses one gets a job of its own.
+    together = [p for p in publishers if not access.uses_model(p.adapter_type)]
+    groups = [together] if together else []
+    groups += [[p] for p in publishers if access.uses_model(p.adapter_type)]
+    job_ids = []
+    for group in groups:
+        job = await jobs.create_job(
+            session,
+            type_=SEARCH_JOB,
+            title=f"Publisher search: {work.title}"[:256],
+            items=[publisher.name for publisher in group],
+            created_by=user_id,
+            params={
+                "work_id": str(work_id),
+                "publishers": [[str(p.id), p.config_version] for p in group],
+            },
+            priority_class=PriorityClass.INTERACTIVE,
+            parallel_items=len(group),
+        )
+        for publisher in group:
+            await _upsert(session, publisher.id, work_id, {"job_id": job.id, "started_at": None})
+        job_ids.append(job.id)
     await record_audit(
         session,
         entity_type=editions.SUBJECT,
@@ -427,7 +474,8 @@ async def start_search(
         user_id=user_id,
     )
     await search_changed(session, [work_id])
-    return job.id
+    # The one of a publisher with a model runs longest.
+    return job_ids[-1]
 
 
 def _due_queries(publisher: Publisher, now: datetime) -> list[tuple[Select, list]]:

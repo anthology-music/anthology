@@ -77,6 +77,8 @@ class Hit:
     # False when the adapter was meant to read a product page and got no product data: such a
     # hit is not matched. Not compared: a hit without any value is empty either way.
     complete: bool = field(default=True, compare=False)
+    # A language model read the values; set by the client. Not compared, like ``complete``.
+    from_model: bool = field(default=False, compare=False)
 
 
 class PublisherAdapter(Protocol):
@@ -85,6 +87,9 @@ class PublisherAdapter(Protocol):
     # Optional, False without it: the products come from a file an admin imports, the
     # publisher's site is never queried.
     reads_catalogue: ClassVar[bool]
+    # Optional, False without it: the adapter gives pages to the language model of the
+    # installation through its client.
+    uses_model: ClassVar[bool]
 
     def validate(self, config: dict[str, Any], website: Origin | None) -> dict[str, Any]:
         """The configuration as it is stored; ``ConfigError`` with field and reason.
@@ -100,6 +105,29 @@ class PublisherAdapter(Protocol):
 def reads_catalogue(adapter: object) -> bool:
     """Whether ``adapter`` (None: not installed) takes its products from an imported file."""
     return getattr(adapter, "reads_catalogue", False) is True
+
+
+def uses_model(adapter: object) -> bool:
+    """Whether ``adapter`` (None: not installed) needs the language model."""
+    return getattr(adapter, "uses_model", False) is True
+
+
+class Adapters(dict[str, PublisherAdapter]):
+    """The adapters that are offered; ``modelless``: installed ones that are left out because
+    no language model is configured."""
+
+    def __init__(self, adapters: dict[str, PublisherAdapter], *, has_model: bool) -> None:
+        super().__init__(
+            (name, adapter)
+            for name, adapter in adapters.items()
+            if has_model or not uses_model(adapter)
+        )
+        self.modelless = frozenset(adapters) - frozenset(self)
+
+
+def missing_code(adapters: dict[str, PublisherAdapter], adapter_type: str, default: str) -> str:
+    """Why an adapter type is not offered: ``model_missing``, else ``default``."""
+    return "model_missing" if adapter_type in getattr(adapters, "modelless", ()) else default
 
 
 def search_url(template: str, term: str) -> str:

@@ -141,7 +141,8 @@ async def test_what_refers_to_publishers_survives_both_directions(
     finally:
         await upgrade(engine, settings, "head")
 
-    assert await counted(engine) == before
+    # Migration 0031 empties the cache of pages, whose reservation headers are unknown.
+    assert await counted(engine) == before | {"publisher_pages": 0}
     assert await websites(engine) == [
         ("Archive", "https://invalid.invalid/", False),
         ("With Site", "https://example.org/", True),

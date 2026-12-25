@@ -182,6 +182,21 @@ class HitOut(BaseModel):
     iswc: str | None
     link: str | None
     excerpts: dict[str, str]
+    # A language model read the values.
+    from_model: bool = False
+
+
+class LanguageModelOut(BaseModel):
+    name: str
+    host: str
+
+
+class LanguageModelInfoOut(BaseModel):
+    """The language model of the installation, None without one, and the adapter types that
+    need one."""
+
+    model: LanguageModelOut | None
+    adapters: list[str]
 
 
 class RequestOut(BaseModel):

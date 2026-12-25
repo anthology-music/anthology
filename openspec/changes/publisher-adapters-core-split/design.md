@@ -32,7 +32,7 @@ Adapters turn a query into hits and reach the outside only through `PublisherCli
 | `ANTHOLOGY_LLM_TIMEOUT_SECONDS` | 180; local models without a graphics card are slow |
 | `ANTHOLOGY_LLM_DAILY_REQUESTS` | 300; 0: no limit |
 
-An incomplete or invalid configuration stops the start with a message that names the variable, as an unknown time zone does. The key is a `SecretStr`, is read at the start, and appears in no log, error or answer of the API. There is no default model: what a page costs depends on it.
+An incomplete or invalid configuration stops the start with a message that names the variable, as an unknown time zone does. A URL with a user name, a query or a fragment is refused, and these messages never repeat the value. The key is a `SecretStr`, is read at the start, and appears in no log, error or answer of the API. There is no default model: what a page costs depends on it.
 
 The address comes from the operator, like `ANTHOLOGY_TAGGER_URL`, so it may be internal and is not reached through `PublisherClient`. Redirects are not followed, so the key goes nowhere else.
 
@@ -54,7 +54,7 @@ Two implementations:
 - **`openai`**: `POST {url}/chat/completions` with httpx; `response_format` of type `json_schema` with `strict`, `max_completion_tokens`, no temperature (some models refuse it). Usable only with `finish_reason` `stop` and without `refusal`.
 - **`anthropic`**: the official SDK (`AsyncAnthropic`), `messages.create` with `output_config.format` (`json_schema`). Usable only with `stop_reason` `end_turn`; `refusal`, `max_tokens` and `schema_enforcement_failed` are not, `model_context_window_exceeded` is `ContextTooSmall`. No fallback to another model: the operator chose one.
 
-The SDK must do nothing the configuration does not say: key and base URL are passed, it gets an own HTTP client without redirects and without proxy variables, `max_retries=0`, and variables of the environment that add headers have no effect.
+The SDK must do nothing the configuration does not say: key and base URL are passed, it gets an own HTTP client without redirects and without proxy variables, `max_retries=0`, and variables of the environment that add headers have no effect. The HTTP client of the `openai` implementation reads no variables of the environment either, those for proxies and certificates included.
 
 Both send no tools and read at most 1 MB of the answer. Our own layer repeats a request once after a refused connection, 429 or 5xx, never after a timeout; both attempts together have the time of one. The answer is validated with pydantic in any case: not every server enforces the schema.
 
@@ -108,19 +108,19 @@ They take an address, not a page: the client uses the page it read itself, so no
 
 Fields: `search_url` (required) and `result_link` (optional selector, as in `structured_data`).
 
-1. Read the search page. Results come from its structured data, else from `result_link`, else from `products_on`.
+1. Read the search page. Results come from its structured data, else from `result_link`, else from `products_on`; a selector that finds nothing leaves the page to the model.
 2. Keep the results whose title is similar to the searched one (`matching.similar_titles`) or contains all its words ("Highland Cathedral – Concert Band"); results without a title are kept. Only their product pages are requested. The others are returned with title and link only, for the test search.
 3. Read each product page: structured data, else `product_on`. Many shops publish only name and price: if the structured data names neither composer, arranger, grade nor instrumentation, the model is asked as well and the adapter fills what is missing. If the model answered, the hit has `from_model`, even if nothing was added; if there is no usable answer or the page is reserved, the hit is incomplete. Without a product the hit is `complete=False`, as today.
 
 One query needs at most six requests to the model, usually two. The functions of `structured_data` that read pages move to a module both adapters use.
 
-**Test search.** Today any hit with a title is a success. For an adapter with `uses_model` only a complete hit is: otherwise a test would succeed although the model read no product. If no title was similar, the result says so.
+**Test search.** Today any hit with a title is a success. For an adapter with `uses_model` only a complete hit is: otherwise a test would succeed although the model read no product. If no title was similar, the result says so (`nothing_found` with the code `no_similar_title`).
 
 Alternative considered: a switch "use a language model if nothing is found" for every website publisher. Rejected: a selector that stopped working would go unnoticed and be paid for, and each publisher would have two ways to a value.
 
 ### The text
 
-From HTML only; other pages give `None`. Removed are `script`, `style`, `template`, hidden elements, the controls of forms (not the forms: some shops wrap the whole page in one), and `nav`, `header`, `footer` and `aside` outside of `main` and `article`, unless they contain an `h1`. Blocks become lines. Links to the publisher's website become `[12] text`.
+From HTML only; other pages give `None`. Removed are `script`, `style`, `template`, hidden elements, the controls of forms (not the forms: some shops wrap the whole page in one), and `nav`, `header`, `footer` and `aside` outside of `main` and `article`, unless they contain an `h1`. Blocks become lines; the `title` element of the page is text like any other. Links to the publisher's website become `[12] text`. A text that is too long is cut at a line or a space, and a link marker left without its text is dropped.
 
 The request consists of fixed instructions and this text, marked as data. **Nothing else is sent**: not the address, not the searched title, no data of the library. (A page of results usually repeats the search term itself; the manual says so.)
 

@@ -31,6 +31,8 @@ class ReviewOrigin(enum.StrEnum):
     IMPORT = "import"
     QUALITY_ANALYSIS = "quality_analysis"
     PUBLISHER = "publisher"
+    # A product of a publisher that a language model read.
+    LLM = "llm"
 
 
 class ReviewStatus(enum.StrEnum):

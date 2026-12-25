@@ -7,6 +7,7 @@ holds what the requests to publishers of one server process share.
 import asyncio
 import json
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -18,13 +19,21 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from anthology.core.changes import ChangeOperation, ChangeScope, record_audit, record_change
 from anthology.core.config import Settings
+from anthology.core.language_model import LanguageModel
 from anthology.core.request_slots import Clock, Schedule
 from anthology.db.types import utcnow
 from anthology.jobs import service as jobs
 from anthology.jobs.models import PriorityClass
 from anthology.publishers import editions, profiles
-from anthology.publishers.adapters.base import ConfigError, PublisherAdapter, reads_catalogue
-from anthology.publishers.client import PublisherClient, slot_target
+from anthology.publishers.adapters.base import (
+    ConfigError,
+    PublisherAdapter,
+    missing_code,
+    reads_catalogue,
+    uses_model,
+)
+from anthology.publishers.client import ModelUse, PublisherClient, slot_target
+from anthology.publishers.errors import Outdated
 from anthology.publishers.models import (
     Publisher,
     PublisherCatalogue,
@@ -68,17 +77,50 @@ class PublisherAccess:
         *,
         clock: Clock = utcnow,
         network: Network | None = None,
+        language_model: LanguageModel | None = None,
     ) -> None:
         self.sessionmaker = sessionmaker
         self.adapters = adapters
         self.clock = clock
         self.slots = Schedule(sessionmaker, clock)
         self.network = network or Network(PrivateHosts.parse(settings.publishers_private_hosts))
+        self.language_model = language_model
         # Uploaded catalogue files; shared by all server processes, like other staged files.
         self.uploads = settings.cache_dir / "staging" / "catalogues"
 
     def reads_catalogue(self, adapter_type: str) -> bool:
         return reads_catalogue(self.adapters.get(adapter_type))
+
+    def uses_model(self, adapter_type: str) -> bool:
+        return uses_model(self.adapters.get(adapter_type))
+
+    def confirming(
+        self, publisher_id: uuid.UUID, config_version: int
+    ) -> Callable[[], Awaitable[None]]:
+        """Checks before a request to the model that the publisher is as the search found it
+        and confirmed for the model's host; raises ``Outdated``."""
+
+        async def confirm() -> None:
+            async with self.sessionmaker() as session:
+                row = (
+                    await session.execute(
+                        select(
+                            Publisher.active,
+                            Publisher.config_version,
+                            Publisher.confirmed_model_host,
+                        ).where(Publisher.id == publisher_id)
+                    )
+                ).first()
+            if row is None:
+                raise Outdated("deleted")
+            if not row.active:
+                raise Outdated("deactivated")
+            if row.config_version != config_version:
+                raise Outdated("changed")
+            if row.confirmed_model_host != self.language_model.host:
+                raise Outdated("model_changed")
+
+        return confirm
 
     def client(
         self,
@@ -87,10 +129,21 @@ class PublisherAccess:
         rate: int,
         *,
         adapter_type: str,
+        share: float = 1.0,
+        config_version: int | None = None,
         **options,
     ):
-        """A client that asks the website, or reads the catalogue file if the adapter does."""
+        """A client that asks the website, or reads the catalogue file if the adapter does.
+        With ``config_version``, the publisher is checked again before each request to the
+        model (every search but a test search)."""
+        use = None
+        if self.language_model is not None and self.uses_model(adapter_type):
+            confirm = (
+                None if config_version is None else self.confirming(publisher_id, config_version)
+            )
+            use = ModelUse(self.language_model, share, confirm)
         return PublisherClient(
+            model=use,
             reads_catalogue=self.reads_catalogue(adapter_type),
             sessionmaker=self.sessionmaker,
             slots=self.slots,
@@ -270,7 +323,7 @@ async def update_publisher(
         put("rate_limit_per_min", given["rate_limit_per_min"])
 
     old = (publisher.website, publisher.adapter_type, config_of(publisher))
-    old_website, _old_type, old_config = old
+    old_website, old_type, old_config = old
     website = stored_website(given["website"]) if "website" in given else old_website
     adapter_type = given.get("adapter_type") or publisher.adapter_type
     config = old_config
@@ -289,9 +342,15 @@ async def update_publisher(
             publisher.adapter_config_json = json.dumps(config, sort_keys=True)
         publisher.config_version += 1
         publisher.active = False
-        if origin_of(website) != origin_of(old_website):
+        # A confirmation given for another adapter covers reading metadata, not giving pages
+        # to a language model.
+        to_model = adapter_type != old_type and uses_model(adapters.get(adapter_type))
+        if to_model or origin_of(website) != origin_of(old_website):
             publisher.terms_confirmed_by = None
             publisher.terms_confirmed_at = None
+            publisher.confirmed_model_host = None
+        elif not uses_model(adapters.get(adapter_type)):
+            publisher.confirmed_model_host = None
         await session.execute(
             delete(PublisherPage).where(PublisherPage.publisher_id == publisher.id)
         )
@@ -506,7 +565,9 @@ async def activate(
     site is queried, the confirmation of its terms of use."""
     publisher = await get(session, publisher_id, lock=True)
     if publisher.adapter_type not in access.adapters:
-        raise PublisherServiceError("adapter_unavailable")
+        raise PublisherServiceError(
+            missing_code(access.adapters, publisher.adapter_type, "adapter_unavailable")
+        )
     queried = not access.reads_catalogue(publisher.adapter_type)
     if not queried:
         await require_catalogue(session, publisher_id)
@@ -518,10 +579,19 @@ async def activate(
     ):
         raise PublisherServiceError("test_required")
     values: dict[str, Any] = {"active": True}
-    if queried and publisher.terms_confirmed_at is None:
+    # The confirmation of a publisher whose pages a model reads names the model's host.
+    host = access.language_model.host if access.uses_model(publisher.adapter_type) else None
+    unconfirmed = publisher.terms_confirmed_at is None or (
+        host is not None and publisher.confirmed_model_host != host
+    )
+    if queried and unconfirmed:
         if not terms_confirmed:
             raise PublisherServiceError("terms_required")
-        values |= {"terms_confirmed_by": user_id, "terms_confirmed_at": access.clock()}
+        values |= {
+            "terms_confirmed_by": user_id,
+            "terms_confirmed_at": access.clock(),
+            "confirmed_model_host": host,
+        }
     elif publisher.active:
         return publisher
     # Only if the configuration is still the tested one (SQLite has no row locks).
@@ -552,6 +622,47 @@ async def deactivate(
         await changed(session, publisher_id)
         await _audit(session, publisher_id, "deactivate", user_id)
     return publisher
+
+
+async def confirm_model_host(access: PublisherAccess) -> None:
+    """At the start: publishers that were confirmed for another host of the language model
+    are deactivated and their confirmation is removed (spec: publishers, Terms of use for a
+    language model). Processes that start together do it once."""
+    model = access.language_model
+    types = [name for name in access.adapters if access.uses_model(name)]
+    if model is None or not types:
+        return
+    outdated = (
+        Publisher.adapter_type.in_(types),
+        Publisher.terms_confirmed_at.is_not(None),
+        or_(
+            Publisher.confirmed_model_host.is_(None),
+            Publisher.confirmed_model_host != model.host,
+        ),
+    )
+    async with access.sessionmaker() as session, session.begin():
+        # Locked in the order of their ids; a process that waited sees what was done.
+        ids = list(
+            await session.scalars(
+                select(Publisher.id).where(*outdated).order_by(Publisher.id).with_for_update()
+            )
+        )
+        for publisher_id in ids:
+            result = await session.execute(
+                update(Publisher)
+                .where(Publisher.id == publisher_id, *outdated)
+                .values(
+                    active=False,
+                    terms_confirmed_by=None,
+                    terms_confirmed_at=None,
+                    confirmed_model_host=None,
+                    config_version=Publisher.config_version + 1,
+                )
+            )
+            if not result.rowcount:
+                continue
+            await changed(session, publisher_id)
+            await _audit(session, publisher_id, "model_host_changed", None)
 
 
 # --- test search ----------------------------------------------------------------------------
@@ -598,7 +709,9 @@ async def start_test(
     two processes cannot start two."""
     publisher = await get(session, publisher_id, lock=True)
     if publisher.adapter_type not in access.adapters:
-        raise PublisherServiceError("adapter_unavailable")
+        raise PublisherServiceError(
+            missing_code(access.adapters, publisher.adapter_type, "adapter_unavailable")
+        )
     validated_config(
         access.adapters, publisher.adapter_type, config_of(publisher), publisher.website
     )

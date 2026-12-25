@@ -10,6 +10,7 @@ on:
       - "tools/fake-source-service/**"
       - "tools/fake-raumfeld/**"
       - "tools/fake-publisher/**"
+      - "tools/fake-language-model/**"
       - ".github/workflows/server.yml"
   # No path filter: the job `changes` decides, so that the required check always reports.
   pull_request:
@@ -46,6 +47,7 @@ jobs:
             tools/fake-source-service/**
             tools/fake-raumfeld/**
             tools/fake-publisher/**
+            tools/fake-language-model/**
             .github/workflows/server.yml
             .github/actions/**
 
@@ -196,6 +198,14 @@ jobs:
 
       - name: Fake Raumfeld host (lint and tests)
         working-directory: tools/fake-raumfeld
+        run: |
+          uv sync --frozen
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run pytest
+
+      - name: Fake language model (lint and tests)
+        working-directory: tools/fake-language-model
         run: |
           uv sync --frozen
           uv run ruff check .

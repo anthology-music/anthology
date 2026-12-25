@@ -3,7 +3,7 @@
 Add the ``models`` module of every new domain here.
 """
 
-from anthology.core import changes, request_slots, services
+from anthology.core import changes, language_model, request_slots, services
 from anthology.covers import models as covers
 from anthology.jobs import models as jobs
 from anthology.library import models as library
@@ -27,6 +27,7 @@ __all__ = [
     "changes",
     "covers",
     "jobs",
+    "language_model",
     "library",
     "library_import",
     "metadata_lookup",

@@ -1194,6 +1194,7 @@ package "Works & Publishers" {
     +configVersion : Integer
     +catalogueJobId : UUID [0..1]
     +termsConfirmedAt : DateTime [0..1]
+    +confirmedModelHost : String [0..1]
   }
   note right of Publisher
     adapterType is the entry point name
@@ -1237,8 +1238,25 @@ package "Works & Publishers" {
     +contentType : String [0..1]
     +body : Bytes [0..1]
     +robots : String [0..1]
+    +miningReserved : Boolean
     +fetchedAt : DateTime
     +expiresAt : DateTime
+  }
+
+  class PublisherExtraction {
+    +key : String
+    +answerJson : String [0..1]
+    +createdAt : DateTime
+    +usedAt : DateTime
+  }
+  note bottom of PublisherExtraction
+    A stored answer of the language
+    model about the text of a page.
+  end note
+
+  class LanguageModelUsage <<table language_model_usage>> {
+    +day : Date
+    +requests : Integer
   }
 
   class Publication {
@@ -1258,6 +1276,7 @@ package "Works & Publishers" {
     +iswc : String [0..1]
     +link : String [0..1]
     +fetchedAt : DateTime
+    +fromModel : Boolean
   }
   note right of Publication
     A product of a publisher's catalogue
@@ -1687,6 +1706,7 @@ WorkCredit "0..*" -- "1" Person
 Publisher "1" *-- "0..1" PublisherProfile : imported from >
 Publisher "1" *-- "0..1" PublisherTest : last >
 Publisher "1" *-- "0..*" PublisherPage
+Publisher "1" *-- "0..*" PublisherExtraction
 Publisher "1" *-- "0..1" PublisherCatalogue : imported file >
 Publisher "1" *-- "0..*" CatalogueProduct
 Publisher "0..*" -- "0..1" User : terms confirmed by >

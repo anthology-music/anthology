@@ -102,6 +102,11 @@ def _usable(adapter) -> bool:
         and callable(adapter.validate)
         and callable(adapter.search)
         and isinstance(getattr(adapter, "reads_catalogue", False), bool)
+        and isinstance(getattr(adapter, "uses_model", False), bool)
+        # A catalogue needs no terms of use, a model does.
+        and not (
+            getattr(adapter, "reads_catalogue", False) and getattr(adapter, "uses_model", False)
+        )
     )
 
 

@@ -3,9 +3,10 @@
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import field_validator, model_validator
+from pydantic import PrivateAttr, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
@@ -15,7 +16,9 @@ PROJECT_URL = "https://github.com/anthology-music/anthology"
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="ANTHOLOGY_", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="ANTHOLOGY_", extra="ignore", hide_input_in_errors=True
+    )
 
     data_dir: Path = Path("data")
     database_url: str = ""
@@ -98,6 +101,24 @@ class Settings(BaseSettings):
     # Default <data_dir>/plugins.
     plugins_dir: Path | None = None
     source_services: str = ""
+    # The language model of the installation (ADR 0024; spec: publishers, Language model of
+    # the installation). ``llm_api``: ``openai`` (OpenAI-compatible) or ``anthropic`` (Claude
+    # API); empty: off. The key is only read from a file.
+    llm_api: str = ""
+    llm_model: str = ""
+    llm_url: str = ""
+    llm_api_key_file: Path | None = None
+    # What the model reads and writes in one request.
+    llm_context_tokens: int = 16_000
+    llm_timeout_seconds: float = 180.0
+    # Requests per day, counted across all server processes; 0: no limit.
+    llm_daily_requests: int = 300
+
+    _llm_api_key: SecretStr | None = PrivateAttr(default=None)
+
+    @property
+    def llm_api_key(self) -> SecretStr | None:
+        return self._llm_api_key
 
     @model_validator(mode="after")
     def _default_database_url(self) -> "Settings":
@@ -107,6 +128,42 @@ class Settings(BaseSettings):
             password = self.database_password_file.read_text().strip()
             url = make_url(self.database_url).set(password=password)
             self.database_url = url.render_as_string(hide_password=False)
+        return self
+
+    @model_validator(mode="after")
+    def _language_model(self) -> "Settings":
+        self.llm_api = self.llm_api.strip().lower()
+        if not self.llm_api:
+            return self
+        if self.llm_api not in ("openai", "anthropic"):
+            raise ValueError("ANTHOLOGY_LLM_API must be openai, anthropic or empty")
+        self.llm_model = self.llm_model.strip()
+        if not self.llm_model:
+            raise ValueError("ANTHOLOGY_LLM_MODEL is required with ANTHOLOGY_LLM_API")
+        self.llm_url = self.llm_url.strip().rstrip("/")
+        if self.llm_url:
+            _check_llm_url(self.llm_url)
+        elif self.llm_api == "openai":
+            raise ValueError("ANTHOLOGY_LLM_URL is required with ANTHOLOGY_LLM_API=openai")
+        if self.llm_api_key_file is not None:
+            try:
+                key = self.llm_api_key_file.read_text(encoding="utf-8").strip()
+            except (OSError, UnicodeError):
+                raise ValueError("ANTHOLOGY_LLM_API_KEY_FILE cannot be read") from None
+            # A header takes printable ASCII only; the error must not show the key.
+            if not key or not (key.isascii() and key.isprintable()):
+                raise ValueError("ANTHOLOGY_LLM_API_KEY_FILE holds no usable key")
+            self._llm_api_key = SecretStr(key)
+        elif self.llm_api == "anthropic":
+            raise ValueError(
+                "ANTHOLOGY_LLM_API_KEY_FILE is required with ANTHOLOGY_LLM_API=anthropic"
+            )
+        if self.llm_context_tokens < 8_000:
+            raise ValueError("ANTHOLOGY_LLM_CONTEXT_TOKENS must be at least 8000")
+        if not 0 < self.llm_timeout_seconds < float("inf"):
+            raise ValueError("ANTHOLOGY_LLM_TIMEOUT_SECONDS must be a positive number")
+        if self.llm_daily_requests < 0:
+            raise ValueError("ANTHOLOGY_LLM_DAILY_REQUESTS must not be negative")
         return self
 
     @field_validator("time_zone")
@@ -162,6 +219,23 @@ class Settings(BaseSettings):
     @property
     def is_sqlite(self) -> bool:
         return self.database_url.startswith("sqlite")
+
+
+def _check_llm_url(url: str) -> None:
+    problem = "ANTHOLOGY_LLM_URL must be an http or https address without user, query or fragment"
+    try:
+        parts = urlsplit(url)
+        _ = parts.port
+    except ValueError:
+        raise ValueError(problem) from None
+    if (
+        parts.scheme not in ("http", "https")
+        or not parts.hostname
+        or "@" in parts.netloc
+        or parts.query
+        or parts.fragment
+    ):
+        raise ValueError(problem)
 
 
 @lru_cache

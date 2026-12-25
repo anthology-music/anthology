@@ -91,7 +91,7 @@ def fields(hit: Hit) -> dict:
     return {
         name: value
         for name, value in asdict(hit).items()
-        if name not in ("excerpts", "complete", "key")
+        if name not in ("excerpts", "complete", "key", "from_model")
     }
 
 

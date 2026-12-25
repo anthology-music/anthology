@@ -60,6 +60,7 @@ const hit = (title: string, link: string | null): Schemas['HitOut'] => ({
   instrumentation: 'Concert Band',
   grade: '3',
   duration_sec: 270,
+  from_model: false,
   order_number: 'FP-001',
   ismn: null,
   iswc: null,
