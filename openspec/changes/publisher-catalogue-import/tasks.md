@@ -2,21 +2,21 @@
 
 ## 1. Reading files
 
-- [ ] 1.1 Add openpyxl (license files regenerated) and `publishers/spreadsheet.py`: type, encoding, separator, limits, sheets, rows; verify with generated files, including an archive bomb, UTF-16, Windows-1252 and a truncated file
-- [ ] 1.2 Column suggestion and conversion of a row into a `Hit` with the reasons for rows not taken over; verify with German and English headings, several persons in a cell and Excel time cells
+- [ ] 1.1 Add openpyxl and defusedxml (license files regenerated) and `publishers/spreadsheet.py`: type, encoding, separator, limits, sheets, rows; verify with generated files, including an archive bomb, UTF-16, Windows-1252, a truncated file, `.xls`, PDF and a wrong declared size
+- [ ] 1.2 Column suggestion and conversion of a row into a `Hit` with the reasons for rows not taken over; verify with German and English headings, repeated and empty headings, several persons in a cell, durations as Excel cells and as CSV, and a grade turned into a date
 
 ## 2. Server
 
-- [ ] 2.1 `queries_website`, optional website, `PublisherClient` without a website, activation without terms; verify that existing adapters and a plugin without the attribute behave as before
-- [ ] 2.2 Migration 0030, models, data model diagram; verify up and down on both databases
-- [ ] 2.3 Upload, import job, generations, report, clean-up of uploads; verify a crash, a cancelled import, a failed import and two imports at the same time
-- [ ] 2.4 `PublisherClient.catalogue` and the adapter `catalogue_file`; verify the ranking, and on PostgreSQL that 100,000 products are searched through the index
-- [ ] 2.5 Searches after import and activation; verify with an active and an inactive publisher and more than 200 works
+- [ ] 2.1 `reads_catalogue`, optional website, the client that refuses requests, activation without terms; verify that existing adapters and a plugin without the attribute behave as before, and that a catalogue adapter with a website cannot request anything
+- [ ] 2.2 Migration 0030, models, data model diagram; verify up and down on both databases with existing tests, pages, searches, profiles and editions
+- [ ] 2.3 Upload, preview, import job, generations, report, clean-up of uploads; verify a crash before and after the switch, a second runner after a lost lease, a cancelled and a failed import, two imports at once, a deleted publisher and an adapter changed meanwhile
+- [ ] 2.4 `PublisherClient.catalogue`, the adapter `catalogue_file`, `Hit.key` in `editions`, trigrams per word; verify the ranking with more than 200 equal titles, a publisher deleted and registered again, a change from website to file, and on PostgreSQL the use of the index and the budget with 100,000 products
+- [ ] 2.5 What follows an import, and the job `publisher_file_search` for import, activation and daily run; verify with an active and an inactive publisher, more than 200 works, a running and a paused earlier job, and an import during a search
 - [ ] 2.6 API types, `server/AGENTS.md`
 
 ## 3. Client and documentation
 
-- [ ] 3.1 Publisher form, catalogue section, assignment dialog, texts in both languages; verify with Vitest
+- [ ] 3.1 Publisher form and list without website, catalogue section, assignment dialog, test and activation view, texts in both languages; verify with Vitest
 - [ ] 3.2 End-to-end test: import a generated file, test, activate, accept a suggestion; verify with Playwright
 - [ ] 3.3 Manual in both languages, walkthrough, `client/AGENTS.md`, `CHANGELOG.md`, agent notes, roadmap; verify the manual's tests and build
 

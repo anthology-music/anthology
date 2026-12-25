@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Catalogue file
-The core SHALL offer an adapter whose products come from a file an admin imports instead of a website. Such a publisher SHALL NOT need a website and SHALL never be contacted. Product links from the file SHALL be kept only if they lead to the website entered for the publisher. Before the first import, the publisher SHALL NOT be tested or activated.
+The core SHALL offer an adapter whose products come from a file an admin imports instead of a website. Such a publisher SHALL NOT need a website and SHALL never be contacted, also if a website is entered. Product links SHALL be shown only if they lead to this website. Before the first import, the publisher SHALL NOT be tested or activated. Deleting the publisher SHALL delete its catalogue.
 
 #### Scenario: Own archive
 - **WHEN** an admin adds a band's sheet music archive without a website, imports its list, tests and activates it
@@ -15,14 +15,14 @@ The core SHALL offer an adapter whose products come from a file an admin imports
 
 #### Scenario: Link to another site
 - **WHEN** a file contains product links to another host than the publisher's website
-- **THEN** the products are imported without these links
+- **THEN** the products are imported, and their editions have no link
 
 #### Scenario: Website needed
 - **WHEN** an admin saves a publisher without a website for an adapter that queries it
 - **THEN** it is refused with the field and the reason
 
 ### Requirement: Catalogue import
-Admins SHALL be able to import CSV and Excel (`.xlsx`) files. Before the import they SHALL see the first rows and assign columns to the known fields; the assignment SHALL be suggested from the headings and remembered. The title and one of product link, order number or ISMN are required. The import SHALL run in the background and report how many rows were taken over, and how many were not and why. A new file SHALL replace the catalogue as a whole.
+Admins SHALL be able to import CSV and Excel (`.xlsx`) files. Before the import they SHALL see the first rows and assign columns to the known fields; the assignment SHALL be suggested from the headings and remembered. Only the title is required. The import SHALL run in the background and report how many rows were taken over, and how many were not and why. A new file SHALL replace the catalogue as a whole.
 
 #### Scenario: Columns suggested
 - **WHEN** an admin uploads a file with the headings "Titel", "Komponist", "Arrangeur" and "Bestellnummer" below two lines of address
@@ -37,8 +37,32 @@ Admins SHALL be able to import CSV and Excel (`.xlsx`) files. Before the import 
 - **THEN** the publisher is inactive until a new test search succeeds
 
 #### Scenario: Rows left out
-- **WHEN** a file has rows without a title, rows without link, order number and ISMN, and a row that repeats an order number
+- **WHEN** a file has rows without a title and a row that repeats the order number and the title of another
 - **THEN** the other rows are imported, and the report gives the number and the rows for each reason
+
+#### Scenario: Simple list
+- **WHEN** a file has only the columns title, composer and arranger
+- **THEN** its products are imported, and one accepted as an edition is recognised again after the next import
+
+#### Scenario: Number of a box
+- **WHEN** three rows have the same order number and different titles
+- **THEN** all three are imported as products of their own
+
+#### Scenario: Unsupported file
+- **WHEN** an admin uploads a PDF or an old `.xls` file
+- **THEN** it is refused with the reason
+
+#### Scenario: Import started twice
+- **WHEN** an admin starts an import while one for the same publisher is running
+- **THEN** the second one is refused, and the running one continues
+
+#### Scenario: Server restarted during an import
+- **WHEN** the server stops during an import and starts again
+- **THEN** the previous catalogue is searched until the import is complete, and no product is there twice
+
+#### Scenario: Publisher deleted during an import
+- **WHEN** an admin deletes the publisher while its file is imported
+- **THEN** the import ends and nothing of the file stays stored
 
 #### Scenario: Newer file
 - **WHEN** a newer file no longer contains a product that is an edition of a work
@@ -74,6 +98,25 @@ A search in a catalogue SHALL find products whose title agrees with the work's u
 #### Scenario: Large catalogue
 - **WHEN** a work is searched in a catalogue of 100,000 products on PostgreSQL
 - **THEN** the search in the catalogue takes less than 200 milliseconds (95th percentile)
+
+### Requirement: After a catalogue import
+After an import, undecided suggestions of the publisher SHALL be closed, and an active publisher SHALL be searched again for all works concerned, so that suggestions and editions show the values of the new file. Rejected suggestions SHALL stay rejected, and editions already linked SHALL stay, also if the file no longer contains them.
+
+#### Scenario: Corrected values
+- **WHEN** a suggestion is open and a newer file gives its product another grade
+- **THEN** the open suggestion is closed, and a new one shows the new grade
+
+#### Scenario: Product gone
+- **WHEN** a suggestion is open and the newer file no longer contains its product
+- **THEN** the suggestion is closed, and none replaces it
+
+#### Scenario: Rejected before the import
+- **WHEN** an editor rejected a product for a work and a newer file still contains it
+- **THEN** it is not suggested for this work again
+
+#### Scenario: Import during a search
+- **WHEN** a newer file is imported while the previous catalogue is being searched
+- **THEN** every work is searched in the new catalogue, and nothing found only in the previous one is suggested afterwards
 
 ## MODIFIED Requirements
 
@@ -118,7 +161,7 @@ A publisher SHALL only be activated after a successful test search with its curr
 
 #### Scenario: From a catalogue to a website
 - **WHEN** an admin changes a publisher with a catalogue file to an adapter that queries its website
-- **THEN** it is inactive until a test search succeeds and the terms of use are confirmed
+- **THEN** it is inactive until a test search succeeds and the terms of use of this website are confirmed
 
 ### Requirement: Automatic publisher search
 Once a day the system SHALL search works of type arrangement, medley or adaptation and works with an arranger at every active publisher: first those never searched there with its current configuration, then those last searched more than 90 days ago, at most 200 per publisher and day. Failed searches SHALL be repeated on a following day. Catalogue files SHALL be searched without this limit, also right after an import and their activation. Other works SHALL only be searched manually.
@@ -150,3 +193,34 @@ Once a day the system SHALL search works of type arrangement, medley or adaptati
 #### Scenario: Catalogue activated
 - **WHEN** an admin activates a publisher with a catalogue file
 - **THEN** the arrangements are searched in it without waiting for the daily run
+
+### Requirement: Matching products
+A product found at a publisher SHALL match a work only if the titles agree or a hard identifier confirms it, and if the arrangers and composers named on both sides do not contradict each other. For an original without an arranger, products that are arrangements SHALL be ignored. Products that do not match, or whose product page could not be read, SHALL NOT be stored as editions.
+
+#### Scenario: Same title and arranger
+- **WHEN** a product has the title and the arranger of an arrangement
+- **THEN** it matches with high confidence
+
+#### Scenario: Another arranger
+- **WHEN** a product has the title of an arrangement but names a different arranger
+- **THEN** it does not match
+
+#### Scenario: Arrangement of the searched original
+- **WHEN** an original without an arranger is searched and a product with its title names an arranger
+- **THEN** the product is ignored
+
+#### Scenario: Title only
+- **WHEN** a product has the title of a medley and names no persons
+- **THEN** it matches with medium confidence
+
+#### Scenario: Unknown arranger
+- **WHEN** a work without an arranger of type arrangement and a product with its title and composer that names an arranger are compared
+- **THEN** the product matches with medium confidence
+
+#### Scenario: Product page not readable
+- **WHEN** the result list shows the title of a searched original and the product page cannot be read
+- **THEN** nothing is suggested, and the search is shown as failed with this reason
+
+#### Scenario: Different number in the title
+- **WHEN** the work is "Suite Nr. 1" and the product is "Suite Nr. 2"
+- **THEN** it does not match
