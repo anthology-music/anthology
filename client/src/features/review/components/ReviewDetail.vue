@@ -9,7 +9,14 @@
     </header>
     <h2 class="review-detail__title">{{ item.summary.subject }}</h2>
 
-    <dl class="review-detail__compare">
+    <WorkAssignmentDetail
+      v-if="item.type === 'work_assignment'"
+      :key="item.id"
+      :item="item"
+      @publisher="(id, name) => emit('publisher', id, name)"
+    />
+
+    <dl v-else class="review-detail__compare">
       <div>
         <dt class="text-muted">{{ t(`review.current.${item.type}`) }}</dt>
         <dd :class="{ mono: monoValues }">{{ item.summary.current ?? '–' }}</dd>
@@ -110,7 +117,7 @@
           date: date(item.decided_at),
         })
       }}
-      <template v-if="item.note"> · {{ t(`review.notes.${item.note}`, item.note) }}</template>
+      <template v-if="item.note"> · {{ note(item.note) }}</template>
     </p>
 
     <div class="review-detail__actions">
@@ -185,12 +192,16 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { formatDuration } from '@/features/library/format';
+import WorkAssignmentDetail from '@/features/publishers/components/WorkAssignmentDetail.vue';
 
 import type { Decision } from '../review';
 import SpectrogramImage from './SpectrogramImage.vue';
 
 const props = defineProps<{ item: ReviewItemRow; busy: boolean }>();
-const emit = defineEmits<{ decide: [decision: Decision, choice: string | null] }>();
+const emit = defineEmits<{
+  decide: [decision: Decision, choice: string | null];
+  publisher: [id: string, name: string];
+}>();
 
 const { t, locale } = useI18n();
 
@@ -225,6 +236,10 @@ const proposedText = computed(() => {
   }
   return props.item.summary.proposed ?? '–';
 });
+
+// The same reason may read differently for another type of entry.
+const note = (code: string) =>
+  t(`review.typeNotes.${props.item.type}.${code}`, t(`review.notes.${code}`, code));
 
 const duration = (ms: number) => formatDuration(ms);
 const percent = (value: number) =>

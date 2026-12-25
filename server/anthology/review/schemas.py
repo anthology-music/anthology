@@ -225,5 +225,7 @@ class WorkAssignmentProposal(BaseModel):
 
 class WorkAssignmentEvidence(BaseModel):
     publisher: str
+    # Selects the publisher's entries: the filter ``source`` of the list and of bulk decisions.
+    publisher_id: str
     link: str | None
     excerpts: dict[str, str]

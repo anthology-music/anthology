@@ -219,6 +219,8 @@ async def test_suggestions_of_one_publisher_are_accepted_together(env: Env) -> N
 
     async with ws_connect(env.app) as ws:
         await ws.hello(env.editor.access_token)
+        chosen = evidence((await env.entries())[0])["publisher_id"]
+        assert chosen in (first.id.hex, second.id.hex)  # what the client filters by
         meta = await ws.subscribe("r", "review.items", end=10, source=first.id.hex)
         assert meta["data"]["total"] == 2
         assert meta["data"]["counters"] == {"status.open": 2, "type.work_assignment": 2}

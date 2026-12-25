@@ -115,11 +115,10 @@ _Last updated: 2026-12-25_
   scenarios of a requirement that a change touches. Open changes planned without references
   add them with their implementation.
 - **Publisher registry** is implemented (change `publisher-registry`: registry, generic adapters,
-  safe requests, test search, settings section for admins, manual). **Next:** `publisher-editions`,
-  the search for works with the registered publishers.
-  Decided for `publisher-registry`: a `link` selector reads `href` by itself, and a failed test
-  search after deactivating needs a new successful one. Decided with the maintainer for
-  `publisher-editions`:
+  safe requests, test search, settings section for admins, manual).
+- **Publisher editions** is implemented (change `publisher-editions`: search by hand and daily,
+  matching, editions, work assignments in the review list, search filter `publisher`, work page
+  and manual; archived). Decided with the maintainer:
   - a search for an original ignores hits that are arrangements of it (suggesting a new work: issue #72);
   - a hit confirmed by ISWC or ISMN is linked and fills empty fields without review; credits and
     the original go to the review list;
@@ -127,7 +126,9 @@ _Last updated: 2026-12-25_
     suggestion shows it;
   - accepting may create a missing original as a new work if the suggestion shows it;
   - a rejection holds for that publisher's product only;
-  - a product can belong to several works, and has one composer and any number of arrangers.
+  - a product can belong to several works, and has one composer and any number of arrangers;
+  - a manual search may use stored pages (30 days), and a publisher registered again takes over
+    its kept editions.
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).
   `effective-quality-duplicate-checks` covers CD import and sources only; it waits for them.
 

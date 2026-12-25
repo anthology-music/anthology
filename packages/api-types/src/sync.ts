@@ -850,6 +850,7 @@ export interface TagConflictProposal {
 }
 export interface WorkAssignmentEvidence {
   publisher: string;
+  publisher_id: string;
   link: string | null;
   excerpts: {
     [k: string]: string;

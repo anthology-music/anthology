@@ -19,11 +19,11 @@ Every test names the scenario it proves (`docs/testing.md`).
 
 ## 3. Client, manual and walkthrough
 
-- [ ] 3.1 Work page: editions with unlink and undo, "Search publishers" with the outcomes; verify with Vitest for editors, listeners and without an active publisher
-- [ ] 3.2 Review list: row, detail and publisher filter of `work_assignment`; search chip `publisher`; delete dialog of a publisher; texts in both languages; verify with Vitest
-- [ ] 3.3 End-to-end test with `tools/fake-publisher`: search a work, accept the suggestion, see edition, arranger and original; verify with Playwright
-- [ ] 3.4 Manual in English and German (works, review list, search, publishers without "not searched yet"), walkthrough with screenshots, `client/AGENTS.md`, `CHANGELOG.md`, `docs/agent-notes.md`, `docs/roadmap.md`; verify the manual's tests, screenshot check and build
+- [x] 3.1 Work page: editions with unlink and undo, "Search publishers" with the outcomes; verify with Vitest for editors, listeners and without an active publisher
+- [x] 3.2 Review list: row, detail and publisher filter of `work_assignment`; search chip `publisher`; delete dialog of a publisher; texts in both languages; verify with Vitest
+- [x] 3.3 End-to-end test with `tools/fake-publisher`: search a work, accept the suggestion, see edition, arranger and original; verify with Playwright
+- [x] 3.4 Manual in English and German (works, review list, search, publishers without "not searched yet"), walkthrough with screenshots, `client/AGENTS.md`, `CHANGELOG.md`, `docs/agent-notes.md`, `docs/roadmap.md`; verify the manual's tests, screenshot check and build
 
 ## 4. Completion
 
-- [ ] 4.1 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests, the line count of the README if its script is on the branch
+- [x] 4.1 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests, the line count of the README if its script is on the branch

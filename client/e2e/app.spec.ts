@@ -721,3 +721,158 @@ test('editors and listeners get no publisher administration', async ({ browser, 
     await context.close();
   }
 });
+
+// @scenario publishers > Searching a work at publishers > Manual search
+// @scenario publishers > Publisher suggestions > Accept a suggestion
+// @scenario publishers > Publisher suggestions > Known arranger
+// @scenario works > Editions on the work page > Edition shown
+// @scenario publishers > Searching a work at publishers > Search not for listeners
+// @scenario publishers > Searching a work at publishers > No active publisher
+test('searching a work at publishers, accepting a suggestion and seeing the edition', async ({
+  browser,
+  page,
+}) => {
+  await signIn(page);
+  const login = async (username: string, password: string) => {
+    const answer = await page.request.post(`${SERVER}/api/v1/auth/login`, {
+      data: { username, password, device: { name: 'e2e', type: 'web' } },
+    });
+    return { Authorization: `Bearer ${(await answer.json()).access_token}` };
+  };
+  const admin = await login(ADMIN.username, ADMIN.password);
+  const post = async (path: string, data: unknown, status: number) => {
+    const answer = await page.request.post(`${SERVER}/api/v1${path}`, { headers: admin, data });
+    expect(answer.status()).toBe(status);
+    return answer.json();
+  };
+  const openAs = async (role: 'editor' | 'listener') => {
+    const account = { username: `edition-${role}`, password: 'another good password' };
+    await post('/users', { ...account, display_name: role, role }, 201);
+    const context = await browser.newContext();
+    const other = await context.newPage();
+    await other.goto('/login');
+    await other.getByLabel('Benutzername').fill(account.username);
+    await other.getByLabel('Passwort').fill(account.password);
+    await other.getByRole('button', { name: 'Anmelden' }).click();
+    await expect(other).toHaveURL(/\/local\/albums$/);
+    return { context, page: other, headers: await login(account.username, account.password) };
+  };
+
+  // A second publisher at the same fake site, activated beside the one of the test above.
+  const second = await post(
+    '/publishers',
+    {
+      name: 'Second Winds',
+      website: FAKE_PUBLISHER,
+      adapter_type: 'structured_data',
+      adapter_config: { search_url: `${FAKE_PUBLISHER}/search?q={query}` },
+      rate_limit_per_min: 60,
+    },
+    201,
+  );
+  await post(`/publishers/${second.id}/test`, { title: 'Harbor' }, 202);
+  await expect
+    .poll(
+      async () =>
+        (
+          await (
+            await page.request.get(`${SERVER}/api/v1/publishers/${second.id}/test`, {
+              headers: admin,
+            })
+          ).json()
+        ).state,
+      { timeout: 30_000 },
+    )
+    .toBe('ok');
+  await post(`/publishers/${second.id}/activate`, { terms_confirmed: true }, 200);
+
+  // An arrangement whose grade a person set, and a piece by the arranger the site will name.
+  const work = await post(
+    '/works',
+    {
+      title: 'Harbor Lights',
+      type: 'arrangement',
+      grade: '2',
+      credits: [{ role: 'composer', name: 'Ada Example' }],
+    },
+    201,
+  );
+  await post(
+    '/works',
+    {
+      title: 'Evening Tide',
+      type: 'arrangement',
+      credits: [{ role: 'arranger', name: 'Ben Sample' }],
+    },
+    201,
+  );
+
+  const editor = await openAs('editor');
+  await editor.page.goto(`/works/${work.id}`);
+  await expect(editor.page.getByTestId('work-editions')).toHaveCount(0);
+  await editor.page.getByTestId('publisher-search-start').click();
+  const outcomes = editor.page.getByTestId('search-outcome');
+  await expect(outcomes).toHaveText([/Example Winds.*1 Treffer/, /Second Winds.*1 Treffer/], {
+    timeout: 30_000,
+  });
+
+  await editor.page.goto('/review');
+  await editor.page
+    .getByTestId(`review-row-${work.id}`)
+    .filter({ hasText: 'Example Winds' })
+    .getByRole('button')
+    .click();
+  await expect(editor.page.getByTestId('assignment-edition')).toContainText('Example Winds');
+  await expect(editor.page.getByTestId('assignment-credit')).toContainText('Ben Sample');
+  await expect(editor.page.getByTestId('assignment-credit')).toContainText('vorhanden');
+  await expect(editor.page.getByTestId('assignment-original')).toContainText('Lanterns at Sea');
+  await expect(editor.page.getByTestId('assignment-original')).toContainText('neues Werk');
+  await expect(editor.page.getByTestId('assignment-link')).toHaveAttribute(
+    'rel',
+    'noopener noreferrer',
+  );
+  await editor.page.getByTestId('review-accept').click();
+  await expect(editor.page.getByTestId('review-message')).toContainText('Angenommen');
+
+  const listener = await openAs('listener');
+  await listener.page.goto(`/works/${work.id}`);
+  const edition = listener.page.getByTestId('edition').filter({ hasText: 'Example Winds' });
+  await expect(edition).toContainText('FP-001');
+  await expect(edition).toContainText(/Schwierigkeitsgrad\s*3/);
+  await expect(edition.getByRole('link')).toHaveAttribute('href', `${FAKE_PUBLISHER}/products/1`);
+  await expect(listener.page.getByTestId('work-publisher-search')).toHaveCount(0);
+  const refused = await listener.page.request.post(
+    `${SERVER}/api/v1/works/${work.id}/publisher-search`,
+    { headers: listener.headers },
+  );
+  expect(refused.status()).toBe(403);
+  // The arranger is credited and the original linked; the grade a person set stays.
+  await expect(listener.page.getByTestId('work-kind')).toContainText('Grad 2');
+  await expect(listener.page.getByTestId('work-contents')).toContainText('Lanterns at Sea');
+  const arranger = listener.page.getByTestId('work-credits').getByRole('link', {
+    name: 'Ben Sample',
+  });
+  const person = await arranger.getAttribute('href');
+  await listener.page.goto(person!);
+  // One person for both works: accepting created no second one.
+  await expect(listener.page.getByText('Evening Tide')).toBeVisible();
+  await expect(listener.page.getByText('Harbor Lights').first()).toBeVisible();
+
+  // Without an active publisher no search is offered, and none is accepted.
+  await post(`/publishers/${second.id}/deactivate`, undefined, 200);
+  await page.goto('/settings');
+  await page.getByTestId('publisher-Example Winds').click();
+  await page.getByTestId('publisher-deactivate').click();
+  await expect(page.getByTestId('publisher-activation-state')).toContainText('Inaktiv');
+  await editor.page.goto(`/works/${work.id}`);
+  await expect(editor.page.getByTestId('edition')).toHaveCount(1);
+  await expect(editor.page.getByTestId('work-publisher-search')).toHaveCount(0);
+  const none = await editor.page.request.post(
+    `${SERVER}/api/v1/works/${work.id}/publisher-search`,
+    { headers: editor.headers },
+  );
+  expect(none.status()).toBe(409);
+
+  await editor.context.close();
+  await listener.context.close();
+});

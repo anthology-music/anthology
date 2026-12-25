@@ -111,7 +111,14 @@ import { useI18n } from 'vue-i18n';
 
 import { getServices } from '@/services';
 
-import { formatDate, playingTime, webLink, type Publisher, type TestResult } from '../publishers';
+import {
+  EXCERPT_KEYS,
+  formatDate,
+  playingTime,
+  webLink,
+  type Publisher,
+  type TestResult,
+} from '../publishers';
 import PublisherTestProgress from './PublisherTestProgress.vue';
 
 /** The test search of a publisher (spec: publishers, Test search). */
@@ -160,16 +167,9 @@ function facts(hit: Schemas['HitOut']) {
       name,
       value,
       // The text on the page the value was read from.
-      excerpt: hit.excerpts[EXCERPTS[name] ?? name],
+      excerpt: hit.excerpts[EXCERPT_KEYS[name] ?? name],
     }));
 }
-
-const EXCERPTS: Record<string, string> = {
-  composer: 'composers',
-  arranger: 'arrangers',
-  original: 'original_title',
-  duration: 'duration_sec',
-};
 
 function describe(request: Schemas['RequestOut']): string {
   const word = (key: string, value: string) =>
