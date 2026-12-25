@@ -56,14 +56,14 @@ Two implementations:
 
 The SDK must do nothing the configuration does not say: key and base URL are passed, it gets an own HTTP client without redirects and without proxy variables, `max_retries=0`, and variables of the environment that add headers have no effect.
 
-Both send no tools and read at most 1 MB of the answer. Our own layer repeats a request once after a refused connection, 429 or 5xx, never after a timeout. The answer is validated with pydantic in any case: not every server enforces the schema.
+Both send no tools and read at most 1 MB of the answer. Our own layer repeats a request once after a refused connection, 429 or 5xx, never after a timeout; both attempts together have the time of one. The answer is validated with pydantic in any case: not every server enforces the schema.
 
 Errors: `Unavailable` (connection, timeout, 429, 5xx), `Rejected` (other 4xx: key, model name, request), `Unusable` (this answer), `ContextTooSmall`, `LimitReached`. They carry no text of the server, which may repeat the page or the key.
 
 **Context length.** Ollama gives models 4,096 tokens on machines with less than 24 GiB of video memory, cuts longer inputs without an error, and its OpenAI-compatible interface cannot change that. Therefore:
 
 - The answer, with the model's reasoning, gets at most 8,000 tokens and at most half of `ANTHOLOGY_LLM_CONTEXT_TOKENS`. The text gets the rest less 1,000 tokens for the instructions, at three characters per token, and at most 30,000 characters.
-- The text stands between two code words made from its hash, and the schema asks for both. If one is missing or wrong in the answer, the model did not see the whole text: `ContextTooSmall`. Counting the tokens the server reports does not work: 4,096 are plausible for a text of 15,000 characters.
+- The text stands between two code words, common short words picked from a list by its hash. Instructions and schema only describe them ("the first and the last word of the text") and never contain them, also not as `const` or `enum`; the server compares them after the answer. If one is missing or wrong, the model did not see the whole text or did not follow the instructions: `ContextTooSmall`, whose message names both causes. It is not stored: the operator repairs it in the model's server, which changes no key. Counting the tokens the server reports does not work: 4,096 are plausible for a text of 15,000 characters.
 
 The manual says how to set the context length of Ollama.
 
@@ -83,7 +83,9 @@ A model may need minutes, and a job handler is not interrupted while it runs. So
 
 - the ten minutes of a manual search and of a test search are checked between two requests; a search can exceed them by one request,
 - the job slot is free between two requests, so other jobs are not held up for hours,
-- a cancelled job, a deactivated or a changed publisher sends nothing more: outside of test searches the client reads `active` and `config_version` again before each request.
+- a cancelled job, a deactivated or a changed publisher sends nothing more: outside of test searches the client reads `active`, `config_version` and `confirmed_model_host` again before each request.
+
+The runner starts a job again only when all its items that run together have ended, so in one job with others a slow model would delay every publisher. `start_search` therefore creates a job of its own for each publisher whose adapter uses a model; `publisher_searches.job_id` is kept per publisher already, and `start_search` returns one of the IDs.
 
 If both places of the process are taken, the client raises `Wait` as well instead of holding the slot. No transaction is open during a request.
 
@@ -108,7 +110,7 @@ Fields: `search_url` (required) and `result_link` (optional selector, as in `str
 
 1. Read the search page. Results come from its structured data, else from `result_link`, else from `products_on`.
 2. Keep the results whose title is similar to the searched one (`matching.similar_titles`) or contains all its words ("Highland Cathedral – Concert Band"); results without a title are kept. Only their product pages are requested. The others are returned with title and link only, for the test search.
-3. Read each product page: structured data, else `product_on`. Many shops publish only name and price: if the structured data names neither composer, arranger, grade nor instrumentation, the model is asked as well and fills what is missing; the hit then counts as read by a model. Without a product the hit is `complete=False`, as today.
+3. Read each product page: structured data, else `product_on`. Many shops publish only name and price: if the structured data names neither composer, arranger, grade nor instrumentation, the model is asked as well and the adapter fills what is missing. If the model answered, the hit has `from_model`, even if nothing was added; if there is no usable answer or the page is reserved, the hit is incomplete. Without a product the hit is `complete=False`, as today.
 
 One query needs at most six requests to the model, usually two. The functions of `structured_data` that read pages move to a module both adapters use.
 
@@ -167,6 +169,10 @@ If one of them says 1, the page is not given to the model, hosted or not. The pr
 
 After three failures of the publisher in a row the daily run stops, and the remaining works stay due. When the limit is reached, a manual search is shown as failed; the daily run ends at once for this publisher without recording an outcome, so that earlier outcomes stay.
 
+An item cannot end its job: the item that meets the limit ends without an outcome, and every following one checks the share first and ends as skipped.
+
+The client remembers why a product page was not read (`mining_reserved`, `model_unusable`). If no product was read completely, the search and the test search report this reason instead of `page_unreadable` or "nothing found".
+
 The new errors are no subclasses of those in `pages.UNUSABLE`, or adapters would swallow them.
 
 ### Hits read by a model
@@ -176,9 +182,10 @@ The new errors are no subclasses of those in `pages.UNUSABLE`, or adapters would
 - **Never confirmed:** an equal ISWC or ISMN counts as an agreement of the titles does; the edition is suggested, not linked.
 - **At most medium confidence**, so that accepting all entries of high confidence does not include it.
 - **Changes only what a model read:** such a hit updates a publication only if that has `from_model` and is not linked. Otherwise an open suggestion with high confidence could get values from a model unnoticed.
-- **Recognised only by its address**, not by the order number. An edition may have been stored under another address (`url` in structured data): if the work already has a linked, unlinked or rejected publication of this publisher with the same order number, or with the same title and arrangers, nothing is stored or suggested.
+- **Recognised only by its address**, not by the order number. An edition may have been stored under another address (`url` in structured data): after looking for the address itself, a linked, unlinked or rejected publication of this work and publisher counts as the same product if the order numbers are equal, or, where one of them lacks a number, title and arrangers are equal and the instrumentation is equal or missing on one side. Then nothing is stored or suggested, and the search counts as found. Two different numbers are two products: the edition for brass band is suggested although the one for concert band was decided.
 - **No source of identifiers:** `editions.facts` leaves out the ISMN of publications with `from_model`; otherwise it would confirm products of other publishers without a decision. That also holds after the edition was accepted: people check titles and names, hardly thirteen digits.
-- **Replaced by better data:** if a hit that no model read updates such a publication, the flag is cleared, and an undecided suggestion is closed (`source_changed`) and made again.
+- **Replaced by better data:** if a hit that no model read updates such a publication, the flag is cleared. If the publication is not linked, all fields are replaced, also by empty ones; if it is linked, it is updated as today, but its ISMN is emptied unless the hit has one. Otherwise values of a model would pass as the publisher's.
+- **Replaced suggestions:** if the undecided entry for this work and product has the origin `llm` and the hit was not read by a model, it is closed (`source_changed`) and made again. This depends on the entry, not on the publication: the same product may wait for a second work that is searched later.
 - An edition kept from a deleted publisher gets its publisher back and keeps its values.
 
 The entry has the origin `llm`, and its card says that a language model read the page. What a person accepts gets the provenance `review`, as before.
@@ -187,7 +194,9 @@ The entry has the origin `llm`, and its card says that a language model read the
 
 The confirmation given for another adapter covers reading metadata, not giving pages to a model. Changing to an adapter with `uses_model` therefore removes it. The activation names model and host, and its text says that the page's text is given to them.
 
-`publishers.confirmed_model_host` keeps the host. If the configured host is another one at the start, publishers with such an adapter are deactivated and their confirmation is removed, with change and audit entries: from a model at home to a provider is a step someone has to confirm. Another model at the same host changes nothing. A missing configuration changes nothing either; the publisher is just unavailable.
+`publishers.confirmed_model_host` keeps the host. The host includes the port. If the configured host is another one at the start, publishers with such an adapter are deactivated, their confirmation is removed and `config_version` is raised, with change and audit entries: from a model at home to a provider is a step someone has to confirm, and a test search with the old model says nothing about the new one. This runs before the job runner, locks the publishers in the order of their IDs and checks again under the lock, so that processes starting together do it once.
+
+A process that still runs with the old configuration sends nothing for a publisher confirmed for the new host: before each request outside of test searches the client compares the confirmed host with that of its own model, and ends the search without an outcome if they differ. Whatever removes the confirmation also clears the host. Another model at the same host changes nothing. A missing configuration changes nothing either; the publisher is just unavailable.
 
 ### Client
 

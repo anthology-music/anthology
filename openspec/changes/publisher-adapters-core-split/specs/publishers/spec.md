@@ -15,7 +15,7 @@ The system SHALL support publisher adapters based on structured data (JSON-LD/mi
 - **AND** all other adapter types work normally
 
 ### Requirement: LLM adapter safeguards
-The LLM adapter SHALL fill a fixed schema and SHALL return a text excerpt as evidence for each field. A field SHALL be discarded unless its evidence stands on the page and contains the value: names as a whole, numbers and codes complete. The model SHALL get only fixed instructions and the text of the page, passed as data, and MUST NOT have tools. Links SHALL only be taken from the page.
+The LLM adapter SHALL fill a fixed schema and SHALL return a text excerpt as evidence for each field. A field SHALL be discarded unless its evidence stands on the page and contains the value: names as a whole, numbers and codes complete. The model SHALL get only fixed instructions and the text of the page between two code words, passed as data, and MUST NOT have tools. Links SHALL only be taken from the page.
 
 #### Scenario: Evidence not on page
 - **WHEN** the LLM returns an arranger whose evidence text is not found on the page
@@ -43,7 +43,7 @@ The LLM adapter SHALL fill a fixed schema and SHALL return a text excerpt as evi
 
 #### Scenario: Nothing of the library
 - **WHEN** a page is given to the model
-- **THEN** the request contains the fixed instructions and the text of the page, and neither the searched work nor the address of the page
+- **THEN** the request contains the fixed instructions, the text of the page and the code words around it, and neither the searched work nor the address of the page
 
 ### Requirement: Cost-aware fallback
 The LLM adapter SHALL ask the model only for pages without structured product data, or whose data names neither composer, arranger, grade nor instrumentation, and only for products whose title in the result list fits the searched one. Answers SHALL be stored and used again while the text of a page and the model are the same.
@@ -100,7 +100,7 @@ A product found at a publisher SHALL match a work only if the titles agree or a 
 - **THEN** it does not match
 
 ### Requirement: Editions of works
-A matching product SHALL be stored once per publisher with title, order number, ISMN, instrumentation, grade, duration, product link and the time read, and SHALL be updated when it is found again, unless linked and now read by a language model. It SHALL become an edition when a suggestion is accepted or a hard identifier confirms it; a product MAY be one of several works. Editors and admins SHALL be able to unlink an edition and undo this; a later search SHALL NOT link or suggest it again.
+A matching product SHALL be stored once per publisher with title, order number, ISMN, instrumentation, grade, duration, product link and the time it was read, and updated when found again; values from a language model SHALL NOT change an edition. It SHALL become an edition of one or several works when a suggestion is accepted or a hard identifier confirms it. Editors and admins SHALL be able to unlink an edition and to undo this; a later search SHALL NOT link or suggest it again.
 
 #### Scenario: Found again
 - **WHEN** a search finds the product of an existing edition again with another grade
@@ -189,6 +189,10 @@ Searches that wait for a language model SHALL NOT hold up other jobs beyond a si
 - **WHEN** the daily run needs many requests to a slow model and another job is started
 - **THEN** the other job starts after the running request at the latest
 
+#### Scenario: Other publishers meanwhile
+- **WHEN** an editor searches a work at two publishers and the model of one reads for minutes
+- **THEN** the other publisher is searched without waiting for it
+
 #### Scenario: Cancelled while a page is read
 - **WHEN** a search is cancelled while the model reads a page and further pages are left
 - **THEN** no further page is given to the model
@@ -250,6 +254,14 @@ A product whose values a language model read SHALL only become a suggestion in t
 - **WHEN** an edition read by a model was accepted and another publisher has a product with the same ISMN
 - **THEN** this product is not linked without a decision
 
+#### Scenario: Sparse data later
+- **WHEN** an unlinked product read by a model is found again in structured data without an ISMN
+- **THEN** its ISMN from the model is removed
+
+#### Scenario: Other instrumentation
+- **WHEN** an editor decided on the edition for concert band and a model reads the edition for brass band with another order number
+- **THEN** the edition for brass band is suggested
+
 #### Scenario: Known under another address
 - **WHEN** a model reads a product whose order number an edition of the work from this publisher has under another address
 - **THEN** no second edition is suggested
@@ -259,7 +271,7 @@ A product whose values a language model read SHALL only become a suggestion in t
 - **THEN** the edition is linked and the chosen values are taken over as for other publishers
 
 ### Requirement: Terms of use for a language model
-Changing a publisher to an adapter that uses a language model SHALL require a new confirmation of its terms of use. The confirmation SHALL name the model and the host that get the text of the pages. When the operator configures another host, publishers with such an adapter SHALL be deactivated until the terms are confirmed again.
+Changing a publisher to an adapter that uses a language model SHALL require a new confirmation of its terms of use. The confirmation SHALL name the model and the host that get the text of the pages. When the operator configures another host, publishers with such an adapter SHALL be deactivated until a new test search succeeds and the terms are confirmed again.
 
 #### Scenario: Confirmed for another adapter
 - **WHEN** the terms of a publisher were confirmed for structured data and an admin changes it to the language model
@@ -267,7 +279,7 @@ Changing a publisher to an adapter that uses a language model SHALL require a ne
 
 #### Scenario: From a model at home to a provider
 - **WHEN** the operator replaces a self-hosted model by a hosted provider and restarts the server
-- **THEN** publishers with this adapter are inactive until an admin confirms their terms again
+- **THEN** publishers with this adapter are inactive until a new test search succeeds and an admin confirms their terms again
 
 #### Scenario: Another model at the same host
 - **WHEN** the operator configures another model at the same host
