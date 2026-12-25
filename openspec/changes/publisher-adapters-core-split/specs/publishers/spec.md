@@ -100,7 +100,7 @@ A product found at a publisher SHALL match a work only if the titles agree or a 
 - **THEN** it does not match
 
 ### Requirement: Editions of works
-A matching product SHALL be stored once per publisher with title, order number, ISMN, instrumentation, grade, duration, product link and the time read, and SHALL be updated when it is found again, if linked, not with values a language model read. It SHALL become an edition of the work when a suggestion is accepted or a hard identifier confirms it – a product MAY be one of several works. Editors and admins SHALL be able to unlink an edition and to undo this; a later search SHALL NOT link or suggest it again.
+A matching product SHALL be stored once per publisher with title, order number, ISMN, instrumentation, grade, duration, product link and the time read, and SHALL be updated when it is found again, unless linked and now read by a language model. It SHALL become an edition when a suggestion is accepted or a hard identifier confirms it; a product MAY be one of several works. Editors and admins SHALL be able to unlink an edition and undo this; a later search SHALL NOT link or suggest it again.
 
 #### Scenario: Found again
 - **WHEN** a search finds the product of an existing edition again with another grade
