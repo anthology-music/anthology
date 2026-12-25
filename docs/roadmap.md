@@ -7,7 +7,7 @@ The order of work follows the milestones in `docs/concept/anthology-six-pager.md
 1. **Foundation** – server skeleton (`api`, `db`, `core`), jobs, users and devices with signed media URLs, tagger service, pod setup, sync protocol with progressive loading.
 2. **Core library** – managed and referenced originals, MusicBrainz identification, duplicate detection with effective quality, review list, library import, Streaming and Local views with listening and editing.
 3. **Sources and delivery** – generic source service interface and source services (separate repositories), format-aware transcoding, tagged downloads, Raumfeld output, desktop and mobile apps with offline storage.
-4. **Works and more** – works, arrangements and medleys, publisher registry with generic adapters and profiles, LLM extractor, in-house CD ripper, video.
+4. **Works and more** – works, arrangements and medleys, publisher registry with generic adapters, profiles and catalogue files, LLM extractor, in-house CD ripper, video.
 5. **Sheet music** – storage and playback from MusicXML, recognition from PDFs with review, practice features.
 
 ## Later

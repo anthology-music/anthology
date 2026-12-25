@@ -93,6 +93,7 @@ const result = (overrides: Partial<Result> = {}): Result => ({
 const ADAPTERS: Schemas['AdapterOut'][] = [
   {
     type: 'html_selectors',
+    reads_catalogue: false,
     fields: [
       { name: 'search_url', kind: 'url_template', required: true, default: null },
       { name: 'item', kind: 'selector', required: true, default: null },
@@ -102,6 +103,7 @@ const ADAPTERS: Schemas['AdapterOut'][] = [
   },
   {
     type: 'structured_data',
+    reads_catalogue: false,
     fields: [
       { name: 'search_url', kind: 'url_template', required: true, default: null },
       { name: 'result_link', kind: 'selector', required: false, default: null },

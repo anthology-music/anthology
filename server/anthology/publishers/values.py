@@ -6,7 +6,7 @@ import logging
 import re
 from typing import Any
 
-from anthology.publishers.adapters.base import ConfigError, PublisherAdapter
+from anthology.publishers.adapters.base import ConfigError, PublisherAdapter, reads_catalogue
 from anthology.publishers.errors import Refused
 from anthology.publishers.network import Origin, parse_url
 
@@ -24,22 +24,31 @@ def stored_country(value: str | None) -> str | None:
     return (value or "").strip() or None
 
 
-def stored_website(value: str) -> str:
+def stored_website(value: str | None) -> str | None:
+    if value is None or not value.strip():
+        return None
     try:
         return str(parse_url(value))
     except Refused as error:
         raise ConfigError("website", "invalid_url") from error
 
 
+def origin_of(website: str | None) -> Origin | None:
+    return Origin.of(parse_url(website)) if website else None
+
+
 def validated_config(
-    adapters: dict[str, PublisherAdapter], adapter_type: str, config: dict, website: str
+    adapters: dict[str, PublisherAdapter], adapter_type: str, config: dict, website: str | None
 ) -> dict[str, Any]:
     """The configuration as the adapter stores it. An adapter may be a plugin: whatever goes
     wrong in it becomes a ``ConfigError``."""
     adapter = adapters.get(adapter_type)
     if adapter is None:
         raise ConfigError("adapter_type", "unknown_adapter")
-    origin = Origin.of(parse_url(website))
+    # Only a publisher that is never queried needs no website.
+    if website is None and not reads_catalogue(adapter):
+        raise ConfigError("website", "required")
+    origin = origin_of(website)
     try:
         checked = adapter.validate(config, origin)
         if not isinstance(checked, dict):

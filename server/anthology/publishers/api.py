@@ -1,22 +1,27 @@
 """REST routes of publishers (spec: publishers): the administration for admins (``router``),
-and searching works and unlinking editions for editors and admins (``works_router``)."""
+including the upload and import of catalogue files, and searching works and unlinking editions
+for editors and admins (``works_router``)."""
 
 import json
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from anthology.api.deps import AdminSession, require_role
 from anthology.db import get_session
-from anthology.publishers import editions, profiles, searching, service
-from anthology.publishers.adapters.base import ConfigError
+from anthology.publishers import editions, importing, profiles, searching, service
+from anthology.publishers.adapters.base import ConfigError, reads_catalogue
 from anthology.publishers.models import Publisher, PublisherTest
 from anthology.publishers.schemas import (
     ActivateIn,
     AdapterOut,
+    CatalogueImportIn,
+    CatalogueOut,
+    CataloguePreviewOut,
+    CatalogueUploadOut,
     ConfigFieldOut,
     HitOut,
     PluginOut,
@@ -32,9 +37,11 @@ from anthology.publishers.schemas import (
     PublisherPatch,
     RequestOut,
     SearchStartedOut,
+    StartedJobOut,
     TestIn,
     TestOut,
 )
+from anthology.publishers.spreadsheet import FileError
 from anthology.users.models import Role
 from anthology.users.service import SessionInfo
 
@@ -64,8 +71,18 @@ def _error(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={"code": "invalid_config", "field": error.field, "reason": error.reason},
         )
-    code = status.HTTP_404_NOT_FOUND if error.code == "not_found" else status.HTTP_409_CONFLICT
+    missing = error.code in ("not_found", "upload_missing")
+    code = status.HTTP_404_NOT_FOUND if missing else status.HTTP_409_CONFLICT
     return HTTPException(code, detail=error.code)
+
+
+def _file_error(error: FileError) -> HTTPException:
+    return HTTPException(
+        status.HTTP_413_CONTENT_TOO_LARGE
+        if error.code == "file_too_large"
+        else status.HTTP_422_UNPROCESSABLE_CONTENT,
+        detail={"code": error.code, "limit": error.limit} if error.limit else error.code,
+    )
 
 
 ERRORS = (service.PublisherServiceError, ConfigError, profiles.ProfileError)
@@ -122,6 +139,7 @@ async def adapters(request: Request) -> list[AdapterOut]:
                 )
                 for item in adapter.fields
             ],
+            reads_catalogue=reads_catalogue(adapter),
         )
         for name, adapter in sorted(_access(request).adapters.items())
     ]
@@ -349,11 +367,16 @@ async def activate(
     publisher_id: uuid.UUID,
     body: ActivateIn,
 ) -> PublisherOut:
+    access = _access(request)
     try:
         async with session.begin():
+            active = (await service.get(session, publisher_id, lock=True)).active
             publisher = await service.activate(
-                session, _access(request), publisher_id, body.terms_confirmed, current.user_id
+                session, access, publisher_id, body.terms_confirmed, current.user_id
             )
+            # A catalogue file is searched at once, without waiting for the daily run.
+            if not active and access.reads_catalogue(publisher.adapter_type):
+                await searching.start_file_search(session, access, publisher, current.user_id)
     except ERRORS as error:
         raise _error(error) from error
     return await _out(request, session, publisher)
@@ -369,6 +392,72 @@ async def deactivate(
     except ERRORS as error:
         raise _error(error) from error
     return await _out(request, session, publisher)
+
+
+@router.get("/publishers/{publisher_id}/catalogue")
+async def read_catalogue(
+    request: Request, session: Session, publisher_id: uuid.UUID
+) -> CatalogueOut:
+    try:
+        return await importing.state(session, _access(request), publisher_id)
+    except ERRORS as error:
+        raise _error(error) from error
+
+
+@router.post("/publishers/{publisher_id}/catalogue/files", status_code=status.HTTP_201_CREATED)
+async def upload_catalogue(
+    request: Request,
+    session: Session,
+    publisher_id: uuid.UUID,
+    name: Annotated[str, Query(max_length=1000)] = "",
+) -> CatalogueUploadOut:
+    """A CSV or Excel file as the request body; nothing is imported."""
+    access = _access(request)
+    try:
+        async with session.begin():
+            await importing.catalogue_publisher(session, access, publisher_id)
+        upload, file_name = await importing.receive(access, publisher_id, name, request.stream())
+    except ERRORS as error:
+        raise _error(error) from error
+    except FileError as error:
+        raise _file_error(error) from error
+    return CatalogueUploadOut(upload=upload, file_name=file_name)
+
+
+@router.get("/publishers/{publisher_id}/catalogue/files/{upload}")
+async def preview_catalogue(
+    request: Request,
+    publisher_id: uuid.UUID,
+    upload: str,
+    sheet: Annotated[str | None, Query(max_length=255)] = None,
+    heading_row: Annotated[int | None, Query(ge=1, le=20)] = None,
+) -> CataloguePreviewOut:
+    """The first rows of an upload, with the suggested or given heading row and columns."""
+    try:
+        return await importing.preview(_access(request), publisher_id, upload, sheet, heading_row)
+    except ERRORS as error:
+        raise _error(error) from error
+    except FileError as error:
+        raise _file_error(error) from error
+
+
+@router.post("/publishers/{publisher_id}/catalogue/import", status_code=status.HTTP_202_ACCEPTED)
+async def import_catalogue(
+    request: Request,
+    session: Session,
+    current: AdminSession,
+    publisher_id: uuid.UUID,
+    body: CatalogueImportIn,
+) -> StartedJobOut:
+    """Import an upload as a job."""
+    try:
+        async with session.begin():
+            job_id = await importing.start_import(
+                session, _access(request), publisher_id, body, current.user_id
+            )
+    except ERRORS as error:
+        raise _error(error) from error
+    return StartedJobOut(job_id=str(job_id))
 
 
 @works_router.post("/works/{work_id}/publisher-search", status_code=status.HTTP_202_ACCEPTED)

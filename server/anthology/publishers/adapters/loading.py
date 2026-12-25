@@ -101,6 +101,7 @@ def _usable(adapter) -> bool:
         )
         and callable(adapter.validate)
         and callable(adapter.search)
+        and isinstance(getattr(adapter, "reads_catalogue", False), bool)
     )
 
 

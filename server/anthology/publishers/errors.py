@@ -15,7 +15,8 @@ class RobotsDisallowed(PublisherError):
 
 
 class Refused(PublisherError):
-    """``code``: ``other_origin``, ``invalid_url``, ``refused_address`` or ``compressed``."""
+    """``code``: ``other_origin``, ``invalid_url``, ``refused_address``, ``compressed``,
+    ``not_queried`` (a publisher with a catalogue file) or ``no_catalogue`` (one without)."""
 
 
 class NotMetadata(PublisherError):

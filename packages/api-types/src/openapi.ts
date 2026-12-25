@@ -1277,6 +1277,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/publishers/{publisher_id}/catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Catalogue */
+        get: operations["read_catalogue_api_v1_publishers__publisher_id__catalogue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/publishers/{publisher_id}/catalogue/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Catalogue
+         * @description A CSV or Excel file as the request body; nothing is imported.
+         */
+        post: operations["upload_catalogue_api_v1_publishers__publisher_id__catalogue_files_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/publishers/{publisher_id}/catalogue/files/{upload}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Catalogue
+         * @description The first rows of an upload, with the suggested or given heading row and columns.
+         */
+        get: operations["preview_catalogue_api_v1_publishers__publisher_id__catalogue_files__upload__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/publishers/{publisher_id}/catalogue/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Catalogue
+         * @description Import an upload as a job.
+         */
+        post: operations["import_catalogue_api_v1_publishers__publisher_id__catalogue_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/publishers/{publisher_id}/deactivate": {
         parameters: {
             query?: never;
@@ -2058,6 +2135,8 @@ export interface components {
         AdapterOut: {
             /** Fields */
             fields: components["schemas"]["ConfigFieldOut"][];
+            /** Reads Catalogue */
+            reads_catalogue: boolean;
             /** Type */
             type: string;
         };
@@ -2108,6 +2187,79 @@ export interface components {
          * @enum {string}
          */
         BitrateSetting: "original" | "320" | "256" | "192" | "128";
+        /**
+         * CatalogueImportIn
+         * @description The title column is required.
+         */
+        CatalogueImportIn: {
+            /** Columns */
+            columns: {
+                [key: string]: number;
+            };
+            /** Heading Row */
+            heading_row: number;
+            /** Sheet */
+            sheet?: string | null;
+            /** Upload */
+            upload: string;
+        };
+        /**
+         * CatalogueOut
+         * @description The catalogue of a publisher. File, products, time and report: of the imported file;
+         *     ``code``: why the last import failed, with the ``limit`` a file exceeded; ``job_id``: the
+         *     running import.
+         */
+        CatalogueOut: {
+            /** Code */
+            code: string | null;
+            /** File Name */
+            file_name: string | null;
+            /** Imported At */
+            imported_at: string | null;
+            /** Job Id */
+            job_id: string | null;
+            /** Limit */
+            limit: number | null;
+            /** Products */
+            products: number;
+            report: components["schemas"]["CatalogueReport"] | null;
+        };
+        /**
+         * CataloguePreviewOut
+         * @description The first rows of a sheet as text. ``heading_row`` (from 1) and ``columns`` (field ->
+         *     column index) are the given or suggested ones; ``heading_row`` is null if no row looks
+         *     like headings. ``sheets`` is empty for CSV.
+         */
+        CataloguePreviewOut: {
+            /** Columns */
+            columns: {
+                [key: string]: number;
+            };
+            /** File Name */
+            file_name: string;
+            /** Heading Row */
+            heading_row: number | null;
+            /** Rows */
+            rows: string[][];
+            /** Sheet */
+            sheet: string | null;
+            /** Sheets */
+            sheets: string[];
+        };
+        /** CatalogueReport */
+        CatalogueReport: {
+            duplicate: components["schemas"]["RowsLeftOut"];
+            no_title: components["schemas"]["RowsLeftOut"];
+            /** Rows */
+            rows: number;
+        };
+        /** CatalogueUploadOut */
+        CatalogueUploadOut: {
+            /** File Name */
+            file_name: string;
+            /** Upload */
+            upload: string;
+        };
         /**
          * Confidence
          * @enum {string}
@@ -3036,7 +3188,7 @@ export interface components {
              */
             rate_limit_per_min: number;
             /** Website */
-            website: string;
+            website?: string | null;
         };
         /** PublisherOut */
         PublisherOut: {
@@ -3074,11 +3226,11 @@ export interface components {
             /** Terms Confirmed By */
             terms_confirmed_by: string | null;
             /** Website */
-            website: string;
+            website: string | null;
         };
         /**
          * PublisherPatch
-         * @description Fields left out stay as they are.
+         * @description Fields left out stay as they are; a website given as null or empty is removed.
          */
         PublisherPatch: {
             /** Adapter Config */
@@ -3276,6 +3428,16 @@ export interface components {
             zone_id: string | null;
         };
         /**
+         * RowsLeftOut
+         * @description ``rows``: the first row numbers.
+         */
+        RowsLeftOut: {
+            /** Count */
+            count: number;
+            /** Rows */
+            rows: number[];
+        };
+        /**
          * ScheduleFrequency
          * @enum {string}
          */
@@ -3439,6 +3601,11 @@ export interface components {
             entries: number;
             /** Shortened */
             shortened: boolean;
+        };
+        /** StartedJobOut */
+        StartedJobOut: {
+            /** Job Id */
+            job_id: string;
         };
         /** StateIn */
         StateIn: {
@@ -6056,6 +6223,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublisherOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_catalogue_api_v1_publishers__publisher_id__catalogue_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publisher_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_catalogue_api_v1_publishers__publisher_id__catalogue_files_post: {
+        parameters: {
+            query?: {
+                name?: string;
+            };
+            header?: never;
+            path: {
+                publisher_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueUploadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_catalogue_api_v1_publishers__publisher_id__catalogue_files__upload__get: {
+        parameters: {
+            query?: {
+                sheet?: string | null;
+                heading_row?: number | null;
+            };
+            header?: never;
+            path: {
+                publisher_id: string;
+                upload: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CataloguePreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_catalogue_api_v1_publishers__publisher_id__catalogue_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publisher_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueImportIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedJobOut"];
                 };
             };
             /** @description Validation Error */

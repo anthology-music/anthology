@@ -286,6 +286,8 @@ async def environment(settings: Settings, *, background: bool = False) -> AsyncI
             publisher_jobs.PublisherTestHandler,
             publisher_jobs.PublisherSearchHandler,
             publisher_jobs.PublisherCatalogueHandler,
+            publisher_jobs.PublisherFileSearchHandler,
+            publisher_jobs.CatalogueImportHandler,
         ):
             app.state.job_handlers.get(handler.type).bind(access)
         async with client_for(app) as client:

@@ -1,6 +1,6 @@
 <template>
-  <div class="progress-line" data-testid="publisher-test-progress">
-    <ProgressBar :value="percent(item?.progress ?? 0)" :label="t('publishers.test.progress')" />
+  <div class="progress-line">
+    <ProgressBar :value="percent(item?.progress ?? 0)" :label="label" />
     <span v-if="item?.status === 'paused'" class="text-muted">
       {{ t('publishers.test.paused') }}
     </span>
@@ -18,14 +18,14 @@ import ProgressBar from '@/features/jobs/components/ProgressBar.vue';
 import { percent, type JobItemRow } from '@/features/jobs/jobs';
 import { useSubscription } from '@/sync/useSubscription';
 
-/** The progress of the running test search's job. */
-const props = defineProps<{ jobId: string }>();
+/** The progress of a publisher's job with one item: a test search or a catalogue import. */
+const props = defineProps<{ jobId: string; label: string }>();
 const emit = defineEmits<{ settled: [] }>();
 const { t } = useI18n();
 // Remounted per job (keyed by the parent), so the parameters stay fixed.
 const subscription = useSubscription('job.items', { job_id: props.jobId }, [0, 1]);
 const item = computed(() => subscription.value.rows.get(0) as unknown as JobItemRow | undefined);
-// The result is stored when the job ends; a job cancelled or failed also ends the test.
+// The result is stored when the job ends; a job cancelled or failed also ends it.
 watch(
   () => item.value?.status,
   (status) => {

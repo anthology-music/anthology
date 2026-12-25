@@ -281,6 +281,8 @@ describe('searching publishers for a work', () => {
       'overloaded',
       'too_slow',
       'page_unreadable',
+      'no_catalogue',
+      'not_queried',
       'error',
     ];
     for (const messages of [de, en]) {

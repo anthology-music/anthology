@@ -30,7 +30,7 @@ Adapters (interface version 1) turn a query into hits and reach the outside only
 
 Profiles keep their required website, also for this adapter; comparing one with a publisher whose website was removed shows it as a change like any other.
 
-Product links are checked against the website when products are read, not only at the import, and `update_publisher` removes links that no longer lead to the website from the publications of such a publisher (with change entries), so that no link of the old one stays. Without a website, links are dropped.
+Product links are checked against the website when products are read, not only at the import, and `update_publisher` removes links that no longer lead to the website from the publications of such a publisher (with change entries), so that no link of the old one stays. Undecided suggestions of such a publisher are closed as after an import (`source_changed`, `repeat` and due again), because their evidence holds a link; links in the stored result of its last test search are removed. Without a website, links are dropped.
 
 ### Reaching the products
 
@@ -54,7 +54,8 @@ Rows of a file rarely have links, an archive's number may be a box holding sever
 
 - `publisher_catalogues`: `publisher_id` (key, cascade), `generation` (visible, null before the first import), `pending_generation`, `job_id`, `code` (why the last import failed), `file_name`, `columns_json`, `report_json`, `products`, `imported_at`, `imported_by`.
 - `publisher_searches.repeat`: boolean, see After an import.
-- `catalogue_products`: `id`, `publisher_id` (cascade), `generation`, `position`, `title_key`, `product_key`, `last_names` (folded, separated by spaces), `hit_json`. Index on (`publisher_id`, `generation`, `title_key`); on PostgreSQL a trigram index on `title_key` like that of `search_terms`.
+- `publications.title_hash`: hash of the title as identity compares it, so that a row is looked up by title through an index; filled by the migration.
+- `catalogue_products`: `id`, `publisher_id` (cascade), `generation`, `position`, `title_key`, `product_key`, `last_names` (folded, separated by spaces), `hit_json`. Indexes on (`publisher_id`, `generation`, `title_key`) and (`publisher_id`, `generation`, `product_key`); on PostgreSQL a trigram index on `title_key` like that of `search_terms`.
 
 `title_key` holds the sorted `matching.title_words`, the form `similar_titles` compares. Only the assigned columns are stored. The rows are part of no stream and write no change entries; the import does (`publisher`).
 
@@ -72,7 +73,7 @@ The file is deleted after the import and with the publisher; uploads older than 
 
 By content, not by name: a ZIP container with a workbook is `.xlsx`; other known signatures (`.xls` and encrypted `.xlsx`, PDF), a ZIP without a workbook, and text with NUL characters are refused (`unsupported_file`). CSV: UTF-8 with or without BOM, UTF-16 with BOM, else Windows-1252 with undefined bytes replaced, decided on the whole file; separator `;`, `,` or tab, the one that gives the most equal column counts over the first rows.
 
-`.xlsx` with openpyxl: `read_only`, `data_only` (no formula is calculated), `reset_dimensions()` because the declared size is not trusted, defusedxml installed (PSF license). Before opening, the unpacked sizes in the container are summed: at most 200 MB, and 50 MB for shared strings and styles, which are held in memory. At most 100,000 rows that are not empty and 100 columns. A file beyond a limit is refused as a whole. Preview and import both read in a thread.
+`.xlsx` with openpyxl: `read_only`, `data_only` (no formula is calculated), `reset_dimensions()` because the declared size is not trusted, defusedxml installed (PSF license). Before opening, the unpacked sizes in the container are summed: at most 200 MB, and 50 MB for the XML parts that are no worksheets (shared strings, styles and the like), which are held in memory. At most 100,000 rows that are not empty below the heading row, and 100 columns. A file beyond a limit is refused as a whole. Preview and import both read in a thread.
 
 **Columns.** Fields are those of `Hit`. Headings are compared folded with a list of German and English names. The suggested heading row is the one of the first 20 with the most known names. An assignment is field → folded heading with its occurrence (for repeated headings); an empty heading is addressed by its position. The assignment of the last import wins if all its headings are present. Only the title is required. A file without a heading row is refused with the advice to add one.
 

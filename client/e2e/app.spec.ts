@@ -989,3 +989,98 @@ test('importing a publisher profile and applying newer versions of it', async ({
   await expect(editor.getByLabel('Land')).toHaveValue('LI');
   await expect(state).toContainText('Inaktiv');
 });
+
+// @scenario publishers > Catalogue import > Columns suggested
+// @scenario publishers > Catalogue import > Rows left out
+// @scenario publishers > Activation gate > Catalogue without terms
+// @scenario publishers > Automatic publisher search > Catalogue activated
+// @scenario publishers > Searching a catalogue > Found in the catalogue
+test('importing a catalogue file, activating it and accepting a suggestion', async ({ page }) => {
+  await signIn(page);
+  const login = await page.request.post(`${SERVER}/api/v1/auth/login`, {
+    data: {
+      username: ADMIN.username,
+      password: ADMIN.password,
+      device: { name: 'e2e', type: 'web' },
+    },
+  });
+  const headers = { Authorization: `Bearer ${(await login.json()).access_token}` };
+  const created = await page.request.post(`${SERVER}/api/v1/works`, {
+    headers,
+    data: {
+      title: 'Paper Kites',
+      type: 'arrangement',
+      credits: [{ role: 'arranger', name: 'Cleo Sample' }],
+    },
+  });
+  expect(created.status()).toBe(201);
+  const work = await created.json();
+  // Generated data: two lines of address above the headings, one row without a title.
+  const csv = [
+    'Band Archive;;;;;',
+    'Main Street 1;;;;;',
+    'Titel;Komponist;Arrangeur;Bestellnummer;Besetzung;Grad',
+    'Paper Kites;Ada Example;Cleo Sample;BA-17;Concert Band;4',
+    ';Ada Example;;BA-18;;',
+    'Morning Ferry;Ada Example;Cleo Sample;BA-19;Concert Band;2',
+  ].join('\r\n');
+
+  await page.goto('/settings');
+  await page.getByTestId('publisher-add').click();
+  const editor = page.getByTestId('publisher-editor');
+  await editor.getByLabel('Name', { exact: true }).fill('Band Archive');
+  await editor.getByTestId('publisher-adapter').click();
+  await page.getByRole('option', { name: 'Katalogdatei' }).click();
+  await page.getByTestId('publisher-save').click();
+
+  // No file yet: no test search and no activation.
+  await expect(page.getByTestId('publisher-test-no-file')).toBeVisible();
+  await expect(page.getByTestId('publisher-activate')).toBeDisabled();
+
+  await page.getByTestId('catalogue-file').setInputFiles({
+    name: 'archive.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(csv, 'utf-8'),
+  });
+  const preview = page.getByTestId('catalogue-preview');
+  await expect(preview.locator('thead th')).toHaveText([
+    'Zeile',
+    /A\s*Titel/,
+    /B\s*Komponist/,
+    /C\s*Arrangeur/,
+    /D\s*Bestellnummer/,
+    /E\s*Besetzung/,
+    /F\s*Schwierigkeitsgrad/,
+  ]);
+  await expect(page.getByTestId('catalogue-dialog')).toContainText('Zeile 3: Titel, Komponist');
+  await expect(preview.locator('.import__heading-row')).toContainText('Bestellnummer');
+  await expect(preview).toContainText('Paper Kites');
+  await page.getByTestId('catalogue-start').click();
+  await expect(page.getByTestId('catalogue-report')).toContainText('Übernommene Zeilen: 2', {
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId('catalogue-no_title')).toContainText('(Zeilen 5)');
+
+  await page.getByTestId('publisher-test').getByLabel('Werktitel').fill('Paper Kites');
+  await page.getByTestId('publisher-test-start').click();
+  await expect(page.getByTestId('publisher-hit')).toContainText('BA-17', { timeout: 30_000 });
+  await expect(page.getByTestId('publisher-terms')).toHaveCount(0);
+  await page.getByTestId('publisher-activate').click();
+  await expect(page.getByTestId('publisher-activation-state')).toContainText('Aktiv');
+
+  // Searched right after the activation: the suggestion appears without a daily run.
+  await page.goto('/review');
+  const suggestion = page.getByTestId(`review-row-${work.id}`).filter({ hasText: 'Band Archive' });
+  await suggestion.getByRole('button').click({ timeout: 30_000 });
+  // The grade and the instrumentation of the row are proposed, its order number is shown.
+  await expect(page.getByTestId('assignment-edition')).toContainText('Band Archive');
+  await expect(page.getByTestId('assignment-instrumentation')).toContainText('Concert Band');
+  await expect(page.getByTestId('assignment-grade')).toContainText('4');
+  await expect(page.getByTestId('assignment-excerpts')).toContainText('BA-17');
+  await page.getByTestId('review-accept').click();
+  await expect(page.getByTestId('review-message')).toContainText('Angenommen');
+
+  await page.goto(`/works/${work.id}`);
+  await expect(page.getByTestId('edition')).toContainText('BA-17');
+  await expect(page.getByTestId('edition').getByRole('link')).toHaveCount(0);
+});

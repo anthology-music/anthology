@@ -26,7 +26,7 @@ Jedes Werk hat seine **Mitwirkenden** – Komposition, Text und Arrangement – 
 
 ### Ausgaben der Verlage
 
-Wurde ein Produkt aus einem Verlagskatalog als dieses Werk übernommen oder durch seine ISWC oder ISMN bestätigt, listet die Seite es unter **Ausgaben**: Verlag, Titel, Bestellnummer, ISMN, Besetzung, Schwierigkeitsgrad, Dauer, der Link zur Produktseite des Verlags und wann die Seite gelesen wurde. Ohne Ausgabe wird der Abschnitt nicht gezeigt.
+Wurde ein Produkt aus einem Verlagskatalog als dieses Werk übernommen oder durch seine ISWC oder ISMN bestätigt, listet die Seite es unter **Ausgaben**: Verlag, Titel, Bestellnummer, ISMN, Besetzung, Schwierigkeitsgrad, Dauer, der Link zur Produktseite des Verlags und wann die Seite gelesen wurde (bei einer Katalogdatei: wann sie importiert wurde; ein Link nur, wenn die Datei einen nennt). Ohne Ausgabe wird der Abschnitt nicht gezeigt.
 
 <Screenshot name="work-editions" alt="Ein Werk mit einer Ausgabe und der Verlagssuche" />
 

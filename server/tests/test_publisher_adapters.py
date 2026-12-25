@@ -89,7 +89,9 @@ def facts(piece, link: str) -> dict:
 
 def fields(hit: Hit) -> dict:
     return {
-        name: value for name, value in asdict(hit).items() if name not in ("excerpts", "complete")
+        name: value
+        for name, value in asdict(hit).items()
+        if name not in ("excerpts", "complete", "key")
     }
 
 
