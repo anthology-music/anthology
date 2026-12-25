@@ -4,7 +4,7 @@
 # ///
 """Writes the lines of code per programming language into README.md.
 
-Run it before a pull request and commit the result: ``uv run tools/line-count/line_count.py``.
+Run it before a release (docs/releasing.md): ``uv run tools/line-count/line_count.py``.
 It counts the files known to git, so stage new files first. Blank lines, comments and
 docstrings do not count; neither do documentation, configuration, lockfiles and generated code.
 """
