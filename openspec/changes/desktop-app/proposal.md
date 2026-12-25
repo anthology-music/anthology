@@ -8,6 +8,7 @@ Anthology only runs in the browser. Offline content, CD import and playback that
 
 - An installable desktop app (Tauri 2) for Linux, Windows and macOS with the existing interface. It brings its own copy of the client and connects to the server whose address the user enters.
 - The server accepts requests from the origins of the Anthology apps (CORS), and from no other origin.
+- The app talks to the server over HTTPS (with the certificates the system trusts) and prefers it; plain HTTP in the home network stays possible after a confirmation.
 - The sign-in is kept in the operating system's credential store.
 - Music plays on when the window is closed; the app is then reachable through its tray icon or by starting it again.
 - Links open in the browser, downloads ask where to save.

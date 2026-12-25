@@ -33,6 +33,17 @@ The app SHALL ask for the address of the server before the first sign-in, SHALL 
 - **WHEN** an Anthology server answers that does not accept requests from the app
 - **THEN** the app says that the server has to be updated
 
+### Requirement: Encrypted connection
+The app SHALL support HTTPS for everything it exchanges with the server: requests, the live connection, audio, images and downloads. It SHALL trust the certificates the operating system trusts, SHALL NOT offer to ignore certificate errors, and SHALL never change from an HTTPS address to HTTP by itself.
+
+#### Scenario: Server over HTTPS
+- **WHEN** the app is connected to a server over HTTPS
+- **THEN** requests, the live connection, audio, images and downloads all use the encrypted connection
+
+#### Scenario: Certificate not trusted
+- **WHEN** a server answers over HTTPS with a certificate the computer does not trust
+- **THEN** the app names the certificate as the reason and does not connect, over HTTP neither
+
 ### Requirement: Changing the server
 The app SHALL be connected to one server at a time. Changing it SHALL sign the device out at the previous server if it can be reached, and SHALL remove the sign-in and all cached data of the previous server from the computer.
 

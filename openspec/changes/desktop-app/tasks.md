@@ -7,12 +7,12 @@
 ## 2. Shell and proof
 
 - [ ] 2.1 Tauri project in `client/src-tauri/` with capabilities, CSP and icons from `docs/design/`; the desktop build of the client (`ANTHOLOGY_TARGET=desktop`, hash routing); verify that the web build contains no Tauri code
-- [ ] 2.2 `tools/desktop-check/` and the workflow `desktop` with builds and the check on Linux, Windows and macOS and the gate job `desktop checks`; verify that it passes on all three over plain HTTP, and that it fails for an app whose origin the server does not allow. **Stop and revisit the design if a system blocks it**
+- [ ] 2.2 `tools/desktop-check/` and the workflow `desktop` with builds and the check on Linux, Windows and macOS and the gate job `desktop checks`; verify that it passes on all three over HTTPS and over plain HTTP, and that it fails for an app whose origin the server does not allow. **Stop and revisit the design if a system blocks it**
 
 ## 3. Platform layer
 
 - [ ] 3.1 `Platform` with the web implementation, `serverUrl` at all places that use the server's paths, lint rules; verify with the existing tests and a test per place with a server base
-- [ ] 3.2 Rust commands for the credential store, the configuration and the server check, single instance; verify with `cargo test` against the stores' mock
+- [ ] 3.2 Rust commands for the credential store, the configuration and the server check, single instance; verify with `cargo test` against the stores' mock, and the server check against a trusted, an untrusted and a missing certificate
 - [ ] 3.3 Desktop session storage that is written before a new token is used, and the case without a credential store; verify with Vitest
 - [ ] 3.4 Saving files (Rust streaming, dialog, temporary file, only paths of the configured server); verify with `cargo test` against a local server: success, broken connection, redirect to another host, refused path, unsafe name
 - [ ] 3.5 Links and navigation; verify with `cargo test` for the rule and Vitest for the links

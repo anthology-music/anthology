@@ -53,6 +53,7 @@ The desktop implementation is loaded with a dynamic import only if the build say
 
 - Entered as host name or address, optionally with scheme and port. Path, query and credentials in the address are refused. Without a scheme the app tries `https`, then `http`. An answer counts only if `GET /api/v1/health` returns `status: ok` and a version.
 - Stored in the app's configuration folder (`server.json`), not in the credential store: it is no secret, and the package check sets it.
+- HTTPS is the preferred way: `wss` and all media addresses follow the scheme of the stored address. HTTP is tried only if nothing answers over HTTPS; a certificate error is reported (`check_server` tells it apart) and ends the attempt. A stored HTTPS address never falls back. The server itself keeps speaking HTTP behind a reverse proxy with TLS (`docs/install.md`).
 - With `http`, the page says that the connection is not encrypted and offers to go on: this is the usual case in a home network.
 - A refused CORS request and an unreachable server look the same in the web engine. Rust therefore repeats the failed check without CORS (`check_server`), to tell "not reachable", "no Anthology server" and "Anthology server without support for the app (older than 0.2.0)" apart.
 - Changing the server signs out at the old one (best effort), then forgets token, device ID and the cached lists. The device ID belongs to one server.
@@ -85,7 +86,7 @@ Rust commands `secret_get/set/delete` on the `keyring-core` crate with the store
 
 - Capabilities: one window, local content only, no `remote` URLs, only the commands named here. No shell, no general file access, asset protocol off.
 - CSP: scripts and styles only from the app (Quasar needs inline style attributes); `connect-src`, `img-src`, `media-src` allow `http:`, `https:`, `ws:`, `wss:`, `blob:`, because the server's address is the user's choice.
-- TLS: the system's trust store decides. No option to ignore errors; the manual explains how to trust an own authority.
+- TLS: the system's trust store decides, in the web engine and in Rust alike. No option to ignore errors; the manual explains how to trust an own authority.
 
 ### Versions
 
@@ -111,7 +112,7 @@ The version comes from `client/package.json`; `release.py check` also covers `Ca
 
 ### Checks in CI
 
-`tools/desktop-check/` (Python, standard library): a small server that answers `/api/v1/health` and `/api/v1/setup` like Anthology, with the server's CORS rule, and records requests. The check writes `server.json`, starts the built app and passes when the app asked for `/setup` from the expected origin over plain HTTP. This proves on every system that the package starts, the interface runs, and CORS and mixed content work, without a WebDriver (which macOS lacks).
+`tools/desktop-check/` (Python, standard library): a small server that answers `/api/v1/health` and `/api/v1/setup` like Anthology, with the server's CORS rule, and records requests. The check writes `server.json`, starts the built app and passes when the app asked for `/setup` from the expected origin. It runs twice, over HTTPS (with a test authority that the check adds to the runner's trust store) and over plain HTTP. This proves on every system that the package starts, the interface runs, and CORS and mixed content work, without a WebDriver (which macOS lacks).
 
 - **First task of the client part** is this check with a bare shell. If a system blocks plain HTTP from the app's origin (App Transport Security on macOS needs `NSAllowsArbitraryLoadsInWebContent` in `Info.plist`; WebKitGTK and WebView2's local network rules are to be proven), the design is revisited before anything else is built.
 - Linux: a WebDriver test with `tauri-driver` against the real server: enter the address, sign in, play a track, restart and still be signed in.
