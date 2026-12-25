@@ -85,6 +85,10 @@ When the app is older than the server, it SHALL offer the server's version, SHAL
 - **WHEN** an older app on Windows or macOS connects over HTTPS and the user agrees to the update
 - **THEN** the app installs the server's version, restarts and the user is still signed in
 
+#### Scenario: App too old for the server's protocol
+- **WHEN** the server refuses the protocol of an older app
+- **THEN** the update is still offered and can be installed
+
 #### Scenario: Update postponed
 - **WHEN** the user chooses "Later"
 - **THEN** nothing is installed and the app stays usable
@@ -111,7 +115,7 @@ Operators with their own certificate authority SHALL be able to offer its certif
 ## MODIFIED Requirements
 
 ### Requirement: Versions of app and server
-The app SHALL compare its version with the server's. If the app is older, it SHALL offer the update. If it is newer and the two do not belong together (a different minor version before 1.0.0, a different major version from 1.0.0 on), it SHALL say that the server is older. There SHALL be at most one notice.
+The app SHALL compare its version with the server's. If the app is older, it SHALL offer the update, or link to the releases if the server runs no release. If it is newer and the two do not belong together (a different minor version before 1.0.0, a different major version from 1.0.0 on), it SHALL say that the server is older. There SHALL be at most one notice.
 
 #### Scenario: Server updated
 - **WHEN** an app of version 0.2 connects to a server of version 0.3

@@ -19,7 +19,7 @@ From the documentation and source of Tauri's updater: a signature is required; t
 Everything is signed with one minisign key (Ed25519), the format of Tauri's updater. The public key is part of the server's code and of the app's configuration.
 
 - **Files:** each update file is signed with `tauri signer sign --app-version <version>`, which writes the version into the signed trusted comment. The app sets `requireSignedVersion`: otherwise a server could announce a high version and deliver an old signed package. `release.py check` refuses a configuration without it and a public key that differs between server and app.
-- **List:** `packages.json` (version; per file: package ID, purpose `install` or `update`, name, size, SHA-256, signature) is signed as well. The server accepts a file if the list's signature is valid, the list names the server's own version, and size and checksum match.
+- **List:** `packages.json` (version; per file: package ID, purpose `install` or `update`, name, size, SHA-256, and for updates the signature) is signed as well. The server accepts a file if the list's signature is valid, the list names the server's own version, and size and checksum match.
 - **Reading minisign in Python** (`cryptography`, `hashlib`): signature file and public key are Base64 around minisign's text; only `ED` is accepted (Ed25519 over the BLAKE2b-512 of the file, not the older `Ed`); the key ID is compared; the global signature over signature and trusted comment is verified before the comment is read.
 - *Alternatives:* checksums in the server image (it would have to be built after the packages), or the packages themselves (tens of megabytes for everyone).
 - The app verifies updates itself. A server, or someone in between, can withhold an update or offer another signed version newer than the installed one, nothing else.
@@ -33,12 +33,12 @@ Everything is signed with one minisign key (Ed25519), the format of Tauri's upda
 
 Server module `client_apps`: `models.py`, `packages.py` (list, verification, folders), `service.py`, `jobs.py` (job type `client_apps.fetch`), `api.py`.
 
-- **Source:** the release `v<build version>` of the project's repository on GitHub over HTTPS; redirects only to GitHub's own hosts. The request reveals the requested version and nothing else. Version means `build_version`: images of `main` carry `edge` and have no packages. Release candidates use the tag's spelling.
-- Address and public key are constants of the code. Tests pass others to the app factory (as with `app.state.source_transport`), never by the environment.
-- **State:** table `app_packages` (package ID and version, job ID, state, last error, next attempt). Requests lock the row, so two of them share one job across processes. A request resumes a paused job and replaces a cancelled one. The page reads state and reason from this table, since a failed item leaves a job `done`.
-- The job is interactive, so that an import does not block it. It writes to a temporary file, stops at the signed size (the list has a fixed limit), checks free space first, verifies and renames. A job of another version ends without fetching.
+- **Source:** the release `v<release version>` of the project's repository on GitHub over HTTPS; redirects only to GitHub's own hosts. The request reveals the requested version and nothing else. One function gives the release version: the tag in `build_version` without its `v` (candidates as `0.2.0-rc.1`), otherwise empty: images of `main` carry `edge` and have no packages. `/health` reports it for releases, because the package version has Python's spelling (`0.2.0rc1`), and says when a build is no release.
+- Address and public key are constants of the code. Tests pass others to the app factory (as with `app.state.source_transport`), never by the environment. They use a few small fixtures signed by Tauri's CLI with a throwaway key, and a small signer in Python for the other cases.
+- **State:** table `app_packages` (primary key package ID and version; job ID, last error, next attempt). A request inserts the row if it is missing and then locks it, so two of them share one job across processes on both databases. A paused job is replaced (`stop_job` and a new one), since only its creator may resume it. "Available" follows from the verified file and "being fetched" from the job, never from a stored state: the cache volume may be emptied and a job cancelled. The reason of a failure comes from this table, since a failed item leaves a job `done`. Rows of other versions go with their folders.
+- The job is interactive, so that an import does not block it. It writes to a temporary file of its own, stops at the signed size (the list has a fixed limit), checks free space first, verifies, checks that it was not cancelled and renames. A job of another version ends without fetching.
 - After a failure the next attempt waits (one minute, then longer). A release published a moment ago may still lack its files: "not available yet".
-- **Folders:** fetched files lie in `<cache>/apps/<version>/`, the cache volume; folders of other versions and leftover temporary files are removed there after a successful fetch and at the start. Files by hand lie in `ANTHOLOGY_APPS_DIR`, a folder of its own that the operator mounts read-only (list, its signature, files); the server never writes or deletes there. `deploy/` and `docs/install.md` show both.
+- **Folders:** fetched files lie in `<cache>/apps/<version>/`, the cache volume; folders of other versions and leftover temporary files are removed there after a successful fetch and at the start, temporary files only if their job has ended. Files by hand lie in `ANTHOLOGY_APPS_DIR`, a folder of its own that the operator mounts read-only (list, its signature, files); the server never writes or deletes there. `deploy/` and `docs/install.md` show both.
 - The cache volume is shared with the tagger: a file is verified again before it is offered, and once more when its size or time of change differs.
 - File names from the list must be plain names.
 - `ANTHOLOGY_APPS_DOWNLOAD=false` switches fetching off; files by hand still count.
@@ -62,9 +62,9 @@ In the app (`choosesServer`) the section shows only the app's own update state. 
 3. The app reads the link strictly: exactly one `server` and one `code`, limited length, only `http` or `https`, no credentials, path or query in the address.
 4. It asks for confirmation **before it contacts anything**, since any website can open such a link. The dialog shows the full origin with scheme and port, international names in punycode, the warning for an unencrypted connection, and the server it would leave. "Cancel" is the default.
 5. It checks the server as in `desktop-app`. A redirect to another origin asks again with the new address; the code is not sent before.
-6. It redeems the code with its device data, without the device ID of the old server, and keeps the answer in memory. If this fails, the previous connection and sign-in stay.
-7. Only then follow the steps of "Changing the server" in `desktop-app`, storing the new sign-in at their end.
-8. It says "Signed in as …": a foreign link can name the user's own server with the code of another account, which nobody can see before the contact.
+6. It redeems the code with its device data, without the device ID of the old server and refusing redirects, and keeps the answer in memory. If this fails, the previous connection and sign-in stay.
+7. Only then follow the steps of "Changing the server" in `desktop-app`; the new sign-in is stored together with the new address, before the interface is loaded afresh. Without a credential store the Rust process keeps it in memory across the reload.
+8. After the reload the app says "Signed in as …": a foreign link can name the user's own server with the code of another account, which nobody can see before the contact.
 
 - An app that already belongs to this server and is signed in says so and drops the code.
 - If no app opens the link (a browser cannot tell), the page shows the address to type and the way to the packages.
@@ -72,7 +72,7 @@ In the app (`choosesServer`) the section shows only the app's own update state. 
 
 ### Sign-in codes
 
-- Table `sign_in_codes`: `user_id` (primary key, so a new code replaces the old one and nothing has to be cleaned up), SHA-256 of a random 256-bit code, creating device, `expires_at` (five minutes).
+- Table `sign_in_codes`: `user_id` (primary key, so a new code replaces the old one and nothing has to be cleaned up), SHA-256 of a random 256-bit code, creating device, `expires_at` (five minutes). Creating locks the device's row and checks that it is not signed out, because the session check is cached.
 - Redeeming is one `DELETE … WHERE hash and not expired RETURNING` in the transaction of the sign-in, on both databases safe against two at once. It signs in through the same function as a password ("One account per device" holds).
 - `_revoke` deletes the codes a device created: its row is reused at the next sign-in, so asking for `revoked_at` alone would revive a code.
 - Unknown, used, expired codes and deactivated accounts get one and the same answer. Creating and redeeming go into the audit log, without the code.
@@ -80,11 +80,12 @@ In the app (`choosesServer`) the section shows only the app's own update state. 
 
 ### Updates
 
-- **One notice** from the comparison of versions that `desktop-app` already makes (`/health` when the connection opens, and once a day). If the app is older, also by a patch version, it offers the update. If the app is newer, the notice of `desktop-app` stays. Versions compare as semantic versions, candidates before their release.
-- **"Update"** is the user's request: the app asks the server for the package, which fetches it if necessary, and shows the progress or the reason of a failure.
-- Then Rust calls the updater with `GET /apps/update/{package}`, its own version and the stored origin as parameters, since the server does not know its public address behind a proxy. The server answers 204 (nothing newer), 409 (not there yet) or the update with an address below this origin; Rust refuses a download address with another origin.
+- **One notice** from the comparison of versions that `desktop-app` already makes (`/health` when the connection opens or the server refuses the protocol, and once a day). If the app is older, also by a patch version, it offers the update. If the app is newer, the notice of `desktop-app` stays. Versions compare as semantic versions, candidates before their release. For a server that runs no release, the notice links to the releases instead.
+- **"Update"** is the user's request: the app asks the server for the package, which fetches it if necessary, and shows the progress or the reason of a failure. It learns both by asking `GET /apps` repeatedly, not from a stream: an app too old for the sync protocol needs the update most. The endpoints for state, fetching, updating and signing in therefore stay stable for older apps.
+- Then Rust calls the updater with `GET /apps/update/{package}`, its own version and the stored origin as parameters, since the server does not know its public address behind a proxy. The access token is renewed before. The server answers 204 (nothing newer), 409 (not there) or the update with an address below this origin; Rust refuses a download address with another origin. The plugin reports every other status alike, so nothing depends on it: the app asks `/apps` again and tries once more.
 - Download and verification run while music plays. Then the app says that music on this computer stops, takes the common way out of `desktop-app` (stop, position, token) and installs. A failed check costs nothing.
 - Windows and macOS over HTTPS only. Linux, or a server over plain HTTP: the notice offers the package for download and the manual's steps. The updater's switch for unencrypted transport stays off.
+- An app started from the `.dmg` or the download folder cannot replace itself: it asks the user to move it to the applications first.
 - "Later" hides the notice until the next start.
 - The new native commands (link, update) join the closed list of `desktop-app`; the interface gets no permission for the updater itself.
 
@@ -94,9 +95,10 @@ In the app (`choosesServer`) the section shows only the app's own update state. 
 
 ### Release
 
-- `desktop.yml` builds unsigned. A small job `sign` in `images.yml` with the environment `release` downloads the files, signs them with the pinned Tauri CLI and runs no build: the key never meets build scripts of dependencies. `publish` and `release` need it. A missing key stops a tagged build.
-- `release.py` writes the list and `SHA256SUMS`; the CLI signs the list.
-- Pull requests, also from forks, run the same steps with a key made at run time and a test build with the matching public key.
+- One script holds the steps of signing: `release.py` writes the list and `SHA256SUMS`, the pinned Tauri CLI signs files and list.
+- **On tags** a small job `sign` in `images.yml` with the environment `release` downloads the unsigned files of `desktop.yml`, runs the script and checks every signature, version and checksum against the public key in the repository. It runs no build and installs the CLI from the lock file without scripts: the key never meets code of dependencies' build steps. `publish` and `release` need its success on tags; on `main`, where it does not run, `publish` accepts that it is skipped, so `edge` images are still published. A missing key stops a tagged build.
+- **The proof** in `desktop.yml` never sees that key, neither in pull requests nor on tags. It makes a key first, builds an older and a newer version with the matching public key (`--config`), signs with the same script and replaces the one by the other.
+- The proof needs an app that acts without a person, also on macOS, which has no WebDriver. A Cargo feature `proof` stores a test value in the credential store, runs the update from the server of `tools/desktop-check`, reads the value after the restart and reports a received link. Release builds are made without it, and `release.py check` refuses a workflow that sets it for them. A question of the Keychain would block the run; the time limit counts as failure.
 
 ### Progressive loading
 
@@ -118,6 +120,8 @@ One migration per table. Operators have nothing to do. Rollback: apps stay as th
 
 ## Pull requests
 
-1. **Proof and signing:** update archive, job `sign`, list, replacement and link on the real systems.
+Pull request 1 starts after the third one of `desktop-app`, whose credential store, packages and single instance it needs.
+
+1. **Proof and signing:** update archive, signing, list, and the native side of update and link, proven on the real systems.
 2. **Server and web client:** module, page, certificate.
-3. **App:** codes, link, updates.
+3. **App:** codes, dialogs, notice and progress.
