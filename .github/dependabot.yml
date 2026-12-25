@@ -53,3 +53,10 @@ updates:
       javascript:
         patterns: ["*"]
         update-types: [minor, patch]
+    ignore:
+      # The types follow the Node version of `engines` and CI.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # typescript-eslint does not support TypeScript 7 yet; remove this when it does.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]

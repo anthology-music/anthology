@@ -149,6 +149,9 @@ openspec list && openspec validate --strict
 cd tools/traceability && uv run traceability check
 cd tools/traceability && uv run pytest && uv run ruff check . && uv run ruff format --check .
 
+# lines of code per language in README.md (before each pull request; commit the result)
+uv run tools/line-count/line_count.py
+
 # containers (Podman)
 podman build -t anthology-server -f server/Containerfile .
 podman compose -f deploy/compose.yaml up
@@ -160,6 +163,7 @@ Run the relevant tests and linters before finishing a task.
 
 - Conventional Commits (`feat(library): …`, `fix(sync): …`, `docs(specs): …`).
 - One OpenSpec change per pull request where possible; reference the change name in the PR.
+- Before opening a pull request, run `uv run tools/line-count/line_count.py` and commit the updated table in `README.md`. If the table conflicts with `main`, run it again instead of merging by hand.
 - When the tasks of a change (or of its pull request) are implemented and all checks pass (tests, linters, `openspec validate --all --strict`), commit, push and open the pull request without asking first; then watch CI and fix failures. Merging stays with the maintainer.
 
 ## License

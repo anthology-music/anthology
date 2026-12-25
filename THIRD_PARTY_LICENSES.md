@@ -18,7 +18,7 @@ Production dependencies of `server/uv.lock` (generated).
 | Package | Version | License (SPDX) | Source |
 |---|---|---|---|
 | `aiosqlite` | 0.22.1 | MIT |  |
-| `alembic` | 1.20.0 | MIT | <https://alembic.sqlalchemy.org> |
+| `alembic` | 1.20.1 | MIT | <https://alembic.sqlalchemy.org> |
 | `annotated-doc` | 0.0.5 | MIT | <https://github.com/fastapi/annotated-doc> |
 | `annotated-types` | 0.8.0 | MIT | <https://github.com/annotated-types/annotated-types> |
 | `anyio` | 4.15.1 | MIT | <https://github.com/agronholm/anyio> |
@@ -26,38 +26,38 @@ Production dependencies of `server/uv.lock` (generated).
 | `argon2-cffi-bindings` | 26.1.0 | MIT |  |
 | `asyncpg` | 0.32.0 | Apache-2.0 |  |
 | `beautifulsoup4` | 4.15.0 | MIT | <https://www.crummy.com/software/BeautifulSoup/bs4/> |
-| `certifi` | 2026.7.22 | MPL-2.0 | <https://github.com/certifi/python-certifi> |
+| `certifi` | 2026.11.20 | MPL-2.0 | <https://github.com/certifi/python-certifi> |
 | `cffi` | 2.1.1 | MIT-0 | <https://github.com/python-cffi/cffi> |
 | `click` | 8.5.0 | BSD-3-Clause | <https://github.com/pallets/click/> |
-| `cryptography` | 50.0.2 | Apache-2.0 OR BSD-3-Clause | <https://github.com/pyca/cryptography> |
-| `fastapi` | 0.143.0 | MIT | <https://github.com/fastapi/fastapi> |
+| `cryptography` | 51.0.1 | Apache-2.0 OR BSD-3-Clause | <https://github.com/pyca/cryptography> |
+| `fastapi` | 0.168.3 | MIT | <https://github.com/fastapi/fastapi> |
 | `greenlet` | 3.5.6 | MIT AND PSF-2.0 | <https://greenlet.readthedocs.io> |
 | `h11` | 0.16.0 | MIT | <https://github.com/python-hyper/h11> |
 | `httpcore` | 1.0.9 | BSD-3-Clause | <https://www.encode.io/httpcore/> |
 | `httptools` | 0.9.0 | MIT | <https://github.com/MagicStack/httptools> |
-| `httpx` | 0.28.1 | BSD | <https://github.com/encode/httpx> |
+| `httpx` | 0.29.0 | BSD-3-Clause | <https://github.com/encode/httpx> |
 | `idna` | 3.20 | BSD-3-Clause | <https://github.com/kjd/idna> |
 | `Mako` | 1.4.3 | MIT | <https://www.makotemplates.org/> |
 | `MarkupSafe` | 3.0.4 | BSD-3-Clause | <https://github.com/pallets/markupsafe/> |
-| `numpy` | 2.5.4 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | <https://numpy.org> |
-| `opentelemetry-api` | 1.45.1 | Apache-2.0 | <https://github.com/open-telemetry/opentelemetry-python/tree/main/opentelemetry-api> |
+| `numpy` | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | <https://numpy.org> |
+| `opentelemetry-api` | 1.46.2 | Apache-2.0 | <https://github.com/open-telemetry/opentelemetry-python/tree/main/opentelemetry-api> |
 | `pillow` | 13.0.0 | MIT-CMU | <https://python-pillow.org> |
 | `Protego` | 0.7.0 | BSD-3-Clause | <https://github.com/scrapy/protego> |
 | `pycparser` | 3.11 | BSD-3-Clause | <https://github.com/eliben/pycparser> |
 | `pydantic` | 2.14.1 | MIT | <https://github.com/pydantic/pydantic> |
-| `pydantic-settings` | 2.15.0 | MIT | <https://github.com/pydantic/pydantic-settings> |
+| `pydantic-settings` | 2.16.4 | MIT | <https://github.com/pydantic/pydantic-settings> |
 | `pydantic_core` | 2.50.1 | MIT | <https://github.com/pydantic> |
 | `PyJWT` | 2.15.1 | MIT | <https://github.com/jpadilla/pyjwt> |
 | `python-dotenv` | 1.2.4 | BSD-3-Clause | <https://github.com/theskumar/python-dotenv> |
 | `PyYAML` | 6.0.3 | MIT | <https://github.com/yaml/pyyaml> |
 | `soupsieve` | 4.1.6 | MIT | <https://github.com/facelessuser/soupsieve> |
-| `SQLAlchemy` | 2.1.4 | MIT | <https://www.sqlalchemy.org> |
+| `SQLAlchemy` | 2.1.10 | MIT | <https://www.sqlalchemy.org> |
 | `starlette` | 1.7.0 | BSD-3-Clause | <https://github.com/Kludex/starlette> |
-| `tinytag` | 2.3.2 | MIT | <https://github.com/tinytag/tinytag> |
+| `tinytag` | 2.3.3 | MIT | <https://github.com/tinytag/tinytag> |
 | `typing-inspection` | 0.4.4 | MIT | <https://github.com/pydantic/typing-inspection> |
 | `typing_extensions` | 4.16.0 | PSF-2.0 | <https://github.com/python/typing_extensions> |
-| `tzdata` | 2026.5 | Apache-2.0 | <https://github.com/python/tzdata> |
-| `uvicorn` | 0.54.0 | BSD-3-Clause | <https://uvicorn.dev/> |
+| `tzdata` | 2026.6 | Apache-2.0 | <https://github.com/python/tzdata> |
+| `uvicorn` | 0.58.0 | BSD-3-Clause | <https://uvicorn.dev/> |
 | `uvloop` | 0.23.0 | Apache-2.0 OR MIT |  |
 | `watchfiles` | 1.3.0 | MIT | <https://github.com/samuelcolvin/watchfiles> |
 | `websockets` | 17.2 | BSD-3-Clause | <https://github.com/python-websockets/websockets> |
@@ -70,51 +70,53 @@ Production dependencies of the client in `pnpm-lock.yaml` (generated).
 <!-- generated:client:start -->
 | Package | Version | License (SPDX) | Source |
 |---|---|---|---|
-| `@babel/helper-string-parser` | 7.29.7 | MIT | <https://babel.dev/docs/en/next/babel-helper-string-parser> |
+| `@babel/helper-string-parser` | 7.29.20 | MIT | <https://babel.dev/docs/en/next/babel-helper-string-parser> |
 | `@babel/helper-string-parser` | 8.0.6 | MIT | <https://babel.dev/docs/en/next/babel-helper-string-parser> |
-| `@babel/helper-validator-identifier` | 7.29.7 | MIT | <https://github.com/babel/babel#readme> |
+| `@babel/helper-validator-identifier` | 7.29.20 | MIT | <https://github.com/babel/babel#readme> |
 | `@babel/helper-validator-identifier` | 8.0.6 | MIT | <https://github.com/babel/babel#readme> |
-| `@babel/parser` | 7.29.9 | MIT | <https://babel.dev/docs/en/next/babel-parser> |
+| `@babel/parser` | 7.29.20 | MIT | <https://babel.dev/docs/en/next/babel-parser> |
 | `@babel/parser` | 8.0.7 | MIT | <https://babel.dev/docs/en/next/babel-parser> |
-| `@babel/types` | 7.29.8 | MIT | <https://babel.dev/docs/en/next/babel-types> |
+| `@babel/types` | 7.29.20 | MIT | <https://babel.dev/docs/en/next/babel-types> |
 | `@babel/types` | 8.0.6 | MIT | <https://babel.dev/docs/en/next/babel-types> |
-| `@fontsource/ubuntu` | 5.3.0 | UFL-1.0 | <https://fontsource.org/fonts/ubuntu> |
-| `@fontsource/ubuntu-mono` | 5.3.0 | UFL-1.0 | <https://fontsource.org/fonts/ubuntu-mono> |
-| `@intlify/core-base` | 11.4.14 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/core-base#readme> |
-| `@intlify/devtools-types` | 11.4.14 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/devtools-types#readme> |
-| `@intlify/message-compiler` | 11.4.14 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/message-compiler#readme> |
-| `@intlify/shared` | 11.4.14 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/shared#readme> |
+| `@fontsource/ubuntu` | 5.3.1 | UFL-1.0 | <https://fontsource.org/fonts/ubuntu> |
+| `@fontsource/ubuntu-mono` | 5.3.1 | UFL-1.0 | <https://fontsource.org/fonts/ubuntu-mono> |
+| `@intlify/core-base` | 11.5.2 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/core-base#readme> |
+| `@intlify/devtools-types` | 11.5.2 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/devtools-types#readme> |
+| `@intlify/message-compiler` | 11.5.2 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/message-compiler#readme> |
+| `@intlify/shared` | 11.5.2 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/shared#readme> |
 | `@jridgewell/gen-mapping` | 0.3.13 | MIT | <https://github.com/jridgewell/sourcemaps/tree/main/packages/gen-mapping> |
 | `@jridgewell/remapping` | 2.3.5 | MIT | <https://github.com/jridgewell/sourcemaps/tree/main/packages/remapping> |
 | `@jridgewell/resolve-uri` | 3.1.2 | MIT | <https://github.com/jridgewell/resolve-uri#readme> |
 | `@jridgewell/sourcemap-codec` | 1.6.0 | MIT | <https://github.com/jridgewell/sourcemaps/tree/main/packages/sourcemap-codec> |
 | `@jridgewell/trace-mapping` | 0.3.31 | MIT | <https://github.com/jridgewell/sourcemaps/tree/main/packages/trace-mapping> |
 | `@quasar/extras` | 2.1.0 | MIT | <https://quasar.dev> |
+| `@rolldown/pluginutils` | 1.1.2 | MIT | <https://github.com/rolldown/plugins/tree/main/packages/pluginutils#readme> |
 | `@types/estree` | 1.0.9 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/estree> |
 | `@vue-macros/common` | 3.1.4 | MIT | <https://vue-macros.dev> |
-| `@vue/compiler-core` | 3.5.43 | MIT | <https://github.com/vuejs/core/tree/main/packages/compiler-core#readme> |
-| `@vue/compiler-dom` | 3.5.43 | MIT | <https://github.com/vuejs/core/tree/main/packages/compiler-dom#readme> |
-| `@vue/compiler-sfc` | 3.5.43 | MIT | <https://github.com/vuejs/core/tree/main/packages/compiler-sfc#readme> |
-| `@vue/compiler-ssr` | 3.5.43 | MIT | <https://github.com/vuejs/core/tree/main/packages/compiler-ssr#readme> |
+| `@vue/compiler-core` | 3.5.47 | MIT | <https://github.com/vuejs/core/tree/main/packages/compiler-core#readme> |
+| `@vue/compiler-dom` | 3.5.47 | MIT | <https://github.com/vuejs/core/tree/main/packages/compiler-dom#readme> |
+| `@vue/compiler-sfc` | 3.5.47 | MIT | <https://github.com/vuejs/core/tree/main/packages/compiler-sfc#readme> |
+| `@vue/compiler-ssr` | 3.5.47 | MIT | <https://github.com/vuejs/core/tree/main/packages/compiler-ssr#readme> |
 | `@vue/devtools-api` | 6.6.4 | MIT | <https://github.com/vuejs/devtools#readme> |
 | `@vue/devtools-api` | 8.2.1 | MIT | <https://github.com/vuejs/devtools#readme> |
 | `@vue/devtools-kit` | 8.2.1 | MIT | <https://github.com/vuejs/devtools#readme> |
 | `@vue/devtools-shared` | 8.2.1 | MIT | <https://github.com/vuejs/devtools#readme> |
-| `@vue/reactivity` | 3.5.43 | MIT | <https://github.com/vuejs/core/tree/main/packages/reactivity#readme> |
-| `@vue/runtime-core` | 3.5.43 | MIT | <https://github.com/vuejs/core/tree/main/packages/runtime-core#readme> |
-| `@vue/runtime-dom` | 3.5.43 | MIT | <https://github.com/vuejs/core/tree/main/packages/runtime-dom#readme> |
-| `@vue/server-renderer` | 3.5.43 | MIT | <https://github.com/vuejs/core/tree/main/packages/server-renderer#readme> |
-| `@vue/shared` | 3.5.43 | MIT | <https://github.com/vuejs/core/tree/main/packages/shared#readme> |
+| `@vue/reactivity` | 3.5.47 | MIT | <https://github.com/vuejs/core/tree/main/packages/reactivity#readme> |
+| `@vue/runtime-core` | 3.5.47 | MIT | <https://github.com/vuejs/core/tree/main/packages/runtime-core#readme> |
+| `@vue/runtime-dom` | 3.5.47 | MIT | <https://github.com/vuejs/core/tree/main/packages/runtime-dom#readme> |
+| `@vue/server-renderer` | 3.5.47 | MIT | <https://github.com/vuejs/core/tree/main/packages/server-renderer#readme> |
+| `@vue/shared` | 3.5.47 | MIT | <https://github.com/vuejs/core/tree/main/packages/shared#readme> |
 | `acorn` | 8.19.0 | MIT | <https://github.com/acornjs/acorn> |
 | `ast-kit` | 2.2.0 | MIT | <https://github.com/sxzz/ast-kit#readme> |
 | `ast-kit` | 3.0.0 | MIT | <https://github.com/sxzz/ast-kit#readme> |
 | `ast-walker-scope` | 0.10.0 | MIT | <https://github.com/sxzz/ast-walker-scope#readme> |
 | `birpc` | 2.9.0 | MIT | <https://github.com/antfu-collective/birpc#readme> |
-| `chokidar` | 5.0.0 | MIT | <https://github.com/paulmillr/chokidar> |
+| `chokidar` | 6.0.1 | MIT | <https://github.com/paulmillr/chokidar> |
 | `confbox` | 0.1.8 | MIT | <https://github.com/unjs/confbox#readme> |
 | `confbox` | 0.3.1 | MIT | <https://github.com/unjs/confbox#readme> |
-| `csstype` | 3.2.3 | MIT | <https://github.com/frenic/csstype#readme> |
-| `dexie` | 4.4.6 | Apache-2.0 | <https://dexie.org> |
+| `confbox` | 0.3.2 | MIT | <https://github.com/unjs/confbox#readme> |
+| `csstype` | 3.2.4 | MIT | <https://github.com/frenic/csstype#readme> |
+| `dexie` | 4.4.7 | Apache-2.0 | <https://dexie.org> |
 | `entities` | 7.0.1 | BSD-2-Clause | <https://github.com/fb55/entities#readme> |
 | `estree-walker` | 2.0.2 | MIT | <https://github.com/Rich-Harris/estree-walker#readme> |
 | `estree-walker` | 3.0.3 | MIT | <https://github.com/Rich-Harris/estree-walker#readme> |
@@ -122,35 +124,37 @@ Production dependencies of the client in `pnpm-lock.yaml` (generated).
 | `fdir` | 6.5.0 | MIT | <https://github.com/thecodrr/fdir#readme> |
 | `hookable` | 5.5.3 | MIT | <https://github.com/unjs/hookable#readme> |
 | `local-pkg` | 1.2.1 | MIT | <https://github.com/antfu-collective/local-pkg#readme> |
-| `magic-string` | 0.30.21 | MIT | <https://github.com/Rich-Harris/magic-string#readme> |
-| `magic-string` | 1.4.3 | MIT | <https://github.com/Rich-Harris/magic-string#readme> |
+| `local-pkg` | 2.0.0 | MIT | <https://github.com/antfu-collective/local-pkg#readme> |
+| `magic-string` | 0.30.21 | MIT | <https://github.com/made-in-common/magic-string#readme> |
+| `magic-string` | 1.5.1 | MIT | <https://github.com/made-in-common/magic-string#readme> |
 | `magic-string-ast` | 1.0.3 | MIT | <https://github.com/sxzz/magic-string-ast#readme> |
 | `mlly` | 1.8.2 | MIT | <https://github.com/unjs/mlly#readme> |
-| `muggle-string` | 0.4.1 | MIT | <https://github.com/johnsoncodehk/muggle-string#readme> |
+| `muggle-string` | 1.0.6 | MIT | <https://github.com/johnsoncodehk/muggle-string#readme> |
 | `nanoid` | 3.3.20 | MIT | <https://github.com/ai/nanoid#readme> |
-| `nostics` | 1.3.0 | MIT | <https://github.com/vercel-labs/nostics#readme> |
+| `nostics` | 1.4.0 | MIT | <https://github.com/vercel-labs/nostics#readme> |
 | `openapi-fetch` | 0.17.0 | MIT | <https://openapi-ts.dev> |
 | `openapi-typescript-helpers` | 0.1.0 | MIT | <https://openapi-ts.dev> |
 | `pathe` | 2.0.3 | MIT | <https://github.com/unjs/pathe#readme> |
 | `perfect-debounce` | 2.1.0 | MIT | <https://github.com/unjs/perfect-debounce#readme> |
 | `picocolors` | 1.1.1 | ISC | <https://github.com/alexeyraspopov/picocolors#readme> |
 | `picomatch` | 4.0.7 | MIT | <https://github.com/micromatch/picomatch> |
-| `pinia` | 4.0.3 | MIT | <https://pinia.vuejs.org> |
+| `pinia` | 4.1.1 | MIT | <https://pinia.vuejs.org> |
 | `pkg-types` | 1.3.1 | MIT | <https://github.com/unjs/pkg-types#readme> |
 | `pkg-types` | 2.3.3 | MIT | <https://github.com/unjs/pkg-types#readme> |
-| `postcss` | 8.5.29 | MIT | <https://postcss.org/> |
+| `postcss` | 8.5.35 | MIT | <https://postcss.org/> |
 | `quansync` | 0.2.11 | MIT | <https://github.com/quansync-dev/quansync#readme> |
-| `quasar` | 2.35.0 | MIT | <https://quasar.dev> |
+| `quansync` | 1.0.0 | MIT | <https://github.com/quansync-dev/quansync#readme> |
+| `quasar` | 2.36.0 | MIT | <https://quasar.dev> |
 | `readdirp` | 5.1.1 | MIT | <https://github.com/paulmillr/readdirp> |
 | `scule` | 1.3.0 | MIT | <https://github.com/unjs/scule#readme> |
-| `source-map-js` | 1.2.2 | BSD-3-Clause | <https://github.com/7rulnik/source-map-js> |
+| `source-map-js` | 1.3.0 | BSD-3-Clause | <https://github.com/7rulnik/source-map-js> |
 | `tinyglobby` | 0.2.17 | MIT | <https://superchupu.dev/tinyglobby> |
 | `ufo` | 1.6.4 | MIT | <https://github.com/unjs/ufo#readme> |
-| `unplugin` | 3.4.0 | MIT | <https://unplugin.unjs.io> |
+| `unplugin` | 3.8.0 | MIT | <https://unplugin.unjs.io> |
 | `unplugin-utils` | 0.3.2 | MIT | <https://github.com/sxzz/unplugin-utils#readme> |
-| `vue` | 3.5.43 | MIT | <https://vuejs.org/> |
-| `vue-i18n` | 11.4.14 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/vue-i18n#readme> |
-| `vue-router` | 5.4.0 | MIT | <https://router.vuejs.org> |
+| `vue` | 3.5.47 | MIT | <https://vuejs.org/> |
+| `vue-i18n` | 11.5.2 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/vue-i18n#readme> |
+| `vue-router` | 5.7.5 | MIT | <https://router.vuejs.org> |
 | `webpack-virtual-modules` | 0.6.2 | MIT | <https://github.com/sysgears/webpack-virtual-modules#readme> |
 <!-- generated:client:end -->
 
