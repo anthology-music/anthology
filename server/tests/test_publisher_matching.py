@@ -4,7 +4,14 @@ of the design as a table of cases, and the queries."""
 import pytest
 
 from anthology.publishers.adapters.base import Hit, Query
-from anthology.publishers.matching import WorkFacts, match, queries, same_person, unreadable
+from anthology.publishers.matching import (
+    WorkFacts,
+    match,
+    queries,
+    same_person,
+    similar_titles,
+    unreadable,
+)
 from anthology.quality_analysis.models import Confidence
 from anthology.works.models import WorkType
 
@@ -147,6 +154,30 @@ def test_unknown_arranger() -> None:
 @pytest.mark.scenario("publishers > Matching products > Different number in the title")
 def test_different_number_in_the_title() -> None:
     assert match(work(title="Suite Nr. 1"), hit("Suite Nr. 2")) is None
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "similar"),
+    [
+        ("Вечерний свет 2", "Утренний мост 2", False),
+        ("Вечерний свет 2", "ВЕЧЕРНИЙ СВЕТ 2", True),  # noqa: RUF001
+        ("Вечерний свет (Band)", "Вечерний свет", True),
+        ("Suite Вечер", "Suite Утро", False),
+        ("朝の歌 No. 1", "夜の橋 No. 1", False),
+        ("朝の歌 No. 1", "朝の歌 no 1", True),
+        ("Вечерний свет", "Утренний мост", False),
+        ("Müller's Marsch", "Mueller's Marsch", True),
+        ("Dvořák-Suite", "Dvorak Suite", True),
+        ("...", "???", False),
+    ],
+)
+def test_titles_keep_the_words_of_every_script(first: str, second: str, similar: bool) -> None:
+    assert similar_titles(first, second) is similar
+
+
+def test_persons_in_mixed_scripts() -> None:
+    assert not same_person("Anna Светлова", "Anna Мостова")
+    assert same_person("А. Светлова", "Анна Светлова")  # noqa: RUF001
 
 
 @pytest.mark.parametrize(
