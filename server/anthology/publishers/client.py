@@ -1,5 +1,7 @@
 """``PublisherClient``: the only way of an adapter to a publisher's site (spec: publishers, Fair
-use of publisher sites; design of change publisher-registry).
+use of publisher sites; design of change publisher-registry), or to the products of its imported
+catalogue file (spec: publishers, Catalogue file). A client has one of the two: with
+``reads_catalogue`` it refuses every request, without it the catalogue.
 
 Every outcome of an address is stored, not only pages: a job item that waited for a request
 slot starts again from the beginning and must not request anything twice. A request follows,
@@ -25,6 +27,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from anthology.core.request_slots import Clock, Schedule
 from anthology.db.types import utcnow
+from anthology.publishers import catalogue
+from anthology.publishers.adapters import normalize
+from anthology.publishers.adapters.base import Hit, Query
 from anthology.publishers.errors import (
     Failed,
     NotMetadata,
@@ -148,8 +153,9 @@ class PublisherClient:
         slots: Schedule,
         network: Network,
         publisher_id,
-        website: str,
+        website: str | None,
         rate_limit_per_min: int,
+        reads_catalogue: bool = False,
         clock: Clock = utcnow,
         fresh_since: datetime | None = None,
         mask: Callable[[str], str] = lambda url: mask_url(url, ""),
@@ -159,7 +165,9 @@ class PublisherClient:
         self._slots = slots
         self._network = network
         self._publisher_id = publisher_id
-        self._website = Origin.of(parse_url(website))
+        self._website_url = website
+        self._website = Origin.of(parse_url(website)) if website else None
+        self._reads_catalogue = reads_catalogue
         self._interval = 60.0 / rate_limit_per_min
         self._clock = clock
         self._fresh_since = fresh_since
@@ -172,7 +180,9 @@ class PublisherClient:
         self.read: dict[str, datetime] = {}
 
     def on_website(self, url: str) -> bool:
-        """Whether this client would request ``url`` at all (the website's origin)."""
+        """Whether ``url`` leads to the publisher's website (its origin)."""
+        if self._website is None:
+            return False
         try:
             return on_website(parse_url(url), self._website)
         except Refused:
@@ -180,6 +190,8 @@ class PublisherClient:
 
     async def get(self, url: str) -> Page:
         """The page at ``url``, following redirects; raises a ``PublisherError`` or ``Wait``."""
+        if self._reads_catalogue or self._website is None:
+            raise Refused("not_queried")
         target = parse_url(url)
         for _hop in range(MAX_REDIRECTS + 1):
             outcome = await self._outcome_of(target)
@@ -192,6 +204,22 @@ class PublisherClient:
             mime, charset = content_type(httpx.Headers({"content-type": outcome.content_type}))
             return Page(str(target), zlib.decompress(outcome.body), mime, charset)
         raise Failed("too_many_redirects")
+
+    async def catalogue(self, query: Query, limit: int) -> list[Hit]:
+        """The first ``limit`` products of the imported file for ``query``; links that do not
+        lead to the website are left out. ``read`` gets the time of the import."""
+        if not self._reads_catalogue:
+            raise Refused("no_catalogue")
+        async with self._sessionmaker() as session, session.begin():
+            found = await catalogue.visible(session, self._publisher_id)
+            if found is None:
+                return []
+            generation, imported_at = found
+            hits = await catalogue.find(session, self._publisher_id, generation, query, limit)
+        self.read["catalogue"] = imported_at
+        for hit in hits:
+            hit.link = normalize.link(hit.link, self._website_url or "", self)
+        return hits
 
     @staticmethod
     def _join(base: httpx.URL, location: str) -> httpx.URL:

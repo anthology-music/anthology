@@ -212,6 +212,12 @@ async def cancel_open_items(session: AsyncSession, job_id: uuid.UUID) -> None:
         await record_item_change(session, item_id)
 
 
+async def lock_job(session: AsyncSession, job_id: uuid.UUID) -> Job | None:
+    """The job with a row lock, read anew: a handler locks its own job before it writes
+    something that a cancellation must either see or prevent."""
+    return await session.get(Job, job_id, with_for_update=True, populate_existing=True)
+
+
 async def stop_job(session: AsyncSession, job_id: uuid.UUID) -> None:
     """Cancel an unfinished job on behalf of the domain that created it (no permission check)."""
     job = await session.get(Job, job_id, with_for_update=True)

@@ -30,6 +30,8 @@ Production dependencies of `server/uv.lock` (generated).
 | `cffi` | 2.1.1 | MIT-0 | <https://github.com/python-cffi/cffi> |
 | `click` | 8.5.0 | BSD-3-Clause | <https://github.com/pallets/click/> |
 | `cryptography` | 51.0.1 | Apache-2.0 OR BSD-3-Clause | <https://github.com/pyca/cryptography> |
+| `defusedxml` | 0.7.1 | PSF-2.0 | <https://github.com/tiran/defusedxml> |
+| `et_xmlfile` | 2.0.0 | MIT | <https://foss.heptapod.net/openpyxl/et_xmlfile> |
 | `fastapi` | 0.168.3 | MIT | <https://github.com/fastapi/fastapi> |
 | `greenlet` | 3.5.6 | MIT AND PSF-2.0 | <https://greenlet.readthedocs.io> |
 | `h11` | 0.16.0 | MIT | <https://github.com/python-hyper/h11> |
@@ -40,6 +42,7 @@ Production dependencies of `server/uv.lock` (generated).
 | `Mako` | 1.4.3 | MIT | <https://www.makotemplates.org/> |
 | `MarkupSafe` | 3.0.4 | BSD-3-Clause | <https://github.com/pallets/markupsafe/> |
 | `numpy` | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | <https://numpy.org> |
+| `openpyxl` | 3.1.5 | MIT | <https://foss.heptapod.net/openpyxl/openpyxl> |
 | `opentelemetry-api` | 1.46.2 | Apache-2.0 | <https://github.com/open-telemetry/opentelemetry-python/tree/main/opentelemetry-api> |
 | `pillow` | 13.0.0 | MIT-CMU | <https://python-pillow.org> |
 | `Protego` | 0.7.0 | BSD-3-Clause | <https://github.com/scrapy/protego> |

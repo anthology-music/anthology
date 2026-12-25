@@ -719,7 +719,7 @@ export interface PublisherRow {
   key: unknown[];
   name: string;
   country: string | null;
-  website: string;
+  website: string | null;
   adapter_type: string;
   status: 'active' | 'inactive' | 'unavailable';
   rate_limit_per_min: number;

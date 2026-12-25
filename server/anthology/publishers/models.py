@@ -14,6 +14,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -50,7 +51,8 @@ class Publisher(Base):
     # The folded name: unique, and the order of the list.
     sort_name: Mapped[str] = mapped_column(sort_text(1024), unique=True)
     country: Mapped[str | None] = mapped_column(String(64))
-    website: Mapped[str] = mapped_column(String(2048))
+    # None only for a publisher whose adapter reads a catalogue file.
+    website: Mapped[str | None] = mapped_column(String(2048))
     adapter_type: Mapped[str] = mapped_column(String(64))
     adapter_config_json: Mapped[str] = mapped_column(Text, default="{}")
     # ``id@version`` of the imported profile; the rest is in ``publisher_profiles``.
@@ -96,7 +98,7 @@ class PublisherTest(Base):
     query_person: Mapped[str | None] = mapped_column(String(500))
     config_version: Mapped[int] = mapped_column(Integer)
     # The configuration the test started with: a change meanwhile does not alter it.
-    website: Mapped[str] = mapped_column(String(2048))
+    website: Mapped[str | None] = mapped_column(String(2048))
     adapter_type: Mapped[str] = mapped_column(String(64))
     adapter_config_json: Mapped[str] = mapped_column(Text)
     started_at: Mapped[datetime] = mapped_column(UTCDateTime)
@@ -136,6 +138,7 @@ class Publication(Base):
     __table_args__ = (
         UniqueConstraint("publisher_id", "product_key"),
         Index("ix_publications_ismn", "ismn"),
+        Index("ix_publications_title_hash", "publisher_id", "title_hash"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -144,8 +147,11 @@ class Publication(Base):
     )
     # Name and title order the editions of a work.
     publisher_name: Mapped[str] = mapped_column(sort_text(255))
-    # Hash of the product link, else of the order number, else of the ISMN.
+    # Hash of the product link, else of the order number, else of the ISMN; of a product of a
+    # catalogue file the hash of what its row holds (``matching.identity``).
     product_key: Mapped[str] = mapped_column(String(64))
+    # ``matching.title_hash`` of the title.
+    title_hash: Mapped[str | None] = mapped_column(String(64))
     title: Mapped[str] = mapped_column(Text().with_variant(Text(collation="C"), "postgresql"))
     composer: Mapped[str | None] = mapped_column(Text)
     arrangers_json: Mapped[str] = mapped_column(Text, default="[]")
@@ -216,7 +222,57 @@ class PublisherSearch(Base):
     code: Mapped[str | None] = mapped_column(String(32))
     matches: Mapped[int | None] = mapped_column(Integer)
     next_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # Due although the work is no arrangement: an imported catalogue file is searched once
+    # for the works it concerns.
+    repeat: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # The running or last manual search.
     job_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True)
     # First attempt of the running search.
     started_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class PublisherCatalogue(Base):
+    """The imported catalogue file of a publisher and its import (spec: publishers, Catalogue
+    import). ``generation`` is the visible set of products, None before the first import;
+    ``pending_generation`` the one a running import writes."""
+
+    __tablename__ = "publisher_catalogues"
+    __table_args__ = (Index("ix_publisher_catalogues_imported_by", "imported_by"),)
+
+    publisher_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("publishers.id", ondelete="CASCADE"), primary_key=True
+    )
+    generation: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    pending_generation: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    # The running or last import, and why it failed.
+    job_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    code: Mapped[str | None] = mapped_column(String(32))
+    # Of the visible generation.
+    file_name: Mapped[str | None] = mapped_column(String(255))
+    columns_json: Mapped[str | None] = mapped_column(Text)
+    report_json: Mapped[str | None] = mapped_column(Text)
+    products: Mapped[int] = mapped_column(Integer, default=0)
+    imported_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    imported_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+
+
+class CatalogueProduct(Base):
+    """One row of a catalogue file. PostgreSQL has a trigram index on ``title_key`` as well
+    (migration 0030)."""
+
+    __tablename__ = "catalogue_products"
+    __table_args__ = (
+        Index("ix_catalogue_products_title", "publisher_id", "generation", "title_key"),
+        Index("ix_catalogue_products_key", "publisher_id", "generation", "product_key"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    publisher_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("publishers.id", ondelete="CASCADE"))
+    generation: Mapped[uuid.UUID] = mapped_column(Uuid)
+    position: Mapped[int] = mapped_column(Integer)
+    title_key: Mapped[str] = mapped_column(Text)
+    product_key: Mapped[str] = mapped_column(String(64))
+    last_names: Mapped[str] = mapped_column(Text)
+    hit_json: Mapped[str] = mapped_column(Text)

@@ -1,7 +1,7 @@
 """Schemas of the publisher administration and its stream (spec: publishers)."""
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -25,6 +25,8 @@ class AdapterOut(BaseModel):
 
     type: str
     fields: list[ConfigFieldOut]
+    # Its products come from an imported file; the site is never queried.
+    reads_catalogue: bool
 
 
 class PluginOut(BaseModel):
@@ -49,7 +51,8 @@ class ProfileSource(BaseModel):
 class PublisherIn(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     country: str | None = Field(default=None, max_length=64)
-    website: str = Field(min_length=1, max_length=2048)
+    # Needed unless the adapter reads a catalogue file.
+    website: str | None = Field(default=None, max_length=2048)
     adapter_type: str = Field(min_length=1, max_length=64)
     adapter_config: dict[str, Any] = Field(default_factory=dict)
     rate_limit_per_min: int = Field(default=6, ge=1, le=60)
@@ -58,11 +61,11 @@ class PublisherIn(BaseModel):
 
 
 class PublisherPatch(BaseModel):
-    """Fields left out stay as they are."""
+    """Fields left out stay as they are; a website given as null or empty is removed."""
 
     name: str | None = Field(default=None, min_length=1, max_length=255)
     country: str | None = Field(default=None, max_length=64)
-    website: str | None = Field(default=None, min_length=1, max_length=2048)
+    website: str | None = Field(default=None, max_length=2048)
     adapter_type: str | None = Field(default=None, min_length=1, max_length=64)
     adapter_config: dict[str, Any] | None = None
     rate_limit_per_min: int | None = Field(default=None, ge=1, le=60)
@@ -72,7 +75,7 @@ class PublisherOut(BaseModel):
     id: str
     name: str
     country: str | None
-    website: str
+    website: str | None
     adapter_type: str
     adapter_config: dict[str, Any]
     rate_limit_per_min: int
@@ -212,7 +215,7 @@ class TestOut(BaseModel):
 class PublisherRow(StreamRow):
     name: str
     country: str | None
-    website: str
+    website: str | None
     adapter_type: str
     status: Status
     rate_limit_per_min: int
@@ -249,3 +252,76 @@ class PublisherSearchRow(StreamRow):
 
 class SearchStartedOut(BaseModel):
     job_id: str
+
+
+class StartedJobOut(BaseModel):
+    job_id: str
+
+
+CatalogueField = Literal[
+    "title",
+    "composers",
+    "arrangers",
+    "original_title",
+    "instrumentation",
+    "grade",
+    "duration_sec",
+    "order_number",
+    "ismn",
+    "iswc",
+    "link",
+]
+
+
+class CatalogueUploadOut(BaseModel):
+    upload: str
+    file_name: str
+
+
+class CataloguePreviewOut(BaseModel):
+    """The first rows of a sheet as text. ``heading_row`` (from 1) and ``columns`` (field ->
+    column index) are the given or suggested ones; ``heading_row`` is null if no row looks
+    like headings. ``sheets`` is empty for CSV."""
+
+    file_name: str
+    sheets: list[str]
+    sheet: str | None
+    rows: list[list[str]]
+    heading_row: int | None
+    columns: dict[CatalogueField, int]
+
+
+class CatalogueImportIn(BaseModel):
+    """The title column is required."""
+
+    upload: str
+    sheet: str | None = Field(default=None, max_length=255)
+    heading_row: int = Field(ge=1, le=20)
+    columns: dict[CatalogueField, Annotated[int, Field(ge=0, le=99)]]
+
+
+class RowsLeftOut(BaseModel):
+    """``rows``: the first row numbers."""
+
+    count: int
+    rows: list[int]
+
+
+class CatalogueReport(BaseModel):
+    rows: int  # taken over
+    no_title: RowsLeftOut
+    duplicate: RowsLeftOut
+
+
+class CatalogueOut(BaseModel):
+    """The catalogue of a publisher. File, products, time and report: of the imported file;
+    ``code``: why the last import failed, with the ``limit`` a file exceeded; ``job_id``: the
+    running import."""
+
+    file_name: str | None
+    products: int
+    imported_at: datetime | None
+    report: CatalogueReport | None
+    code: str | None
+    limit: int | None
+    job_id: str | None

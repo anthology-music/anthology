@@ -12,7 +12,7 @@ from collections.abc import AsyncIterator, Iterable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from sqlalchemy import ColumnElement, and_, func, select, text
+from sqlalchemy import ColumnElement, and_, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -21,6 +21,7 @@ from anthology.core.changes import (
     ChangeOperation,
     ChangeScope,
     record_audit,
+    record_audits,
     record_change,
     record_changes,
 )
@@ -171,8 +172,7 @@ async def propose(session: AsyncSession, proposals: Iterable[Proposal]) -> list[
     for _id, type_, origin, confidence in created:
         key = (ReviewType(type_), ReviewOrigin(origin), Confidence(confidence), ReviewStatus.OPEN)
         counts[key] = counts.get(key, 0) + 1
-    for key, count in counts.items():
-        await _count(session, *key, count)
+    await _count_all(session, counts)
     ids = [row[0] for row in created]
     await record_changes(
         session,
@@ -201,6 +201,14 @@ async def _count(
             set_={"value": ReviewCounter.value + delta},
         )
     )
+
+
+async def _count_all(session: AsyncSession, deltas: dict[tuple, int]) -> None:
+    """Apply counter differences in the order of their keys, so that two transactions that
+    change several counters cannot block each other."""
+    for key in sorted(deltas, key=lambda key: tuple(part.value for part in key)):
+        if deltas[key]:
+            await _count(session, *key, deltas[key])
 
 
 async def counts(session: AsyncSession) -> list[ReviewCounter]:
@@ -332,8 +340,10 @@ async def set_status(
         item.decided_by = user_id
         item.decided_at = utcnow()
     await session.flush()
-    await _count(session, item.type, item.origin, item.confidence, previous, -1)
-    await _count(session, item.type, item.origin, item.confidence, status, +1)
+    key = (item.type, item.origin, item.confidence)
+    await _count_all(
+        session, {(*key, previous): -1, (*key, status): 1} if previous != status else {}
+    )
     await record_change(
         session,
         entity_type=ITEM,
@@ -463,14 +473,64 @@ async def close_subject(
     )
     if except_id is not None:
         query = query.where(ReviewItem.id != except_id)
-    return await _close(session, query, reason)
+    return len(await _close(session, query, reason))
 
 
-async def _close(session: AsyncSession, query, reason: str) -> int:
-    items = list(await session.scalars(query.with_for_update()))
-    for item in items:
-        await set_status(session, item, ReviewStatus.OBSOLETE, user_id=None, note=reason)
-    return len(items)
+async def _close(session: AsyncSession, query, reason: str) -> list[str]:
+    """Close the entries of ``query`` as obsolete in sets: their rows are locked in the order
+    of their IDs, and the counters are updated once; returns their subject IDs."""
+    columns = (
+        ReviewItem.id,
+        ReviewItem.subject_id,
+        ReviewItem.type,
+        ReviewItem.origin,
+        ReviewItem.confidence,
+        ReviewItem.status,
+    )
+    query = query.with_only_columns(*columns).order_by(None).order_by(ReviewItem.id)
+    found = (await session.execute(query.with_for_update())).all()
+    if not found:
+        return []
+    now = utcnow()
+    deltas: dict[tuple, int] = {}
+    for start in range(0, len(found), INSERT_BATCH):
+        batch = found[start : start + INSERT_BATCH]
+        ids = [row.id for row in batch]
+        await session.execute(
+            update(ReviewItem)
+            .where(ReviewItem.id.in_(ids))
+            .values(status=ReviewStatus.OBSOLETE, note=reason, decided_by=None, decided_at=now)
+        )
+        for row in batch:
+            key = (row.type, row.origin, row.confidence)
+            deltas[(*key, row.status)] = deltas.get((*key, row.status), 0) - 1
+            closed = (*key, ReviewStatus.OBSOLETE)
+            deltas[closed] = deltas.get(closed, 0) + 1
+        await record_changes(
+            session,
+            entity_type=ITEM,
+            entity_ids=ids,
+            operation=ChangeOperation.UPDATE,
+            scope=ChangeScope.SHARED,
+        )
+        await record_audits(
+            session,
+            entity_type=ITEM,
+            entries=[
+                (
+                    row.id,
+                    {
+                        "status": [row.status.value, ReviewStatus.OBSOLETE.value],
+                        "note": reason,
+                    },
+                )
+                for row in batch
+            ],
+            action=f"review_{ReviewStatus.OBSOLETE.value}",
+            user_id=None,
+        )
+    await _count_all(session, deltas)
+    return [row.subject_id for row in found]
 
 
 def _undecided(type_: ReviewType):
@@ -480,10 +540,23 @@ def _undecided(type_: ReviewType):
     )
 
 
+async def lock_source(session: AsyncSession, type_: ReviewType, source: str) -> set[str]:
+    """Lock the open and deferred entries of one source and return their subject IDs: for
+    a caller that locks subjects before it closes them with ``close_source``."""
+    query = (
+        _undecided(type_)
+        .where(ReviewItem.group_source == source)
+        .with_only_columns(ReviewItem.subject_id, ReviewItem.id)
+        .order_by(ReviewItem.id)
+        .with_for_update()
+    )
+    return {row.subject_id for row in await session.execute(query)}
+
+
 async def close_source(session: AsyncSession, type_: ReviewType, source: str, reason: str) -> int:
     """Close the open and deferred entries of one source (the publisher of work assignments)."""
-    query = _undecided(type_).where(ReviewItem.group_source == source).order_by(ReviewItem.id)
-    return await _close(session, query, reason)
+    query = _undecided(type_).where(ReviewItem.group_source == source)
+    return len(await _close(session, query, reason))
 
 
 async def close_suggestion(
@@ -491,7 +564,8 @@ async def close_suggestion(
 ) -> int:
     """Close the open or deferred entry with this suppression (as given to ``Proposal``)."""
     key = _suppression_key(type_, suppression)
-    return await _close(session, _undecided(type_).where(ReviewItem.suppression_key == key), reason)
+    query = _undecided(type_).where(ReviewItem.suppression_key == key)
+    return len(await _close(session, query, reason))
 
 
 async def lock_subject(session: AsyncSession, subject_type: str, subject_id: Any) -> None:

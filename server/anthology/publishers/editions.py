@@ -1,9 +1,10 @@
 """Publications and which works they are editions of (spec: publishers, Editions of works).
 
 A publication is one product of a publisher, recognised again by its link, else its order
-number. A link to a work is ``linked`` (the publication is an edition of it), or remembers
-that a person unlinked or rejected it. Every change that an edition shows is recorded as
-``work_edition``; changes that the search finds by also as a change of the work.
+number; a product of a catalogue file by what its row holds (``Hit.key``). A link to a work is
+``linked`` (the publication is an edition of it), or remembers that a person unlinked or
+rejected it. Every change that an edition shows is recorded as ``work_edition``; changes that
+the search finds by also as a change of the work.
 """
 
 import hashlib
@@ -23,13 +24,15 @@ from anthology.core.changes import (
     record_changes,
 )
 from anthology.publishers.adapters.base import Hit
-from anthology.publishers.matching import WorkFacts
+from anthology.publishers.matching import WorkFacts, compared, title_hash
 from anthology.publishers.models import (
+    CatalogueProduct,
     LinkOrigin,
     LinkState,
     Publication,
     PublicationWork,
     Publisher,
+    PublisherCatalogue,
     PublisherSearch,
 )
 from anthology.review import service as review
@@ -54,6 +57,8 @@ class EditionError(Exception):
 
 def product_key(hit: Hit) -> str | None:
     """What a product is recognised by; None if the hit cannot be recognised again."""
+    if hit.key:
+        return hit.key
     for kind, value in (("link", hit.link), ("order", hit.order_number), ("ismn", hit.ismn)):
         if value:
             return hashlib.sha256(f"{kind}:{value}".encode()).hexdigest()
@@ -94,6 +99,64 @@ async def _works_of(session: AsyncSession, *conditions) -> list[uuid.UUID]:
 # --- publications ---------------------------------------------------------------------------
 
 
+def _same_persons(publication: Publication, hit: Hit) -> bool:
+    composer = compared(hit.composers[0]) if hit.composers else ""
+    arrangers = json.loads(publication.arrangers_json)
+    return compared(publication.composer) == composer and sorted(
+        map(compared, arrangers)
+    ) == sorted(map(compared, hit.arrangers))
+
+
+def _same_product(publication: Publication, hit: Hit) -> bool:
+    """With the same title: an equal order number, or one missing on a side while the persons
+    are equal."""
+    theirs, ours = compared(publication.order_number), compared(hit.order_number)
+    if theirs and ours:
+        return theirs == ours
+    return _same_persons(publication, hit)
+
+
+async def _find_of_file(
+    session: AsyncSession, publisher: Publisher, hit: Hit, key: str
+) -> Publication | None:
+    """A product of a catalogue file (``Hit.key``): by the key; else by the title among those
+    whose row is not in the file any more, if exactly one fits (a corrected name, a column
+    assigned later, a publisher that changed from its website to a file); else by the key
+    among those of a deleted publisher with the same name."""
+    own = Publication.publisher_id == publisher.id
+    found = await session.scalar(select(Publication).where(own, Publication.product_key == key))
+    if found is not None:
+        return found
+    in_file = (
+        select(CatalogueProduct.id)
+        .join(
+            PublisherCatalogue,
+            (PublisherCatalogue.publisher_id == CatalogueProduct.publisher_id)
+            & (PublisherCatalogue.generation == CatalogueProduct.generation),
+        )
+        .where(
+            CatalogueProduct.publisher_id == publisher.id,
+            CatalogueProduct.product_key == Publication.product_key,
+        )
+        .exists()
+    )
+    same_title = await session.scalars(
+        select(Publication)
+        .where(own, Publication.title_hash == title_hash(hit.title), ~in_file)
+        .order_by(Publication.id)
+    )
+    fitting = [publication for publication in same_title if _same_product(publication, hit)]
+    if len(fitting) == 1:
+        return fitting[0]
+    kept = await session.scalars(
+        select(Publication)
+        .where(Publication.publisher_id.is_(None), Publication.product_key == key)
+        .order_by(Publication.fetched_at.desc(), Publication.id)
+    )
+    name = compared(publisher.name)
+    return next((p for p in kept if compared(p.publisher_name) == name), None)
+
+
 async def _find(
     session: AsyncSession, publisher: Publisher, hit: Hit, key: str
 ) -> Publication | None:
@@ -122,8 +185,9 @@ async def store(
     session: AsyncSession, publisher: Publisher, hit: Hit, fetched_at: datetime
 ) -> tuple[Publication, str | None] | None:
     """Store or update the publication of a matching hit; only values the page gives are
-    written. Returns it with the key it had before if that changed, or None for a hit that
-    cannot be recognised again. The caller holds the lock of the publisher."""
+    written, of a row of a catalogue file all of them. Returns it with the key it had before
+    if that changed, or None for a hit that cannot be recognised again. The caller holds the
+    lock of the publisher."""
     key = product_key(hit)
     if key is None or not hit.title:
         return None
@@ -140,8 +204,14 @@ async def store(
         "iswc": hit.iswc,
         "link": hit.link,
     }
-    values = {name: value for name, value in values.items() if value not in (None, "")}
-    publication = await _find(session, publisher, hit, key)
+    if hit.key:
+        # A value removed from the file disappears from the edition.
+        values["arrangers_json"] = values["arrangers_json"] or "[]"
+        publication = await _find_of_file(session, publisher, hit, key)
+    else:
+        values = {name: value for name, value in values.items() if value not in (None, "")}
+        publication = await _find(session, publisher, hit, key)
+    values["title_hash"] = title_hash(hit.title)
     if publication is None:
         publication = Publication(
             id=uuid.uuid4(),
@@ -155,8 +225,9 @@ async def store(
         await session.flush()
         return publication, None
     previous = None
-    # A new link is the new key; without a link the key of the publication stays.
-    if hit.link and publication.product_key != key:
+    # A new link is the new key; without a link the key of the publication stays. A row of a
+    # catalogue file always gives the new key.
+    if (hit.key or hit.link) and publication.product_key != key:
         previous, publication.product_key = publication.product_key, key
     renamed = publication.publisher_name != publisher.name
     publication.publisher_id = publisher.id
@@ -309,6 +380,34 @@ async def renamed(session: AsyncSession, publisher: Publisher) -> None:
     await session.execute(update(Publication).where(own).values(publisher_name=publisher.name))
     await _editions_changed(session, ids)
     await works.touched(session, await _works_of(session, own))
+
+
+async def drop_foreign_links(
+    session: AsyncSession, publisher_id: uuid.UUID, leads_to_website
+) -> None:
+    """Remove the product links that do not lead to the website any more (spec: publishers,
+    Catalogue file); ``leads_to_website``: whether a link does."""
+    after = None
+    while True:
+        query = (
+            select(Publication.id, Publication.link)
+            .where(Publication.publisher_id == publisher_id, Publication.link.is_not(None))
+            .order_by(Publication.id)
+            .limit(500)
+        )
+        if after is not None:
+            query = query.where(Publication.id > after)
+        batch = (await session.execute(query)).all()
+        if not batch:
+            return
+        after = batch[-1].id
+        foreign = [row.id for row in batch if not leads_to_website(row.link)]
+        if not foreign:
+            continue
+        await session.execute(
+            update(Publication).where(Publication.id.in_(foreign)).values(link=None)
+        )
+        await _editions_changed(session, foreign)
 
 
 async def publisher_removed(session: AsyncSession, publisher_id: uuid.UUID) -> None:

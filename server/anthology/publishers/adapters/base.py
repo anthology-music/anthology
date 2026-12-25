@@ -71,6 +71,9 @@ class Hit:
     link: str | None = None
     # Field name -> the text it was read from.
     excerpts: dict[str, str] = field(default_factory=dict)
+    # What a product of a catalogue file is recognised by; set only by
+    # ``PublisherClient.catalogue``.
+    key: str | None = None
     # False when the adapter was meant to read a product page and got no product data: such a
     # hit is not matched. Not compared: a hit without any value is empty either way.
     complete: bool = field(default=True, compare=False)
@@ -79,15 +82,24 @@ class Hit:
 class PublisherAdapter(Protocol):
     interface_version: ClassVar[int]
     fields: ClassVar[Sequence[ConfigField]]
+    # Optional, False without it: the products come from a file an admin imports, the
+    # publisher's site is never queried.
+    reads_catalogue: ClassVar[bool]
 
-    def validate(self, config: dict[str, Any], website: Origin) -> dict[str, Any]:
-        """The configuration as it is stored; ``ConfigError`` with field and reason."""
+    def validate(self, config: dict[str, Any], website: Origin | None) -> dict[str, Any]:
+        """The configuration as it is stored; ``ConfigError`` with field and reason.
+        ``website`` is None only for an adapter that reads a catalogue."""
         ...
 
     async def search(self, client, config: dict[str, Any], query: Query, limit: int) -> list[Hit]:
         """The first ``limit`` results, in the order of the page; ``client`` is the
         publisher's ``PublisherClient``."""
         ...
+
+
+def reads_catalogue(adapter: object) -> bool:
+    """Whether ``adapter`` (None: not installed) takes its products from an imported file."""
+    return getattr(adapter, "reads_catalogue", False) is True
 
 
 def search_url(template: str, term: str) -> str:
