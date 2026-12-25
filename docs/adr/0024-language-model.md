@@ -1,6 +1,6 @@
 # ADR 0024: The operator chooses the language model
 
-- Status: Proposed (change `publisher-adapters-core-split`)
+- Status: Accepted
 - Date: 2026-12-25
 
 ## Context
