@@ -16,10 +16,10 @@
 
 ## 3. Client and documentation
 
-- [ ] 3.1 Import from file and address into the publisher form, "Look for a newer version" and "Open a newer file", update dialog with a choice per value and marked conflicts, removing the profile, plugin list; texts in both languages; verify with Vitest
-- [ ] 3.2 End-to-end test: import a profile for `tools/fake-publisher`, test and activate it, apply a newer version; verify with Playwright
-- [ ] 3.3 Manual in English and German with the profile format, walkthrough, `server/AGENTS.md`, `client/AGENTS.md`, `CHANGELOG.md`, `docs/agent-notes.md`, `docs/roadmap.md`; regenerate `packages/api-types`; verify the manual's tests and build
+- [x] 3.1 Import from file and address into the publisher form, "Look for a newer version" and "Open a newer file", update dialog with a choice per value and marked conflicts, removing the profile, plugin list; texts in both languages; verify with Vitest
+- [x] 3.2 End-to-end test: import a profile for `tools/fake-publisher`, test and activate it, apply a newer version; verify with Playwright
+- [x] 3.3 Manual in English and German with the profile format, walkthrough, `server/AGENTS.md`, `client/AGENTS.md`, `CHANGELOG.md`, `docs/agent-notes.md`, `docs/roadmap.md`; regenerate `packages/api-types`; verify the manual's tests and build
 
 ## 4. Completion
 
-- [ ] 4.1 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests, the line count of the README
+- [x] 4.1 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests

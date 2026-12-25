@@ -14,6 +14,7 @@ The server is configured with environment variables starting with `ANTHOLOGY_`. 
 | `ANTHOLOGY_MUSICBRAINZ_URL` | – | a local MusicBrainz mirror (no rate limit) |
 | `ANTHOLOGY_SOURCE_SERVICES` | – | URLs of source services, comma-separated |
 | `ANTHOLOGY_PUBLISHERS_PRIVATE_HOSTS` | – | hosts of [publishers](./publishers) that may have internal addresses (`host` or `host:port`, comma-separated); link-local addresses stay refused |
+| `ANTHOLOGY_PLUGINS_DIR` | `<data>/plugins` | folder of [publisher plugins](./publishers#plugins), read at the start of the server |
 | `ANTHOLOGY_RAUMFELD_HOSTS` | – | Raumfeld host addresses when discovery cannot find them |
 | `ANTHOLOGY_OUTPUT_MEDIA_URL` | – | the server's address as the speakers see it |
 | `ANTHOLOGY_TRANSCODE_CACHE_GB` | `20` | size of the transcode cache |

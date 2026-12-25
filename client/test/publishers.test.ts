@@ -31,6 +31,8 @@ const publisher = (overrides: Partial<Publisher> = {}): Publisher => ({
   terms_confirmed_by: null,
   terms_confirmed_at: null,
   last_queried_at: null,
+  profile_ref: null,
+  profile_url: null,
   ...overrides,
 });
 
@@ -46,6 +48,7 @@ const row = (overrides: Partial<PublisherRow> = {}): PublisherRow => ({
   last_queried_at: null,
   test_state: null,
   test_code: null,
+  profile_ref: null,
   ...overrides,
 });
 

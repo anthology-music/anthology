@@ -10,6 +10,7 @@
         @deleted="emit('closed')"
         @closed="emit('closed')"
       />
+      <PublisherProfile v-if="publisher.profile_ref" :publisher="publisher" @changed="load" />
       <PublisherTest :publisher="publisher" :test="test" @started="started" @settled="load" />
       <PublisherActivation :publisher="publisher" :test="test" @changed="load" />
     </template>
@@ -25,6 +26,7 @@ import { getServices } from '@/services';
 import type { Publisher, PublisherRow, TestResult } from '../publishers';
 import PublisherActivation from './PublisherActivation.vue';
 import PublisherEditor from './PublisherEditor.vue';
+import PublisherProfile from './PublisherProfile.vue';
 import PublisherTest from './PublisherTest.vue';
 
 /** One publisher: its settings, the test search and the activation. */

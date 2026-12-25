@@ -39,6 +39,65 @@ Benennst du einen Verlag um, heißt er auch an seinen Ausgaben so. **Löschen** 
 
 Ist der Adapter eines Verlags nicht mehr installiert, erscheint der Verlag als **Nicht verfügbar**.
 
+## Verlagsprofile
+
+Wer einen Verlag einmal eingerichtet hat, kann das Ergebnis als **Profil** weitergeben: eine kleine JSON-Datei mit Name, Land, Website, Adapter, dessen Konfiguration und den Anfragen pro Minute. Mit einem Profil brauchst du keine CSS-Selektoren zu kennen.
+
+Wähle **Profil importieren** und dann eine **Profildatei**, oder gib die **Adresse des Profils** ein und wähle **Profil lesen**. Das Profil füllt das Formular eines neuen Verlags aus. Prüfe die Werte, vor allem die Website, denn dorthin sendet Anthology seine Anfragen; ändere, was du willst, und wähle **Speichern**. Ein Profil aktiviert nichts: Teste den Verlag und bestätige seine Nutzungsbedingungen wie oben beschrieben. Anthology sagt dir, wenn ein anderer Verlag dasselbe Profil oder denselben Namen schon verwendet.
+
+<Screenshot name="publisher-import" alt="Das Formular eines neuen Verlags, aus einem Profil ausgefüllt" />
+
+Eine Adresse muss `https` sein. Interne Hosts werden nur gelesen, wenn du sie in `ANTHOLOGY_PUBLISHERS_PRIVATE_HOSTS` freigibst, siehe [Konfiguration](./configuration); nur für sie wird auch `http` angenommen. Eine Adresse kann ein Zugriffstoken enthalten: Administratoren sehen sie beim Verlag, und sie wird nicht protokolliert.
+
+### Neuere Versionen
+
+Ein Verlag merkt sich sein Profil und dessen Version. Anthology sucht nie von selbst nach neueren Versionen. Wähle unter **Profil** **Nach neuerer Version suchen** (wenn das Profil von einer Adresse kam) oder **Neuere Datei öffnen**. Dann siehst du jeden Wert, den die neuere Version ändert, mit dem aktuellen und dem neuen, und wählst, welche du übernimmst. Ein Wert, den du auch selbst geändert hast, ist als **Konflikt** markiert und bleibt, wenn du nicht den neuen wählst.
+
+<Screenshot name="publisher-update" alt="Die Änderungen einer neueren Version eines Profils" />
+
+**Übernehmen** ändert alle gewählten Werte oder keinen. Eine Änderung der Website, des Adapters oder seiner Konfiguration deaktiviert den Verlag, bis eine neue Testsuche erfolgreich ist. Ein Wert, den du nicht übernimmst, gilt von da an als deine eigene Änderung. **Profil entfernen** lässt den Verlag, wie er ist; danach kann nicht mehr nach einer neueren Version gesucht werden.
+
+### Das Profilformat
+
+Ein Profil ist ein JSON-Dokument von höchstens 64 KB:
+
+```json
+{
+  "format": 1,
+  "id": "example-music",
+  "version": 3,
+  "name": "Example Music",
+  "country": "CH",
+  "website": "https://example.com/",
+  "adapter_type": "html_selectors",
+  "adapter_config": {
+    "search_url": "https://example.com/search?q={query}",
+    "item": ".product",
+    "title": "h2",
+    "arranger": ".arranger",
+    "order_number": ".order-number",
+    "link": "h2 a"
+  },
+  "rate_limit_per_min": 6
+}
+```
+
+| Schlüssel | Inhalt |
+|---|---|
+| `format` | immer `1` |
+| `id` | die Kennung: Kleinbuchstaben, Ziffern und `-`, höchstens 64 Zeichen |
+| `version` | eine positive ganze Zahl; erhöhe sie bei jeder Änderung |
+| `name`, `country`, `website` | wie im Formular; `country` ist freiwillig |
+| `adapter_type` | `structured_data`, `html_selectors` oder der Adapter eines Plugins |
+| `adapter_config` | die Einstellungen des Adapters: `search_url`, bei HTML-Selektoren `item`, `title`, `composer`, `arranger`, `original`, `instrumentation`, `grade`, `duration`, `order_number`, `ismn`, `iswc`, `link` und `detail_…` für die Produktseite; bei strukturierten Daten wahlweise `result_link` |
+| `rate_limit_per_min` | 1 bis 60, ohne Angabe 6 |
+
+Andere Schlüssel werden abgelehnt.
+
+## Plugins
+
+Ein Verlag, dessen Website eine eigene Logik braucht, kann als **Plugin** kommen, ein Paket mit eigenem Adapter. Ein Plugin läuft im Server mit allen seinen Rechten, deshalb installiert es nur der Betreiber, auf dem Server und nicht in Anthology: siehe [Publisher plugins in der Installationsanleitung](https://github.com/anthology-music/anthology/blob/main/docs/install.md#publisher-plugins) (englisch). Gibt es Plugins, listet **Einstellungen › Verlage** sie mit Version, Lizenz und Status auf und sagt, warum eines nicht geladen werden konnte. Ein Verlag, dessen Plugin entfernt wurde, erscheint als **Nicht verfügbar**.
+
 ## Wenn eine Testsuche fehlschlägt
 
 | Meldung | Was du tun kannst |
