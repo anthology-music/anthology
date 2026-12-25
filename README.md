@@ -42,7 +42,7 @@ openspec list
 
 ### Lines of code
 
-Without blank lines, comments, documentation, configuration and generated code; updated before each pull request with `uv run tools/line-count/line_count.py`.
+Without blank lines, comments, documentation, configuration and generated code; updated before each release with `uv run tools/line-count/line_count.py`.
 
 <!-- line-count:start -->
 | Language | Files | Lines of code | of these in tests |
