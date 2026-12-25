@@ -122,6 +122,11 @@ red check does not prevent a merge):
 
 Require only these names, never a single job behind them such as `server-tests`.
 
+The server suite runs on SQLite and on PostgreSQL, each split into parts that run at the same time
+as jobs of their own (matrix in `server.yml`). Test files stay whole and are spread by their
+number of tests (`server/tests/parts.py`), so a new file needs no entry anywhere. To run one part
+locally: `uv run pytest --part 1/3`.
+
 ## Coverage
 
 CI measures the line coverage of the server (SQLite run; paths for PostgreSQL only are missing)
