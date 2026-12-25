@@ -5,7 +5,10 @@ use std::{
     fs,
     io::Write,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex, MutexGuard, PoisonError,
+    },
 };
 
 use reqwest::{Client, Url};
@@ -86,15 +89,39 @@ fn shortened(name: &str) -> String {
     format!("{}{extension}", &name[..end])
 }
 
+/// The temporary files of this process that are being written: quitting stops the downloads
+/// without running their clean-up, so it removes them itself.
+pub struct Partials(Mutex<Vec<PathBuf>>);
+
+pub static PARTIALS: Partials = Partials(Mutex::new(Vec::new()));
+
+impl Partials {
+    fn paths(&self) -> MutexGuard<'_, Vec<PathBuf>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn forget(&self, path: &Path) {
+        self.paths().retain(|other| other != path);
+    }
+
+    /// Delete them all; their downloads then fail.
+    pub fn remove(&self) {
+        for path in self.paths().drain(..) {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
 /// A temporary file next to the target; removed unless it is moved there.
-struct Partial {
+struct Partial<'a> {
+    all: &'a Partials,
     path: PathBuf,
     file: Option<fs::File>,
     done: bool,
 }
 
-impl Partial {
-    fn create(target: &Path) -> Result<Self, Failure> {
+impl<'a> Partial<'a> {
+    fn create(all: &'a Partials, target: &Path) -> Result<Self, Failure> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let path = target.with_file_name(format!(
             ".anthology-{}-{}.part",
@@ -106,7 +133,9 @@ impl Partial {
             .create_new(true)
             .open(&path)
             .map_err(|_| Failure::WRITE_FAILED)?;
+        all.paths().push(path.clone());
         Ok(Self {
+            all,
             path,
             file: Some(file),
             done: false,
@@ -125,21 +154,23 @@ impl Partial {
         drop(file);
         fs::rename(&self.path, target).map_err(|_| Failure::WRITE_FAILED)?;
         self.done = true;
+        self.all.forget(&self.path);
         Ok(())
     }
 }
 
-impl Drop for Partial {
+impl Drop for Partial<'_> {
     fn drop(&mut self) {
         if !self.done {
             drop(self.file.take());
             let _ = fs::remove_file(&self.path);
+            self.all.forget(&self.path);
         }
     }
 }
 
 pub fn save_bytes(target: &Path, bytes: &[u8]) -> Result<(), Failure> {
-    let mut partial = Partial::create(target)?;
+    let mut partial = Partial::create(&PARTIALS, target)?;
     partial.write(bytes)?;
     partial.finish(target)
 }
@@ -166,7 +197,7 @@ pub async fn fetch(
         return Err(Failure::HTTP_STATUS);
     }
     let total = response.content_length();
-    let mut partial = Partial::create(target)?;
+    let mut partial = Partial::create(&PARTIALS, target)?;
     let mut received = 0;
     progress(received, total);
     while let Some(chunk) = response

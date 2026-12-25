@@ -49,7 +49,7 @@ export const usePlayerStore = defineStore('player', () => {
   let stopListening: (() => void) | null = null;
   let reportTimer: ReturnType<typeof setInterval> | null = null;
   // The user wants sound: play what gets loaded (false after a reload: resume paused).
-  let wanted = false;
+  const intent = ref(false);
   let pendingSeek: number | null = null;
   const urls = new Map<string, SignedUrl>();
   const now = () => Date.now();
@@ -60,6 +60,11 @@ export const usePlayerStore = defineStore('player', () => {
   const current = computed(() => state.value?.current ?? null);
   /** The zone this device controls; null: it plays itself. */
   const outputZone = computed(() => state.value?.output_zone_id ?? null);
+  /**
+   * The user wants to hear sound from this device: also between two tracks, not when paused
+   * and not while a zone plays (spec: client-apps, Playback with a closed window).
+   */
+  const wanted = computed(() => intent.value && outputZone.value === null);
 
   function api() {
     return getServices().api;
@@ -132,7 +137,16 @@ export const usePlayerStore = defineStore('player', () => {
     reportTimer = null;
     if (remoteTimer) clearInterval(remoteTimer);
     remoteTimer = null;
+    intent.value = false;
     audio?.pause();
+  }
+
+  /** Before the client ends: silence this device and tell the server where it stopped. */
+  async function leave(): Promise<void> {
+    // A zone's queue is left as it is: the zone plays on.
+    const here = outputZone.value === null && loaded.value !== null && Boolean(audio?.src);
+    stop();
+    if (here) await report();
   }
 
   function onState(): void {
@@ -146,12 +160,14 @@ export const usePlayerStore = defineStore('player', () => {
     if (wasRemote) {
       // Playback came back to this device: load where the zone stopped, paused.
       loaded.value = null;
-      wanted = false;
+      intent.value = false;
       if (audio) audio.src = '';
     }
     const entry = row?.current_entry_id ?? null;
     if (entry === null) {
+      // The queue was emptied: there is nothing left to hear.
       if (loaded.value !== null) {
+        intent.value = false;
         audio?.pause();
         loaded.value = null;
       }
@@ -163,7 +179,7 @@ export const usePlayerStore = defineStore('player', () => {
   /** Show the zone's state; the audio of this device stays silent. */
   function remote(row: PlayQueueStateRow): void {
     if (audio && !audio.paused) audio.pause();
-    wanted = false;
+    intent.value = false;
     loaded.value = row.current_entry_id;
     playing.value = row.playing;
     positionMs.value = row.position_ms;
@@ -230,12 +246,12 @@ export const usePlayerStore = defineStore('player', () => {
     }
     pendingSeek = fromMs > 0 ? fromMs : null;
     element.src = serverUrl(url);
-    if (wanted) await element.play().catch(() => undefined);
+    if (intent.value) await element.play().catch(() => undefined);
   }
 
   /** Past an entry that cannot play: on to the next one while the user wants sound. */
   async function advance(): Promise<void> {
-    if (wanted) await step(1);
+    if (intent.value) await step(1);
   }
 
   async function step(by: 1 | -1): Promise<void> {
@@ -245,11 +261,15 @@ export const usePlayerStore = defineStore('player', () => {
     }
     // Where the current entry was left: it may complete a play (spec: personal-data).
     const { data } = await api().POST('/api/v1/playback/skip', {
-      body: { by, playing: wanted, position_ms: Math.round((audio?.currentTime ?? 0) * 1000) },
+      body: {
+        by,
+        playing: intent.value,
+        position_ms: Math.round((audio?.currentTime ?? 0) * 1000),
+      },
     });
     // At the end of the queue the server keeps the last entry and stops.
     if (by === 1 && data && data.current_entry_id === loaded.value) {
-      wanted = false;
+      intent.value = false;
       audio?.pause();
       if (audio) audio.currentTime = 0;
     }
@@ -262,7 +282,7 @@ export const usePlayerStore = defineStore('player', () => {
         current_entry_id: loaded.value,
         // Before the file is loaded, the position to resume at is still pending.
         position_ms: pendingSeek ?? Math.round((audio?.currentTime ?? 0) * 1000),
-        playing: wanted,
+        playing: intent.value,
       },
     });
   }
@@ -274,7 +294,7 @@ export const usePlayerStore = defineStore('player', () => {
       await command({ playing: true });
       return;
     }
-    wanted = true;
+    intent.value = true;
     const element = attach();
     if (loaded.value && problems.has(loaded.value)) {
       await advance();
@@ -290,7 +310,7 @@ export const usePlayerStore = defineStore('player', () => {
       await command({ playing: false });
       return;
     }
-    wanted = false;
+    intent.value = false;
     audio?.pause();
     await report();
   }
@@ -331,7 +351,7 @@ export const usePlayerStore = defineStore('player', () => {
 
   /** Hand this device's queue to a zone, or take it back (null; spec: Output picker). */
   async function selectOutput(zoneId: string | null): Promise<boolean> {
-    if (zoneId === null) wanted = false;
+    if (zoneId === null) intent.value = false;
     const { error, response } = await api().PUT('/api/v1/playback/output', {
       body: { zone_id: zoneId },
     });
@@ -346,7 +366,7 @@ export const usePlayerStore = defineStore('player', () => {
 
   async function startQueue(body: Schemas['StartIn']): Promise<void> {
     attach();
-    if (body.mode === undefined || body.mode === 'replace') wanted = true;
+    if (body.mode === undefined || body.mode === 'replace') intent.value = true;
     const { data } = await api().POST('/api/v1/playback/queue', { body });
     message.value = data?.shortened ? 'shortened' : null;
   }
@@ -358,7 +378,7 @@ export const usePlayerStore = defineStore('player', () => {
   const enqueue = (mode: 'next' | 'append', ids: string[]) => startQueue({ mode, ids });
 
   async function playEntry(entry: string): Promise<void> {
-    wanted = true;
+    intent.value = true;
     await api().PUT('/api/v1/playback/state', {
       body: { current_entry_id: entry, position_ms: 0, playing: true },
     });
@@ -399,6 +419,7 @@ export const usePlayerStore = defineStore('player', () => {
     state,
     current,
     outputZone,
+    wanted,
     loaded,
     playing,
     positionMs,
@@ -408,6 +429,7 @@ export const usePlayerStore = defineStore('player', () => {
     message,
     start,
     stop,
+    leave,
     play,
     pause,
     toggle,

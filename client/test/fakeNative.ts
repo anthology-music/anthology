@@ -1,5 +1,5 @@
 /**
- * The native side of the desktop app as the interface sees it: the commands and the event of
+ * The native side of the desktop app as the interface sees it: the commands and the events of
  * the app. It behaves as the Rust side promises, including the credential store that marks a
  * stored sign-in as invalid when it refuses to change it.
  */
@@ -38,7 +38,11 @@ export function fakeNative(initial: { server?: StoredServer | null; token?: stri
     checks: new Map<string, ServerCheck>(),
     save: { saved: true } as SaveOutcome,
     calls: [] as Invocation[],
-    listeners: new Set<Listener>(),
+    listeners: new Map<string, Set<Listener>>(),
+    /** The native side emits an event. */
+    emit: (event: string, payload?: unknown) => {
+      for (const listener of native.listeners.get(event) ?? []) listener({ payload });
+    },
     invoke: (command: string, args?: unknown, options?: unknown): Promise<unknown> => {
       native.calls.push({ command, args, options });
       try {
@@ -47,9 +51,10 @@ export function fakeNative(initial: { server?: StoredServer | null; token?: stri
         return Promise.reject(error as Error);
       }
     },
-    listen: (_event: string, listener: Listener) => {
-      native.listeners.add(listener);
-      return Promise.resolve(() => void native.listeners.delete(listener));
+    listen: (event: string, listener: Listener) => {
+      const listeners = native.listeners.get(event) ?? new Set<Listener>();
+      native.listeners.set(event, listeners.add(listener));
+      return Promise.resolve(() => void listeners.delete(listener));
     },
     /** The token the next start of the app would read. */
     storedToken: () =>
@@ -121,9 +126,7 @@ export function fakeNative(initial: { server?: StoredServer | null; token?: stri
                 (options as { headers: Record<string, string> }).headers['x-file-name']!,
               ));
         for (const progress of outcome.progress ?? []) {
-          for (const listener of native.listeners) {
-            listener({ payload: { id, name, ...progress } });
-          }
+          native.emit('download-progress', { id, name, ...progress });
         }
         if (outcome.code) refuse(outcome.code);
         return { saved: outcome.saved };

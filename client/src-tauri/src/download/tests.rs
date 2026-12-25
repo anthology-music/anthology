@@ -150,3 +150,24 @@ async fn redirects_and_error_statuses_save_nothing() {
         assert_eq!(server.requests().len(), 1);
     }
 }
+
+#[test]
+fn quitting_removes_the_temporary_files_being_written() {
+    let folder = TempDir::new("download-quit");
+    let target = folder.path().join("album.zip");
+    let partials = Partials(Mutex::new(Vec::new()));
+    let mut running = Partial::create(&partials, &target).unwrap();
+    running.write(b"half").unwrap();
+    let done = Partial::create(&partials, &folder.path().join("done.zip")).unwrap();
+    done.finish(&folder.path().join("done.zip")).unwrap();
+
+    partials.remove();
+
+    let left: Vec<_> = std::fs::read_dir(folder.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(left, ["done.zip"]);
+    // The download cannot put a half file under the chosen name any more.
+    assert!(running.finish(&target).is_err());
+}

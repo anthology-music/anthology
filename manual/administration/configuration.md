@@ -83,3 +83,5 @@ An existing collection can replace the library volume with a bind mount of a hos
 ## HTTPS and access from outside
 
 The server speaks plain HTTP on port 8400. For access beyond your network, put a reverse proxy with TLS in front (for example Caddy, Traefik or nginx) and forward WebSocket upgrades for `/api/v1/ws`. The server trusts `X-Forwarded-*` headers from `127.0.0.1` only; set `FORWARDED_ALLOW_IPS` to the proxy's address if it runs elsewhere.
+
+The [desktop app](/guide/desktop-app) connects over HTTPS to certificates its computer trusts; with an authority of your own, [add it there](/guide/desktop-app#a-certificate-of-your-own-authority).

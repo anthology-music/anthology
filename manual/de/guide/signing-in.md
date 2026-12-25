@@ -4,7 +4,7 @@
 
 <Screenshot name="sign-in" alt="Die Anmeldeseite" />
 
-In der Desktop-App nennt die Anmeldeseite auch den Server, mit dem du verbunden bist. Über **Server wechseln** verbindest du dich mit einem anderen.
+In der Desktop-App nennt die Anmeldeseite auch den Server, mit dem du verbunden bist. Über **Server wechseln** verbindest du dich mit einem anderen. Mehr dazu unter [Die Desktop-App](./desktop-app).
 
 Du bleibst auf diesem Gerät angemeldet. Zum Abmelden öffne das **Kontomenü** oben rechts und wähle **Abmelden**. Geräte, die du nicht mehr nutzt, meldest du unter **Einstellungen › Meine Geräte** ab.
 

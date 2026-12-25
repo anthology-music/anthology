@@ -30,3 +30,23 @@ def test_https_needs_the_flag_that_allows_changing_the_trust_store(
 
     assert check.main(["--app", str(TOOL), *arguments]) == 1
     assert "--modify-trust-store" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("anchors", "command"),
+    [
+        ("etc/pki/ca-trust/source/anchors", "update-ca-trust"),
+        ("etc/pki/trust/anchors", "update-ca-certificates"),
+        (None, "update-ca-certificates"),
+    ],
+)
+def test_the_trust_store_of_each_distribution(
+    tmp_path: Path, anchors: str | None, command: str
+) -> None:
+    if anchors:
+        (tmp_path / anchors).mkdir(parents=True)
+
+    folder, add, _ = check.linux_trust_store(tmp_path)
+
+    assert folder == (f"/{anchors}" if anchors else "/usr/local/share/ca-certificates")
+    assert add == [command]

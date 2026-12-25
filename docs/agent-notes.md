@@ -141,16 +141,12 @@ _Last updated: 2026-12-25_
   ADR 0024: client in `core/language_model.py`, adapter `language_model`,
   `tools/fake-language-model`, client, manual). It has never run against a real model: the trial
   by hand with one self-hosted and one hosted model is open (`docs/acceptance/checklist.md`, A5).
-- **Desktop app** (change `desktop-app`, three pull requests; no release between the first and
-  the third): the first (proof: CORS, bare shell, `tools/desktop-check`, workflow `desktop`,
-  licenses of the crates, ADR 0025) passes on Linux, Windows and macOS.
-  The maintainer adds `desktop checks` to the required checks.
-  The second (server page and change of the server, sign-in in the credential store, session with
-  "Server not reachable" for the web client too, downloads through Rust, WebDriver test in
-  `client/e2e/desktop/`) is implemented. Next: section 3 (closing, tray, packages, release).
+- **Desktop app** is implemented (archived change `desktop-app`, ADR 0025: server page, credential
+  store, tray, packages for Linux, Windows and macOS in every release). Its check by hand on the
+  three systems is open (`docs/acceptance/checklist.md`, A6), above all on Windows and macOS.
 - **Delivery of the apps through the server** (change `app-delivery`, agreed by the maintainer):
-  starts after the third pull request of `desktop-app` and should be done before the first
-  release with the app, or its first users have to update by hand.
+  is next. It should be done before the first release with the app, or its first users have to
+  update by hand.
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).
   `effective-quality-duplicate-checks` covers CD import and sources only; it waits for them.
 
@@ -167,6 +163,10 @@ _Last updated: 2026-12-25_
 
 - The dev box delegates only the `pids` cgroup, so `podman --memory` fails; limit cargo with
   `CARGO_BUILD_JOBS`.
+- Packages of the desktop app are built with `--config src-tauri/tauri.package.conf.json`; without
+  it they lack the license texts (`tools/desktop-check/linux.sh` shows the commands).
+- A candidate such as `0.2.0-rc.1` sorts after `0.2.0` as a `.deb`: apt sees the final version as
+  a downgrade.
 - The WebDriver test of the desktop app runs against the real server, but pull requests that change
   only the server do not start the workflow `desktop`; a break shows on `main`.
 - Web engines treat loopback as secure: what concerns plain HTTP from the desktop app has to be

@@ -88,7 +88,7 @@ update it when the state changes. Do not use a tool-specific memory for this rep
 | `covers` | `covers` |
 | `metadata-lookup` | `metadata_lookup` |
 | `offline` | `offline` |
-| `client-apps` | – (client only) |
+| `client-apps` | – (client only: `client/src/features/client-apps`, `client/src-tauri`) |
 
 Client feature folders use the same names (kebab-case) under `client/src/features/`.
 

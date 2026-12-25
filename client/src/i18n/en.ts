@@ -19,6 +19,7 @@ const en: typeof de = {
     live: 'Connected · live',
     reconnecting: 'Reconnecting',
     outdated: 'App outdated – please update',
+    serverOutdated: 'Server outdated – please update',
   },
   server: {
     title: 'Choose a server',
@@ -50,6 +51,20 @@ const en: typeof de = {
         'The server redirects from HTTPS to an unencrypted address. Therefore no connection is made.',
       blocked: 'The server answers, but your system blocks the connection.',
     },
+  },
+  tray: {
+    show: 'Show window',
+    play: 'Play',
+    pause: 'Pause',
+    next: 'Next track',
+    quit: 'Quit',
+  },
+  versions: {
+    appOlder: 'The app ({app}) is older than the server ({server}). Update the app.',
+    serverOlder:
+      'The server ({server}) is older than the app ({app}). The server should be updated.',
+    releases: 'Go to the releases',
+    dismiss: 'Dismiss the notice',
   },
   unreachable: {
     title: 'Server not reachable',
@@ -845,6 +860,8 @@ const en: typeof de = {
     server: 'Server',
     client: 'App',
     mismatch: 'differs from the server – reload the page',
+    appOlder: 'older than the server – update the app',
+    serverOlder: 'newer than the server – update the server',
     license: 'License',
     source: 'Source code',
     thirdParty: 'Licenses of the components used',

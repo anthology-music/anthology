@@ -1,7 +1,9 @@
 <template>
   <div class="connection" role="status" :data-state="state">
     <span class="connection__dot" aria-hidden="true" />
-    {{ t(`connection.${state}`) }}
+    {{
+      t(state === 'outdated' && serverOlder ? 'connection.serverOutdated' : `connection.${state}`)
+    }}
   </div>
 </template>
 
@@ -10,7 +12,14 @@ import { useI18n } from 'vue-i18n';
 
 import type { ConnectionState } from '@/sync/connection';
 
-withDefaults(defineProps<{ state?: ConnectionState }>(), { state: 'offline' });
+withDefaults(
+  defineProps<{
+    state?: ConnectionState;
+    /** A refused protocol is the server's fault: it is older than this client. */
+    serverOlder?: boolean;
+  }>(),
+  { state: 'offline' },
+);
 
 const { t } = useI18n();
 </script>

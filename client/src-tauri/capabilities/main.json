@@ -14,6 +14,10 @@
     "allow-save-url",
     "allow-save-bytes",
     "allow-web-data-clear",
+    "allow-tray-state",
+    "allow-window-hide",
+    "allow-window-show",
+    "allow-app-quit",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

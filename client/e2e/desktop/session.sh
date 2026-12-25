@@ -21,7 +21,8 @@ cd "$(dirname "$0")/../.."
 # The keyring's password protects nothing: the keyring lives as long as this test.
 # Not with `exec`: xvfb-run waits for a signal of its X server, which never arrives if it is the
 # first process of the container.
-xvfb-run -a dbus-run-session -- sh -eu -c '
+# A screen larger than the window: the default one squeezes texts to nothing.
+xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- sh -eu -c '
   printf container | gnome-keyring-daemon --unlock --components=secrets >/dev/null
   pulseaudio --start --exit-idle-time=-1
   pactl load-module module-null-sink >/dev/null

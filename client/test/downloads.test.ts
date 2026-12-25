@@ -190,7 +190,7 @@ describe('saving files in the desktop app', () => {
     await flushPromises();
     expect(wrapper.find('[data-testid="download-progress"]').exists()).toBe(false);
     expect(notice().text()).toContain('Die Datei wurde gespeichert.');
-    expect(native.listeners.size).toBe(0);
+    expect(native.listeners.get('download-progress')?.size).toBe(0);
   });
 
   it('keeps the progress of two downloads at once apart', async () => {
@@ -203,9 +203,7 @@ describe('saving files in the desktop app', () => {
       return new Promise((resolve) => running.set(id, () => resolve({ saved: true })));
     };
     const progress = (id: string, name: string, received: number) => {
-      for (const listener of native.listeners) {
-        listener({ payload: { id, name, received, total: 100 } });
-      }
+      native.emit('download-progress', { id, name, received, total: 100 });
     };
     const shown = () =>
       wrapper.findAll('[data-testid="download-progress"]').map((entry) => entry.text());

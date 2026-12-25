@@ -4,11 +4,13 @@ import { listen } from '@tauri-apps/api/event';
 
 import { type ServerRecord, desktopSessionStorage } from './desktopStorage';
 import {
+  type AppWindow,
   type Platform,
   type SaveResult,
   type ServerCheck,
   type ServerControl,
   type StoredServer,
+  type TrayAction,
   webPlatform,
 } from './platform';
 
@@ -56,6 +58,19 @@ async function result(answer: Promise<SaveAnswer>): Promise<SaveResult> {
   }
 }
 
+const appWindow: AppWindow = {
+  listen: async (handlers) => {
+    await Promise.all([
+      listen('close-requested', () => handlers.close()),
+      listen('quit-requested', () => handlers.quit()),
+      listen<{ action: TrayAction }>('tray-action', ({ payload }) => handlers.tray(payload.action)),
+    ]);
+  },
+  hide: () => invoke('window_hide'),
+  quit: () => invoke('app_quit'),
+  setTray: (state) => invoke('tray_state', { ...state }),
+};
+
 export async function desktopPlatform(): Promise<Platform> {
   // `tauri dev` uses the dev server, which proxies the API like in the browser.
   if (import.meta.env.DEV) return webPlatform;
@@ -80,6 +95,8 @@ export async function desktopPlatform(): Promise<Platform> {
     serverBase: () => server?.url ?? '',
     choosesServer: true,
     server: control,
+    appWindow,
+    appLicenses: import.meta.env.ANTHOLOGY_APP_LICENSES || null,
     sessionStorage: storage,
     signInKept: kept,
     describeDevice: () => ({

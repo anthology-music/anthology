@@ -1,9 +1,11 @@
 name: desktop
 
-# The desktop app (ADR 0025): lint, test, build and start it against the small server of
-# tools/desktop-check, over HTTPS and over plain HTTP. All three systems if the native part, the
-# platform layer, the check or this workflow changed; only Linux for other changes of the client.
-# Callable, so that a release can require it.
+# The desktop app (ADR 0025): lint, test, build, package and start it against the small server
+# of tools/desktop-check, over HTTPS and over plain HTTP. If the native part, the platform layer,
+# the check or this workflow changed (and always on main and for a release): on all three systems,
+# with the packages installed, the Linux ones in containers of four distributions. For other
+# changes of the client only a plain build on Linux. Callable: a release requires it (images.yml)
+# and takes the packages from its artifacts.
 
 on:
   push:
@@ -17,15 +19,17 @@ permissions:
 
 concurrency:
   group: desktop-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
+# GitHub-hosted standard runners only (see AGENTS.md, CI).
 jobs:
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       run: ${{ steps.changed.outputs.run }}
-      matrix: ${{ steps.matrix.outputs.matrix }}
+      # Packages and all three systems.
+      native: ${{ steps.native.outputs.run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,34 +57,56 @@ jobs:
             client/src-tauri/**
             client/src/platform/**
             tools/desktop-check/**
+            tools/licenses/generate.py
             .github/workflows/desktop.yml
 
-      - id: matrix
-        env:
-          NATIVE: ${{ steps.native.outputs.run }}
-        run: |
-          linux='{"system": "linux", "os": "ubuntu-latest"}'
-          others='{"system": "windows", "os": "windows-latest"}, {"system": "macos", "os": "macos-latest"}'
-          if [ "$NATIVE" = true ]; then systems="$linux, $others"; else systems="$linux"; fi
-          echo "matrix={\"include\": [$systems]}" >> "$GITHUB_OUTPUT"
+  # --- Linux: in the image of tools/desktop-check (Ubuntu 22.04, for its older glibc), as on a
+  # contributor's machine
 
-  build:
-    name: ${{ matrix.system }}
+  linux-lint:
+    name: linux lint and tests
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
-    # GitHub-hosted standard runners only (see AGENTS.md, CI)
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.0"
+          python-version: "3.12"
+
+      - name: Lint the check (ruff)
+        working-directory: server
+        run: |
+          uv run --frozen ruff check ../tools/desktop-check
+          uv run --frozen ruff format --check ../tools/desktop-check
+
+      - name: Cache of the Linux tests
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cache/desktop/cargo/registry
+            client/src-tauri/target
+          key: desktop-linux-lint-${{ hashFiles('client/src-tauri/Cargo.lock', 'client/src-tauri/rust-toolchain.toml', 'tools/desktop-check/Containerfile') }}
+          restore-keys: desktop-linux-lint-
+
+      - name: Build the image
+        run: docker build -t anthology-desktop -f tools/desktop-check/Containerfile tools/desktop-check
+
+      - name: Format, clippy and tests
+        run: docker run --rm -v "$PWD:/work" anthology-desktop /work/tools/desktop-check/linux.sh lint
+
+  linux:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # --- Linux: in the image of tools/desktop-check (Ubuntu 22.04), as on a contributor's machine
-
       - name: Cache of the Linux build
-        if: matrix.system == 'linux'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -88,67 +114,92 @@ jobs:
             .cache/desktop/pnpm-store
             .cache/desktop/uv-cache
             client/src-tauri/target
-          key: desktop-linux-${{ hashFiles('client/src-tauri/Cargo.lock', 'client/src-tauri/rust-toolchain.toml', 'tools/desktop-check/Containerfile') }}
-          restore-keys: desktop-linux-
+          key: desktop-linux-app-${{ hashFiles('client/src-tauri/Cargo.lock', 'client/src-tauri/rust-toolchain.toml', 'tools/desktop-check/Containerfile') }}
+          restore-keys: desktop-linux-app-
 
-      - name: Lint the check
-        if: matrix.system == 'linux'
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.13.0"
-          python-version: "3.12"
+      - name: Build the image
+        run: docker build -t anthology-desktop -f tools/desktop-check/Containerfile tools/desktop-check
 
-      - name: Lint the check (ruff)
-        if: matrix.system == 'linux'
-        working-directory: server
+      - name: Build, check and test the app
+        env:
+          BUNDLES: ${{ needs.changes.outputs.native == 'true' && 'deb,rpm' || '' }}
         run: |
-          uv run --frozen ruff check ../tools/desktop-check
-          uv run --frozen ruff format --check ../tools/desktop-check
+          docker run --rm -v "$PWD:/work" -e ANTHOLOGY_DESKTOP_BUNDLES="$BUNDLES" \
+            anthology-desktop /work/tools/desktop-check/linux.sh app
 
-      - name: Lint, test, build and check (Linux)
-        if: matrix.system == 'linux'
-        run: |
-          docker build -t anthology-desktop -f tools/desktop-check/Containerfile tools/desktop-check
-          docker run --rm -v "$PWD:/work" anthology-desktop /work/tools/desktop-check/linux.sh
-
-      # --- Windows and macOS: on the runner
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: matrix.system != 'linux'
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: matrix.system != 'linux'
+      - name: Upload the packages
+        if: needs.changes.outputs.native == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          node-version: 22
-          cache: pnpm
+          name: desktop-packages-linux
+          path: |
+            client/src-tauri/target/release/bundle/deb/*.deb
+            client/src-tauri/target/release/bundle/rpm/*.rpm
+          if-no-files-found: error
+          retention-days: 14
 
-      - name: Cache of the Rust build
-        if: matrix.system != 'linux'
+  # Each package, installed with what it declares and nothing else, then started.
+  install:
+    name: install on ${{ matrix.system }}
+    needs: [changes, linux]
+    if: needs.changes.outputs.native == 'true' && needs.changes.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: debian
+            image: docker.io/library/debian:13
+          - system: ubuntu
+            image: docker.io/library/ubuntu:24.04
+          - system: fedora
+            image: registry.fedoraproject.org/fedora:44
+          - system: opensuse
+            image: registry.opensuse.org/opensuse/leap:16.0
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-packages-linux
+          path: ${{ runner.temp }}/packages
+
+      - name: Install the package and start the installed app
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          docker run --rm -v "$PWD:/work:ro" -v "$RUNNER_TEMP/packages:/packages:ro" \
+            "$IMAGE" sh /work/tools/desktop-check/install.sh /packages
+
+  # --- Windows and macOS: on the runner
+
+  native-lint:
+    name: ${{ matrix.system }} lint and tests
+    needs: changes
+    if: needs.changes.outputs.native == 'true' && needs.changes.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: windows, os: windows-latest }
+          - { system: macos, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache of the Rust tests
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             client/src-tauri/target
-          key: desktop-${{ matrix.system }}-${{ hashFiles('client/src-tauri/Cargo.lock', 'client/src-tauri/rust-toolchain.toml') }}
-          restore-keys: desktop-${{ matrix.system }}-
+          key: desktop-${{ matrix.system }}-lint-${{ hashFiles('client/src-tauri/Cargo.lock', 'client/src-tauri/rust-toolchain.toml') }}
+          restore-keys: desktop-${{ matrix.system }}-lint-
 
-      - name: Install dependencies
-        if: matrix.system != 'linux'
-        run: pnpm install --frozen-lockfile
-
-      - name: Build the app (Windows)
-        if: matrix.system == 'windows'
-        working-directory: client
-        run: pnpm exec tauri build --no-bundle --ci -- --locked
-
-      # The bundle, not the bare binary: only it has the Info.plist that allows plain HTTP.
-      - name: Build the app (macOS)
-        if: matrix.system == 'macos'
-        working-directory: client
-        run: pnpm exec tauri build --bundles app --ci -- --locked
-
-      - name: Lint and test the native part
-        if: matrix.system != 'linux'
+      # Without the client: debug builds use the address of the dev server, not built files.
+      - name: Format, clippy and tests
         working-directory: client/src-tauri
         # bash stops at the first failing command; PowerShell would not.
         shell: bash
@@ -159,13 +210,98 @@ jobs:
           # Keychain and Credential Manager of the runner (Linux: see linux.sh).
           cargo test --locked -- --ignored the_system_store
 
-      - name: Check the app over HTTPS and HTTP, and against a server that refuses it
-        if: matrix.system != 'linux'
+  native-package:
+    name: ${{ matrix.system }} package
+    needs: changes
+    if: needs.changes.outputs.native == 'true' && needs.changes.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: windows, os: windows-latest }
+          - { system: macos, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Cache of the Rust build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            client/src-tauri/target
+          key: desktop-${{ matrix.system }}-package-${{ hashFiles('client/src-tauri/Cargo.lock', 'client/src-tauri/rust-toolchain.toml') }}
+          restore-keys: desktop-${{ matrix.system }}-package-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Shipped with every package (client/src-tauri/tauri.package.conf.json).
+      - name: Collect the license texts
         shell: bash
         env:
-          APP: >-
-            ${{ matrix.system == 'windows' && 'client/src-tauri/target/release/anthology.exe'
-            || 'client/src-tauri/target/release/bundle/macos/Anthology.app/Contents/MacOS/anthology' }}
+          PYTHON: ${{ matrix.system == 'windows' && 'python' || 'python3' }}
+        run: |
+          "$PYTHON" tools/licenses/generate.py \
+            --desktop-notices client/src-tauri/target/notices/THIRD_PARTY_NOTICES.txt
+
+      # The bundle folders are part of the cache: no package of an earlier version may stay.
+      - name: Build the installer (Windows, per user)
+        if: matrix.system == 'windows'
+        working-directory: client
+        shell: bash
+        run: |
+          rm -rf src-tauri/target/release/bundle
+          pnpm exec tauri build --bundles nsis --config src-tauri/tauri.package.conf.json --ci -- --locked
+
+      - name: Build the disk image (macOS, Intel and Apple processors)
+        if: matrix.system == 'macos'
+        working-directory: client
+        run: |
+          (cd src-tauri && rustup target add aarch64-apple-darwin x86_64-apple-darwin)
+          rm -rf src-tauri/target/universal-apple-darwin/release/bundle
+          pnpm exec tauri build --target universal-apple-darwin --bundles dmg \
+            --config src-tauri/tauri.package.conf.json --ci -- --locked
+
+      - name: Install silently (Windows)
+        if: matrix.system == 'windows'
+        shell: pwsh
+        run: |
+          $installer = Get-Item client/src-tauri/target/release/bundle/nsis/*-setup.exe
+          $process = Start-Process $installer.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "the installer ended with $($process.ExitCode)" }
+          # Per user: below the user's own folder.
+          $app = "$env:LOCALAPPDATA\Anthology\anthology.exe"
+          if (-not (Test-Path $app)) { throw "no app at $app" }
+          foreach ($file in 'LICENSE', 'THIRD_PARTY_LICENSES.md', 'THIRD_PARTY_NOTICES.txt') {
+            if (-not (Test-Path "$env:LOCALAPPDATA\Anthology\$file")) { throw "no $file installed" }
+          }
+          "APP=$app" >> $env:GITHUB_ENV
+
+      - name: Mount the disk image (macOS)
+        if: matrix.system == 'macos'
+        run: |
+          image=$(ls client/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg)
+          hdiutil attach "$image" -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg"
+          app="$RUNNER_TEMP/dmg/Anthology.app"
+          codesign --verify --deep --strict "$app"
+          lipo "$app/Contents/MacOS/anthology" -verify_arch x86_64 arm64
+          for file in LICENSE THIRD_PARTY_LICENSES.md THIRD_PARTY_NOTICES.txt; do
+            test -s "$app/Contents/Resources/$file"
+          done
+          echo "APP=$app/Contents/MacOS/anthology" >> "$GITHUB_ENV"
+
+      - name: Check the installed app over HTTPS and HTTP, and against a server that refuses it
+        shell: bash
+        env:
           PYTHON: ${{ matrix.system == 'windows' && 'python' || 'python3' }}
         run: |
           "$PYTHON" tools/desktop-check/check.py --app "$APP" --modify-trust-store
@@ -176,10 +312,18 @@ jobs:
             exit 1
           fi
 
+      - name: Upload the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-packages-${{ matrix.system }}
+          path: ${{ matrix.system == 'windows' && 'client/src-tauri/target/release/bundle/nsis/*-setup.exe' || 'client/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg' }}
+          if-no-files-found: error
+          retention-days: 14
+
   desktop-checks:
     # The name of the required status; keep it stable.
     name: desktop checks
-    needs: [changes, build]
+    needs: [changes, linux-lint, linux, install, native-lint, native-package]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -189,3 +333,5 @@ jobs:
       - uses: ./.github/actions/checks-passed
         with:
           needs: ${{ toJSON(needs) }}
+          skippable: >-
+            ${{ needs.changes.outputs.native != 'true' && 'install native-lint native-package' || '' }}

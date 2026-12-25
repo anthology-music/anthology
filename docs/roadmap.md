@@ -6,7 +6,7 @@ The order of work follows the milestones in `docs/concept/anthology-six-pager.md
 
 1. **Foundation** – server skeleton (`api`, `db`, `core`), jobs, users and devices with signed media URLs, tagger service, pod setup, sync protocol with progressive loading.
 2. **Core library** – managed and referenced originals, MusicBrainz identification, duplicate detection with effective quality, review list, library import, Streaming and Local views with listening and editing.
-3. **Sources and delivery** – generic source service interface and source services (separate repositories), format-aware transcoding, tagged downloads, Raumfeld output, desktop and mobile apps with offline storage.
+3. **Sources and delivery** – generic source service interface and source services (separate repositories), format-aware transcoding, tagged downloads, Raumfeld output, desktop and mobile apps with offline storage. Order of the rest (decided): the desktop app (change `desktop-app`), then offline content in it (change `offline-sync`), then the mobile apps; no offline content in the browser.
 4. **Works and more** – works, arrangements and medleys, publisher registry with generic adapters, profiles and catalogue files, LLM extractor, in-house CD ripper, video.
 5. **Sheet music** – storage and playback from MusicXML, recognition from PDFs with review, practice features.
 
@@ -33,6 +33,9 @@ Collected decisions to revisit or features deferred on purpose; each needs its o
 | Exporting a publisher as a profile, and attaching a profile to a publisher set up by hand | change `publisher-profiles` | |
 | Looking for newer profile versions on a schedule, and browsing a directory of profiles (`anthology-publishers`) | change `publisher-profiles` | today only an admin asks; a schedule would contact third parties unattended |
 | Offline video | change `offline-sync` | per-device resolution limit applies |
+| Automatic updates of the desktop app | change `desktop-app` | needs a signed update channel; today a notice says that app and server do not belong together |
+| Signing the desktop packages with paid certificates (Windows, macOS notarization) | change `desktop-app` | until then the systems warn, and Windows' Smart App Control blocks the app |
+| Desktop app: starting with the system, finding servers in the network, several servers side by side, AppImage and arm64 packages for Linux and Windows | change `desktop-app` | none specified |
 | Purchase stores as sources | `sources` spec (source service interface v1) | a separate source service per store |
 
 ## Open questions

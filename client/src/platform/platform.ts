@@ -58,11 +58,42 @@ export interface SaveProgress {
   total: number | null;
 }
 
+export interface TrayState {
+  /** There is something to play or pause. */
+  canPlay: boolean;
+  playing: boolean;
+  labels: { show: string; play: string; pause: string; next: string; quit: string };
+}
+
+export type TrayAction = 'playPause' | 'next';
+
+/**
+ * The window and the tray icon of an installed app (spec: client-apps, Playback with a closed
+ * window). "Show" is carried out by the app itself.
+ */
+export interface AppWindow {
+  listen(handlers: {
+    /** The user closes the window, which stays open until the client answers. */
+    close(): void;
+    /** The system or the tray asks the app to end. */
+    quit(): void;
+    tray(action: TrayAction): void;
+  }): Promise<void>;
+  /** Hide the window; the app keeps running. */
+  hide(): Promise<void>;
+  /** End the app at once: the client has finished its way out. */
+  quit(): Promise<void>;
+  setTray(state: TrayState): Promise<void>;
+}
+
 export interface Platform {
   /** Base of the server's addresses; empty if the client was loaded from the server. */
   serverBase(): string;
   readonly choosesServer: boolean;
   readonly server: ServerControl | null;
+  readonly appWindow: AppWindow | null;
+  /** The licenses of an installed app's own components (Markdown); null for the web client. */
+  readonly appLicenses: string | null;
   readonly sessionStorage: KeyValueStorage;
   /** False if the sign-in ends when the client is closed. */
   readonly signInKept: Ref<boolean>;
@@ -86,6 +117,8 @@ export const webPlatform: Platform = {
   serverBase: () => '',
   choosesServer: false,
   server: null,
+  appWindow: null,
+  appLicenses: null,
   sessionStorage: browserStorage,
   signInKept: ref(true),
   describeDevice,

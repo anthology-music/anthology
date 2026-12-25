@@ -1,16 +1,20 @@
 """Release helpers (change first-release; docs/releasing.md). Standard library only.
 
 - ``check <tag>``: the tag (``v0.1.0``) must equal the version of the server, the client, the API
-  types and the workspace; exits 1 otherwise.
+  types, the workspace and the desktop app (``Cargo.toml``, ``Cargo.lock``); exits 1 otherwise.
 - ``notes <version>``: the release notes, i.e. the version's section of ``CHANGELOG.md`` and, for a
   pre-release, the notice.
 - ``prerelease <version>``: prints ``true`` or ``false`` (below 1.0.0 or with a suffix).
-- ``package <version> <folder>``: the installation packages for Compose and Quadlet with the image
-  tags pinned to the version.
+- ``package <version> <folder> <desktop>``: everything the release page offers, into ``folder``:
+  the installation packages for Compose and Quadlet with the image tags pinned to the version, the
+  packages of the desktop app found below ``desktop`` (built by the workflow ``desktop``) under
+  their release names, and ``SHA256SUMS`` of all of them.
 """
 
+import hashlib
 import json
 import re
+import shutil
 import sys
 import tarfile
 import tempfile
@@ -23,7 +27,21 @@ VERSION_FILES = {
     "client/package.json": lambda text: json.loads(text)["version"],
     "packages/api-types/package.json": lambda text: json.loads(text)["version"],
     "package.json": lambda text: json.loads(text)["version"],
+    "client/src-tauri/Cargo.toml": lambda text: tomllib.loads(text)["package"]["version"],
+    "client/src-tauri/Cargo.lock": lambda text: next(
+        package["version"]
+        for package in tomllib.loads(text)["package"]
+        if package["name"] == "anthology"
+    ),
 }
+# The packages of the desktop app: how the build names them, and what the release page calls them.
+DESKTOP_PACKAGES = {
+    "*.deb": "anthology-desktop-{version}-linux-x86_64.deb",
+    "*.rpm": "anthology-desktop-{version}-linux-x86_64.rpm",
+    "*-setup.exe": "anthology-desktop-{version}-windows-x86_64-setup.exe",
+    "*.dmg": "anthology-desktop-{version}-macos-universal.dmg",
+}
+CHECKSUMS = "SHA256SUMS"
 # The images this repository publishes (optional services such as Audiveris keep their tags).
 IMAGE = re.compile(r"(ghcr\.io/anthology-music/anthology-(?:server|tagger)):latest")
 NOTICE = (
@@ -117,6 +135,38 @@ def package(version: str, folder: Path, root: Path = ROOT) -> list[Path]:
     return built
 
 
+def desktop_packages(version: str, source: Path, folder: Path) -> list[Path]:
+    """Copy the one package of each kind below ``source`` to ``folder``; a missing one, a second
+    one or one of another version stops the release."""
+    version = version.removeprefix("v")
+    copied = []
+    for pattern, name in DESKTOP_PACKAGES.items():
+        found = sorted(source.rglob(pattern))
+        if len(found) != 1 or version not in found[0].name:
+            names = ", ".join(path.name for path in found) or "none"
+            raise SystemExit(f"expected one {pattern} of {version} below {source}, found: {names}")
+        copied.append(Path(shutil.copyfile(found[0], folder / name.format(version=version))))
+    return copied
+
+
+def checksums(files: list[Path], folder: Path) -> Path:
+    """``SHA256SUMS`` in the format of ``sha256sum --check``."""
+    lines = []
+    for file in sorted(files):
+        with file.open("rb") as content:
+            lines.append(f"{hashlib.file_digest(content, 'sha256').hexdigest()}  {file.name}\n")
+    target = folder / CHECKSUMS
+    target.write_text("".join(lines))
+    return target
+
+
+def assets(version: str, folder: Path, desktop: Path, root: Path = ROOT) -> list[Path]:
+    """Every file the release page offers."""
+    files = package(version, folder, root)
+    files += desktop_packages(version, desktop, folder)
+    return [*files, checksums(files, folder)]
+
+
 def main(argv: list[str]) -> int:
     match argv:
         case ["check", tag]:
@@ -130,9 +180,9 @@ def main(argv: list[str]) -> int:
         case ["prerelease", version]:
             print("true" if prerelease(version) else "false")
             return 0
-        case ["package", version, folder]:
-            for archive in package(version, Path(folder)):
-                print(archive)
+        case ["package", version, folder, desktop]:
+            for file in assets(version, Path(folder), Path(desktop)):
+                print(file)
             return 0
     print(__doc__, file=sys.stderr)
     return 2

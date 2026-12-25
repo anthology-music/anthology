@@ -11,6 +11,10 @@ fn main() {
         "save_url",
         "save_bytes",
         "web_data_clear",
+        "tray_state",
+        "window_hide",
+        "window_show",
+        "app_quit",
     ];
     tauri_build::try_build(
         tauri_build::Attributes::new()

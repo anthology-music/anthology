@@ -23,7 +23,7 @@
         </nav>
 
         <div class="sidebar__footer">
-          <ConnectionState :state="sync.connection" />
+          <ConnectionState :state="sync.connection" :server-older="versions.older === 'server'" />
           <q-btn
             v-if="auth.user"
             flat
@@ -55,6 +55,7 @@
     </q-page-container>
 
     <q-footer v-if="auth.user" class="main-footer">
+      <VersionNotice />
       <SignInNotKept dismissible />
       <DownloadNotice />
       <PlayerBar />
@@ -70,6 +71,8 @@ import { useRouter } from 'vue-router';
 
 import ConnectionState from '@/components/ConnectionState.vue';
 import SignInNotKept from '@/features/client-apps/components/SignInNotKept.vue';
+import VersionNotice from '@/features/client-apps/components/VersionNotice.vue';
+import { useVersionStore } from '@/features/client-apps/versionStore';
 import DownloadNotice from '@/features/library/components/DownloadNotice.vue';
 import PlayerBar from '@/features/playback/components/PlayerBar.vue';
 import ReviewNavCount from '@/features/review/components/ReviewNavCount.vue';
@@ -79,6 +82,7 @@ import { useSyncStore } from '@/sync/store';
 const { t } = useI18n();
 const auth = useAuthStore();
 const sync = useSyncStore();
+const versions = useVersionStore();
 const router = useRouter();
 
 async function logout() {

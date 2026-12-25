@@ -3,6 +3,8 @@ name: images
 # Builds the images for amd64 and arm64, smoke-tests the installation with Docker Compose
 # and with Quadlet/systemd, and publishes to ghcr.io on main (edge, sha-*) and on v* tags.
 # Pull requests build and test only, with read-only permissions.
+# A v* tag also builds the packages of the desktop app (desktop.yml), before anything is
+# published: the release offers them.
 
 on:
   push:
@@ -93,6 +95,15 @@ jobs:
       - name: Check the version
         if: startsWith(github.ref, 'refs/tags/v')
         run: python3 tools/release/release.py check "$GITHUB_REF_NAME"
+
+  desktop:
+    # v* tags: the packages of the desktop app, built and checked on all three systems. A push
+    # to main runs desktop.yml on its own and publishes the images without it.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [version]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/desktop.yml
 
   build:
     # main and v* tags: push by digest; the manifests are created after the smoke tests.
@@ -233,8 +244,16 @@ jobs:
           needs: ${{ toJSON(needs) }}
 
   publish:
-    if: github.event_name == 'push'
-    needs: [build, smoke-compose, smoke-quadlet]
+    # Without a status function, a skipped `desktop` (main) would skip this job too; and a
+    # failed one (tags) has to stop it, so that no image of a failed release is published.
+    if: >-
+      !cancelled() && github.event_name == 'push' &&
+      needs.build.result == 'success' &&
+      needs.smoke-compose.result == 'success' &&
+      needs.smoke-quadlet.result == 'success' &&
+      (needs.desktop.result == 'success' ||
+      (needs.desktop.result == 'skipped' && !startsWith(github.ref, 'refs/tags/v')))
+    needs: [build, smoke-compose, smoke-quadlet, desktop]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -281,10 +300,13 @@ jobs:
             "ghcr.io/anthology-music/anthology-${{ matrix.image }}:${{ steps.meta.outputs.version }}"
 
   release:
-    # v* tags: the release page with the changelog section and the installation packages for
-    # Compose and Quadlet (images pinned to the release), after the images are published.
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [publish]
+    # v* tags: the release page with the changelog section, the installation packages for
+    # Compose and Quadlet (images pinned to the release), the packages of the desktop app and
+    # their checksums, after the images are published.
+    if: >-
+      !cancelled() && startsWith(github.ref, 'refs/tags/v') &&
+      needs.publish.result == 'success' && needs.desktop.result == 'success'
+    needs: [publish, desktop]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -292,13 +314,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Download the packages of the desktop app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: desktop-packages-*
+          path: ${{ runner.temp }}/desktop
+
       - name: Create the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
           python3 tools/release/release.py notes "$TAG" > "${{ runner.temp }}/notes.md"
-          python3 tools/release/release.py package "$TAG" "${{ runner.temp }}/packages"
+          python3 tools/release/release.py package "$TAG" "${{ runner.temp }}/assets" "${{ runner.temp }}/desktop"
           prerelease=""
           if [ "$(python3 tools/release/release.py prerelease "$TAG")" = true ]; then
             prerelease="--prerelease"
@@ -306,4 +334,4 @@ jobs:
           gh release create "$TAG" $prerelease \
             --title "Anthology ${TAG#v}" \
             --notes-file "${{ runner.temp }}/notes.md" \
-            "${{ runner.temp }}"/packages/*.tar.gz
+            "${{ runner.temp }}"/assets/*

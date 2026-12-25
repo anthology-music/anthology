@@ -7,16 +7,25 @@ inputs:
   needs:
     description: The `needs` context of the calling job as JSON; contains the job `changes`
     required: true
+  skippable:
+    description: >-
+      Jobs that this change does not need (space-separated): they may be skipped although others
+      ran. The caller decides from the outputs of `changes`; empty otherwise.
+    required: false
+    default: ""
 runs:
   using: composite
   steps:
     - shell: bash
       env:
         NEEDS: ${{ inputs.needs }}
+        SKIPPABLE: ${{ inputs.skippable }}
       run: |
         jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
-        jq -e '
+        jq -e --arg skippable "$SKIPPABLE" '
+          ($skippable | split(" ")) as $optional |
           .changes.result == "success" and
-          (.changes.outputs.run as $run | del(.changes) | length > 0 and all(.[];
-            .result == "success" or ($run == "false" and .result == "skipped")))
+          (.changes.outputs.run as $run | del(.changes) | to_entries | length > 0 and all(.[];
+            .value.result == "success" or (.value.result == "skipped" and
+              ($run == "false" or (.key | IN($optional[]))))))
         ' <<< "$NEEDS" > /dev/null || { echo "::error::Not all checks passed."; exit 1; }

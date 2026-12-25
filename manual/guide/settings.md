@@ -24,4 +24,4 @@ Editors see the **Identification (MusicBrainz)**, the **Quality analysis** and t
 
 <Screenshot name="about" alt="About Anthology with the versions and licenses" />
 
-If the app's version differs from the server's, reload the page.
+In the browser: if the app's version differs from the server's, reload the page. The [desktop app](./desktop-app) says instead which side to update if the two do not belong together, lists the licenses of its own components next to the server's, and shows under **Connected to** which server it uses.

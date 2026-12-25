@@ -108,6 +108,59 @@ publisher pages only (`tools/fake-publisher`, pages of kind `labelled` or `plain
 1. Run a test search, activate, search a work and compare the suggested values with the page.
 2. With Ollama, set the context length too small and check that the test search says so.
 
+### A6 Desktop app
+
+With the packages the workflow `desktop` built for the release commit. Do the steps once per
+system: Linux (`.deb` on Debian or Ubuntu, `.rpm` on Fedora or openSUSE), Windows and macOS
+(Intel and Apple processor if both are at hand). Name the systems nobody tried in the result. The
+manual's page "The desktop app" describes what the user sees.
+
+1. **Install:** compare the checksum (the release page or the workflow run's artifacts), install as
+   the manual says, including the warning of the unsigned package, start the app from the system's
+   menu and check the icon. On Windows no administrator is asked for. Note where the manual's
+   wording differs from the system's.
+2. **HTTPS:** connect to a server behind a reverse proxy with TLS. Play a track, look at covers,
+   watch a change from a second device arrive, download a track. Then use a certificate of an
+   authority the computer does not trust: the app names the certificate and does not connect, over
+   HTTP neither. Add the authority as the manual says and connect.
+
+   Only by hand: client-apps > Encrypted connection > Server over HTTPS – audio, images and downloads need the built app and a real server with a certificate; the package check covers only requests
+   Only by hand: client-apps > Encrypted connection > Certificate not trusted – the trust store and web engine of the system decide; the Rust tests of the server check cannot name scenarios
+
+3. **Credential store:** sign in, quit, start again and find yourself signed in; the store shows an
+   entry of Anthology and no file of the app contains it. Lock the store (or on Linux start without
+   a keyring service): the app says that the sign-in ends when it is closed.
+
+   Covers: client-apps > Safe storage of the sign-in > Restart
+   Covers: client-apps > Safe storage of the sign-in > No credential store
+
+4. **Media keys:** play, pause, next and previous with the keys of the keyboard or headset, also
+   with the window hidden; the system shows title and artist.
+5. **Tray and quitting:** close the window during playback and let several tracks follow each
+   other; use every entry of the tray menu in German and English; start the app again while its
+   window is hidden. Quit during playback from the tray and, on macOS, with Cmd+Q: playback stops,
+   and the next start resumes where it was. Shut the system down with the app running. Close the
+   window while nothing plays and while only a zone plays: the app ends.
+
+   Covers: client-apps > Playback with a closed window > Closing during playback
+   Covers: client-apps > One running app > Second start
+   Only by hand: client-apps > Playback with a closed window > Quitting from the tray – no automated test can choose an entry of the system's tray menu
+
+6. **Audio formats:** play a FLAC, MP3, AAC, ALAC, Opus, Vorbis, WAV and AIFF original; each
+   plays, directly or transcoded. Seek in each.
+7. **Save dialog and links:** download an album as zip and keep, then change, the suggested name;
+   cancel a dialog; cut the network during a download. Follow a link to a publisher's page.
+
+   Only by hand: client-apps > Saving files > Album as zip – the save dialog of the system cannot be driven by a test
+   Only by hand: client-apps > Saving files > Connection lost during a download – needs the native dialog and a broken connection; the Rust tests cannot name scenarios
+   Only by hand: client-apps > Links in the app > Page of a publisher – whether the system's browser opens and the app keeps its view shows only on the real system
+
+8. **Changing the server:** with covers seen and tracks played, change to another server: no list,
+   cover or audio of the previous one appears, also not after a restart, and the folders of the
+   web engine's cache hold none.
+
+   Covers: client-apps > Changing the server > Moving to another server
+
 ## After the release
 
 With the published packages and images.

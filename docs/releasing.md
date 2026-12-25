@@ -10,10 +10,14 @@ release is a pre-release.
 1. **Changelog:** move the entries of `## [Unreleased]` in `CHANGELOG.md` into a section
    `## [X.Y.Z] - YYYY-MM-DD` and add its link at the end.
 2. **Version:** set `X.Y.Z` in `server/pyproject.toml`, `client/package.json`,
-   `packages/api-types/package.json` and the root `package.json`; run `uv lock` in `server/` and
-   `pnpm install`. Check: `python3 tools/release/release.py check vX.Y.Z`.
+   `packages/api-types/package.json`, the root `package.json` and
+   `client/src-tauri/Cargo.toml`; run `uv lock` in `server/`, `pnpm install`, and
+   `cargo update --workspace` in `client/src-tauri/` (or edit the version of the package
+   `anthology` in `Cargo.lock`). Regenerate nothing else in `Cargo.lock`. Check: `python3 tools/release/release.py check vX.Y.Z`.
 3. **Third-party licenses:** `cd server && uv run python ../tools/licenses/generate.py --check`
    (CI runs it too) and review the hand-written sections 3 to 6 of `THIRD_PARTY_LICENSES.md`.
+   The packages of the desktop app collect their license texts when they are built; the log of
+   that step names the components that ship none (`no license file: …`).
 4. **Manual:** the user manual describes the release in English and German (it is published with
    the tag; see `manual/`).
 5. **Lines of code:** `uv run tools/line-count/line_count.py` updates the table in `README.md`.
@@ -27,13 +31,22 @@ release is a pre-release.
 
 The workflow `images` (`.github/workflows/images.yml`):
 
-1. checks that the tag equals the four versions (`version`), and stops otherwise;
-2. builds the server and tagger images for amd64 and arm64, smoke-tests them with Compose and
-   Quadlet, and publishes them as `X.Y.Z`, `X.Y` and `latest`;
-3. creates the GitHub release (`release`): the notes are the changelog section, with the
-   pre-release notice for pre-releases, and the assets are the installation packages
-   `anthology-X.Y.Z-compose.tar.gz` and `anthology-X.Y.Z-quadlet.tar.gz`
-   (`tools/release/release.py package`, images pinned to the release).
+1. checks that the tag equals the versions of server, client, workspace and desktop app
+   (`version`), and stops otherwise;
+2. builds the server and tagger images for amd64 and arm64 and smoke-tests them with Compose and
+   Quadlet, and at the same time builds the packages of the desktop app for Linux, Windows and
+   macOS and starts each installed one (`desktop`, `.github/workflows/desktop.yml`);
+3. only if all of that passed, publishes the images as `X.Y.Z`, `X.Y` and `latest`;
+4. creates the GitHub release (`release`): the notes are the changelog section, with the
+   pre-release notice for pre-releases. The assets (`tools/release/release.py package`) are
+   `anthology-X.Y.Z-compose.tar.gz` and `anthology-X.Y.Z-quadlet.tar.gz` (images pinned to the
+   release), the desktop app as `anthology-desktop-X.Y.Z-linux-x86_64.deb` and `.rpm`,
+   `anthology-desktop-X.Y.Z-windows-x86_64-setup.exe` and
+   `anthology-desktop-X.Y.Z-macos-universal.dmg`, and `SHA256SUMS` of all of them. The packages
+   are not signed (macOS: ad-hoc), so Windows and macOS warn when they are opened.
+
+If a job fails, nothing is published; fix the cause and run the failed jobs again (artifacts are
+kept for 14 days), or release the next version.
 
 ## After the release
 

@@ -137,3 +137,48 @@ def test_without_rust_the_other_sections_are_still_checked(
     # A change of the other sections is still noticed.
     monkeypatch.setattr(tool, "server_packages", lambda: [package("fastapi", "GPL-3.0")])
     assert tool.main(["--check"]) == 1
+
+
+def test_the_notices_of_the_desktop_app_carry_every_text_once(tmp_path: Path) -> None:
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "LICENSE-MIT").write_bytes(b"Copyright A\r\nThe MIT text\r\n")
+    (tmp_path / "b" / "LICENSES").mkdir(parents=True)
+    (tmp_path / "b" / "LICENSES" / "mit.txt").write_text("Copyright A\nThe MIT text\n")
+    (tmp_path / "b" / "NOTICE").write_text("Notice of B")
+    packages = [
+        tool.Package("a", "1.0", "MIT", "https://a.test", (tmp_path / "a" / "LICENSE-MIT",)),
+        tool.Package(
+            "b",
+            "2.0",
+            "MPL-2.0",
+            "https://b.test",
+            (tmp_path / "b" / "LICENSES", tmp_path / "b" / "NOTICE"),
+        ),
+        tool.Package("c", "3.0", "MIT", "https://c.test"),
+    ]
+
+    text, missing = tool.notices(packages)
+
+    assert missing == ["c 3.0"]
+    assert "- b 2.0: MPL-2.0, https://b.test" in text
+    assert text.count("The MIT text") == 1 and "Used by: a 1.0, b 2.0" in text
+    assert "Notice of B" in text
+    assert "== Components without a license file in their package ==\n\n- c 3.0" in text
+
+
+def test_the_notices_name_a_source_for_every_component(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(tool, "client_packages", lambda: [package("vue", "MIT")])
+    monkeypatch.setattr(tool, "desktop_packages", lambda: [package("tauri", "MIT")])
+    monkeypatch.setattr(tool, "server_packages", lambda: pytest.fail("not part of the app"))
+    target = tmp_path / "notices" / "THIRD_PARTY_NOTICES.txt"
+
+    assert tool.main(["--desktop-notices", str(target)]) == 0
+
+    text = target.read_text(encoding="utf-8")
+    assert "- vue 1.0: MIT, https://www.npmjs.com/package/vue/v/1.0" in text
+    assert "- tauri 1.0: MIT, https://crates.io/crates/tauri/1.0" in text
+    assert "no license file: tauri 1.0" in capsys.readouterr().err
+    monkeypatch.setattr(tool, "desktop_packages", lambda: None)
+    assert tool.main(["--desktop-notices", str(target)]) == 1

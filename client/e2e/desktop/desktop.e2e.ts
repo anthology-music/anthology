@@ -1,6 +1,7 @@
 /**
  * The built desktop app, driven by WebDriver (tauri-driver and WebKitWebDriver), against the
- * real server on SQLite with generated media. The steps build on each other.
+ * real server on SQLite with generated media. The steps build on each other. The window is
+ * closed and looked at through the X server (window.py).
  */
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -19,6 +20,7 @@ const SERVER_PORT = Number(process.env.ANTHOLOGY_E2E_SERVER_PORT ?? 8490);
 const DRIVER_PORT = 4444;
 const ADMIN = { name: 'Lukas', username: 'lukas', password: 'correct horse battery' };
 const WAIT_MS = 30_000;
+const WINDOW_TOOL = fileURLToPath(new URL('window.py', import.meta.url));
 const RESULTS =
   process.env.ANTHOLOGY_E2E_DESKTOP_RESULTS ?? join(ROOT, 'client/test-results/desktop');
 
@@ -179,6 +181,16 @@ async function quit(): Promise<void> {
   driver = undefined;
 }
 
+async function clickAlbum(title: string): Promise<void> {
+  const album = By.xpath(
+    `//a[starts-with(@data-testid, "release-")][.//span[normalize-space() = "${title}"]]`,
+  );
+  await until(`the album "${title}" is clicked`, async () => {
+    await driver!.findElement(album).click();
+    return true;
+  });
+}
+
 /** The first displayed element of the selector, once there is one. */
 function find(css: string): Promise<WebElement> {
   return until(`"${css}" is shown`, async () => {
@@ -213,8 +225,57 @@ function text(css: string, expected: RegExp): Promise<string> {
   });
 }
 
+/** The player's title, as the page holds it: WebDriver reads a shortened one as empty. */
+function playing(title: string): Promise<true> {
+  return until(`"${title}" is the track of the player`, async () => {
+    const read = await driver!.executeScript<string>(
+      `return document.querySelector('[data-testid="player-title"]')?.textContent?.trim() ?? ''`,
+    );
+    return read === title ? true : undefined;
+  });
+}
+
 async function shown(css: string): Promise<boolean> {
   return (await driver!.findElements(By.css(css))).length > 0;
+}
+
+/** `"visible"`, `"hidden"` or `"none"`; several windows are listed. */
+function windowState(): string {
+  return execFileSync('python3', [WINDOW_TOOL, 'state'], { encoding: 'utf8' }).trim();
+}
+
+/** As the window's close button does it. */
+function closeWindow(): void {
+  execFileSync('python3', [WINDOW_TOOL, 'close'], { stdio: 'inherit' });
+}
+
+function windowBecomes(state: string): Promise<true> {
+  return until(`the window is ${state}`, () =>
+    Promise.resolve(windowState() === state ? true : undefined),
+  );
+}
+
+/** The app as tauri-driver starts it, in the same folders and session. */
+const appEnvironment = {
+  ...process.env,
+  XDG_CONFIG_HOME: join(folder, 'config'),
+  XDG_CACHE_HOME: join(folder, 'cache'),
+};
+
+/** Starts the app once more; resolves with the exit code of that second process. */
+function secondStart(): Promise<number | null> {
+  return new Promise((resolve, reject) => {
+    const second = spawn(APP, [], { env: appEnvironment, stdio: 'inherit' });
+    const timer = setTimeout(() => {
+      second.kill('SIGKILL');
+      reject(new Error('the second app keeps running'));
+    }, WAIT_MS);
+    second.on('exit', (code) => {
+      clearTimeout(timer);
+      resolve(code);
+    });
+    second.on('error', reject);
+  });
 }
 
 function storedServer(): string | undefined {
@@ -238,11 +299,7 @@ describe('desktop app', () => {
     await startServer();
     await seed();
     // The app gets folders of its own; tauri-driver hands its environment on to it.
-    tauriDriver = start('tauri-driver', ['--port', String(DRIVER_PORT)], folder, {
-      ...process.env,
-      XDG_CONFIG_HOME: join(folder, 'config'),
-      XDG_CACHE_HOME: join(folder, 'cache'),
-    });
+    tauriDriver = start('tauri-driver', ['--port', String(DRIVER_PORT)], folder, appEnvironment);
     await until('tauri-driver is ready', async () =>
       (await fetch(`http://127.0.0.1:${DRIVER_PORT}/status`)).ok ? true : undefined,
     );
@@ -291,11 +348,40 @@ describe('desktop app', () => {
   });
 
   it('plays an album', async () => {
-    await click(ALBUM);
+    // The album with two tracks: the next test needs a following entry.
+    await clickAlbum('Kassette 1985');
     await click('[data-testid="play-release"]');
     await find('[data-testid="player-title"]');
     // The web engine plays the original: the position moves.
     await text('[data-testid="player-position"]', /^0:0[1-9]$/);
+  });
+
+  // @scenario client-apps > Playback with a closed window > Closing during playback
+  it('plays the following entry with a closed window', async () => {
+    await playing('Frühling');
+    closeWindow();
+    await windowBecomes('hidden');
+    // The end of a track, the next entry and its audio: all without a visible window.
+    await playing('Sommer');
+    await text('[data-testid="player-position"]', /^0:0[1-9]$/);
+    expect(windowState()).toBe('hidden');
+  });
+
+  // @scenario client-apps > Playback with a closed window > Playback ends while the window is hidden
+  // @scenario client-apps > One running app > Second start
+  it('stays when the queue ends and is shown by a second start', async () => {
+    await until('the queue ends', async () => {
+      const button = await driver!.findElement(By.css('[data-testid="player-toggle"]'));
+      return /^(Abspielen|Play)$/.test((await button.getAttribute('aria-label')) ?? '')
+        ? true
+        : undefined;
+    });
+    // Longer than a way out may take: the app does not end by itself.
+    await sleep(3_000);
+    expect(windowState()).toBe('hidden');
+
+    expect(await secondStart()).toBe(0);
+    await windowBecomes('visible');
   });
 
   // @scenario client-apps > Choosing the server > Server settings over HTTP
@@ -306,8 +392,12 @@ describe('desktop app', () => {
   });
 
   // @scenario client-apps > Safe storage of the sign-in > Restart
-  it('is still signed in after quitting and starting again', async () => {
-    await quit();
+  it('quits when closed without playback and is still signed in at the next start', async () => {
+    closeWindow();
+    await windowBecomes('none');
+    // The session of the ended app; WebDriver may complain that it is gone.
+    await quit().catch(() => undefined);
+    driver = undefined;
     await launch();
     await find(ALBUM);
     expect(await shown(PASSWORD)).toBe(false);

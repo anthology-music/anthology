@@ -170,6 +170,21 @@ def make_certificates(folder: Path, address: str, name: str) -> ssl.SSLContext:
     return context
 
 
+def linux_trust_store(root: Path = Path("/")) -> tuple[str, list[str], list[str]]:
+    """Where a distribution takes an authority from, and how to add and to forget it."""
+    # Fedora and its relatives.
+    if (root / "etc/pki/ca-trust/source/anchors").is_dir():
+        return "/etc/pki/ca-trust/source/anchors", ["update-ca-trust"], ["update-ca-trust"]
+    # openSUSE has Debian's command with folders of its own.
+    if (root / "etc/pki/trust/anchors").is_dir():
+        return "/etc/pki/trust/anchors", ["update-ca-certificates"], ["update-ca-certificates"]
+    return (
+        "/usr/local/share/ca-certificates",
+        ["update-ca-certificates"],
+        ["update-ca-certificates", "--fresh"],
+    )
+
+
 @contextlib.contextmanager
 def trusted(authority: Path, name: str) -> Iterator[None]:
     """Add the authority to the system's trust store and remove it afterwards."""
@@ -183,9 +198,10 @@ def trusted(authority: Path, name: str) -> Iterator[None]:
         remove = [["sudo", "-n", "security", "delete-certificate", "-c", name, keychain]]
     else:
         sudo = [] if os.geteuid() == 0 else ["sudo"]
-        target = "/usr/local/share/ca-certificates/anthology-desktop-check.crt"
-        add = [[*sudo, "cp", str(authority), target], [*sudo, "update-ca-certificates"]]
-        remove = [[*sudo, "rm", "-f", target], [*sudo, "update-ca-certificates", "--fresh"]]
+        folder, update, refresh = linux_trust_store()
+        target = f"{folder}/anthology-desktop-check.crt"
+        add = [[*sudo, "cp", str(authority), target], [*sudo, *update]]
+        remove = [[*sudo, "rm", "-f", target], [*sudo, *refresh]]
     try:
         for command in add:
             run(command)

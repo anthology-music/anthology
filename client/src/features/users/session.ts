@@ -43,6 +43,8 @@ export class AuthSession {
   private expiresAt = 0;
   private refreshing: Promise<void> | null = null;
   private retries = 0;
+  /** The latest write to the storage; the storage keeps the order. */
+  private writing: Promise<unknown> = Promise.resolve();
   /** Counts sign-outs: answers to requests of an older generation are dropped. */
   private generation = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -164,6 +166,12 @@ export class AuthSession {
     return this.accessTokenValue;
   }
 
+  /** Wait until a renewal on its way is stored: a lost new token signs the device out. */
+  async settled(): Promise<void> {
+    await this.refreshing?.catch(() => undefined);
+    await this.writing.catch(() => undefined);
+  }
+
   /** Exchange the refresh token; concurrent callers share one request. */
   refresh(): Promise<void> {
     if (this.refreshing) return this.refreshing;
@@ -229,6 +237,7 @@ export class AuthSession {
       this.storage.set(REFRESH_TOKEN, tokens.refresh_token),
       this.storage.set(DEVICE_ID, tokens.device_id),
     ]);
+    this.writing = stored;
     this.state.user = tokens.user;
     this.state.deviceId = tokens.device_id;
     this.schedule(this.expiresAt - this.now() - REFRESH_MARGIN_MS);
@@ -260,9 +269,11 @@ export class AuthSession {
     this.accessTokenValue = null;
     this.expiresAt = 0;
     const removed = this.storage.remove(REFRESH_TOKEN);
+    const done = Promise.resolve(removed);
+    this.writing = done;
     this.state.user = null;
     this.emit();
-    return Promise.resolve(removed);
+    return done;
   }
 
   private emit(): void {

@@ -13,6 +13,9 @@ their markers:
 AGPL, SSPL, EUPL) or an unknown license and is not listed with a reason in ``exceptions.toml``.
 A license with a choice (``MIT OR LGPL-2.1``) is fine if one of the choices is.
 ``--texts DIR`` copies every dependency's license files to ``DIR`` (the server image ships them).
+``--desktop-notices FILE`` only writes the license texts of the desktop app (client and crates)
+into one file, which every package of the app ships; a component without a license file is
+listed there, and on stderr, by name. It needs no server environment.
 
 Run it with the server environment's Python: ``cd server && uv run python ../tools/licenses/
 generate.py [--check] [--texts DIR]``. Standard library only.
@@ -26,6 +29,7 @@ import subprocess
 import sys
 import tomllib
 from dataclasses import dataclass
+from dataclasses import replace as replace_fields
 from importlib import metadata
 from pathlib import Path
 
@@ -146,7 +150,7 @@ def client_packages() -> list[Package]:
         [pnpm, "--filter", "client", "licenses", "list", "--prod", "--json"],
         cwd=ROOT,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
     ).stdout
     found: dict[tuple[str, str], Package] = {}
@@ -311,6 +315,76 @@ def collect(packages: list[Package], target: Path) -> None:
                 shutil.copyfile(file, folder / file.name)
 
 
+def license_texts(package: Package) -> list[str]:
+    """The texts of a package's license files; some keep them in a folder."""
+    files = [
+        file
+        for entry in package.files
+        for file in ([entry] if entry.is_file() else sorted(entry.rglob("*")))
+        if file.is_file()
+    ]
+    texts = [file.read_text(encoding="utf-8", errors="replace") for file in sorted(files)]
+    return [text.replace("\r\n", "\n").strip() for text in texts if text.strip()]
+
+
+def notices(packages: list[Package]) -> tuple[str, list[str]]:
+    """One readable file for ``packages``: every component with license and source, then each
+    license text once, under the components that ship it. Also returns the components without
+    a license file, which the file lists too."""
+    components, missing = [], []
+    texts: dict[str, list[str]] = {}
+    for package in packages:
+        name = f"{package.name} {package.version}"
+        components.append(f"- {name}: {package.license}, {package.url}")
+        found = license_texts(package)
+        if not found:
+            missing.append(name)
+        for text in dict.fromkeys(found):
+            texts.setdefault(text, []).append(name)
+    parts = [
+        "Third-party notices of the Anthology desktop app",
+        "",
+        "Anthology is under the MIT License (file LICENSE). The app contains the components",
+        "below. Those under the Mozilla Public License 2.0 are used unchanged; their source is",
+        "available at the address listed with them.",
+        "",
+        "== Components ==",
+        "",
+        *components,
+        "",
+        "== Components without a license file in their package ==",
+        "",
+        *([f"- {name}" for name in missing] or ["none"]),
+        "",
+        "== License texts ==",
+    ]
+    for text, names in texts.items():
+        parts += ["", "-" * 80, f"Used by: {', '.join(names)}", "-" * 80, "", text]
+    return "\n".join(parts) + "\n", missing
+
+
+def write_desktop_notices(target: Path) -> int:
+    crates_ = desktop_packages()
+    if crates_ is None:
+        print("cargo is needed for the notices of the desktop app", file=sys.stderr)
+        return 1
+    # Every component names where its source is, also without an address of its own.
+    npm = "https://www.npmjs.com/package/{}/v/{}"
+    cargo = "https://crates.io/crates/{}/{}"
+    components = [
+        replace_fields(package, url=package.url or page.format(package.name, package.version))
+        for page, packages in ((npm, client_packages()), (cargo, crates_))
+        for package in packages
+    ]
+    text, missing = notices(components)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    print(f"{len(components)} components in {target}")
+    for name in missing:
+        print(f"no license file: {name}", file=sys.stderr)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="fail instead of writing")
@@ -321,6 +395,11 @@ def main(argv: list[str] | None = None) -> int:
         help="only copy the server's license files to this folder (the image build)",
     )
     parser.add_argument(
+        "--desktop-notices",
+        type=Path,
+        help="only write the license texts of the desktop app into this file (the package build)",
+    )
+    parser.add_argument(
         "--require-desktop", action="store_true", help="fail if Rust is not installed (CI)"
     )
     options = parser.parse_args(argv)
@@ -328,6 +407,8 @@ def main(argv: list[str] | None = None) -> int:
     if options.server_texts:
         collect(server_packages(), options.server_texts)
         return 0
+    if options.desktop_notices:
+        return write_desktop_notices(options.desktop_notices)
     server, client, desktop = server_packages(), client_packages(), desktop_packages()
     current = FILE.read_text(encoding="utf-8")
     wanted = replace(replace(current, "server", table(server)), "client", table(client))
