@@ -47,14 +47,14 @@ Without blank lines, comments, documentation, configuration and generated code; 
 <!-- line-count:start -->
 | Language | Files | Lines of code | of these in tests |
 |---|---:|---:|---:|
-| Python | 338 | 44,124 | 14,262 |
-| Vue | 103 | 10,023 | 0 |
-| TypeScript | 100 | 9,452 | 5,346 |
+| Python | 338 | 44,130 | 14,268 |
+| Vue | 103 | 10,022 | 0 |
+| TypeScript | 100 | 9,454 | 5,346 |
 | JavaScript | 8 | 273 | 0 |
 | CSS | 3 | 225 | 0 |
 | Shell | 4 | 89 | 34 |
 | HTML | 1 | 13 | 0 |
-| **Total** | **557** | **64,199** | **19,642** |
+| **Total** | **557** | **64,206** | **19,648** |
 <!-- line-count:end -->
 
 ## Running
