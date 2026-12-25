@@ -137,6 +137,10 @@ The app SHALL compare its version with the server's and SHALL tell the user whic
 - **THEN** a notice says that the app is older and links to the releases
 - **AND** the app stays usable as long as the server accepts its protocol
 
+#### Scenario: App newer than the server
+- **WHEN** an app of version 0.3 connects to a server of version 0.2
+- **THEN** the notice says that the server is older, also if the server refuses the protocol
+
 ### Requirement: Packages of the desktop app
 Every release SHALL offer packages of the desktop app with their checksums: for Linux as `.deb` and `.rpm`, for Windows as an installer that needs no administrator, and for macOS for Intel and Apple processors. The packages SHALL contain no GPL-licensed code, and the app SHALL show the licenses of its components.
 

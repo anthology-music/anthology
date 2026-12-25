@@ -52,7 +52,7 @@ Starlette's `CORSMiddleware` in `server/anthology/api/` with exactly the two ori
 
 `serverUrl(path)` turns the server's relative paths into addresses. Places: `services.ts` (WebSocket, and `baseUrl` of `AuthSession` and `createApi`), `playback/store.ts` (`element.src`), `covers/grant.ts` (also the full image that `CoverGallery` opens in the browser), `library/downloads.ts`. `PlaylistPage.vue` and `downloads.ts` give up their own anchors for `saveBlob` and `saveUrl`; `session.ts` takes `describeDevice` from the platform. Lint rules (`no-restricted-imports`, `no-restricted-globals`, `no-restricted-properties` for `globalThis.location`) keep `@tauri-apps/*` and `location` inside `platform/`.
 
-The desktop implementation is loaded with a dynamic import only if the build says so (`ANTHOLOGY_TARGET=desktop`), so the web client contains no Tauri code. The desktop build uses hash routing and an output folder of its own (`dist/desktop`): the server image copies `dist/spa`. `tauri dev` uses the dev server with its existing proxy, so the origin list needs no development entry.
+The desktop implementation is loaded with a dynamic import only if the build says so (`ANTHOLOGY_TARGET=desktop`), so the web client contains no Tauri code. The desktop build uses hash routing and an output folder of its own (`dist/desktop`): the server image copies `dist/spa`. `tauri dev` uses the dev server with its existing proxy and an empty `serverBase()`, so the origin list needs no development entry.
 
 ### Server address
 
@@ -67,6 +67,7 @@ The desktop implementation is loaded with a dynamic import only if the build say
 | HTTPS: valid answer that is not Anthology's | "no Anthology server", no HTTP |
 | HTTPS: refused, no answer, or the port speaks no TLS | HTTP is tried |
 | Anthology's answer without `Access-Control-Allow-Origin` | the server is too old for the app (below 0.2.0) |
+| 502, 503 or 504 (a reverse proxy whose server restarts) | "not reachable", try again; no HTTP |
 | redirect | followed once, checked like an entered address, and the final origin is used; never from HTTPS to HTTP |
 
 - The web engine then asks the same address; only its success counts, because the interface uses it. If Rust succeeds and the web engine does not, the app says that the system blocks the connection. Rust and the web engine may judge certificates differently.
@@ -98,7 +99,7 @@ The services are singletons, and lists, signed URLs and timers of the old server
 Rust commands `secret_get/set/delete` on the `keyring-core` crate with the store crates for Secret Service, macOS Keychain and Windows Credential Manager. Rust forms the entry name from the configured server; the interface cannot name entries.
 
 - The desktop storage reads its value once before the app mounts; `set` and `remove` return promises, and `AuthSession` waits as described above. Only the refresh token is a secret.
-- No store available, or a write fails later (locked keychain): the old entry is deleted if possible, because presenting a replaced token would sign the device out; the token stays in memory, and sign-in page and settings say that the sign-in ends with the app. Never a plain file.
+- No store available, or a write fails later (locked keychain): the old entry is deleted if possible, because presenting a replaced token would sign the device out; the token stays in memory. A locked store may refuse the deletion too, also when signing out: then `server.json` gets the mark "stored sign-in is invalid" (no secret), the app ignores the entry while it is set, and the next successful write clears it. Sign-in page and settings say that the sign-in ends with the app. Never a plain file.
 - One instance only (`tauri-plugin-single-instance`): two would exchange the same refresh token and be signed out. A second start shows the window.
 
 ### Window and tray
@@ -118,7 +119,7 @@ Rust commands `secret_get/set/delete` on the `keyring-core` crate with the store
 
 ### Security
 
-- Capabilities: one window, local content only, no `remote` URLs, only these commands: `check_server`, `server_get/set`, `device_info`, `secret_get/set/delete`, `save_url`, `save_bytes`, `tray_state`, hide, show and quit. No shell, no general file access, asset protocol off.
+- Capabilities: one window, local content only, no `remote` URLs, only these commands: `check_server`, `server_get/set`, `device_info`, `secret_get/set/delete`, `save_url`, `save_bytes`, `tray_state`, hide, show and quit; the opener for `http(s)` addresses; and listening to the events for closing, tray and download progress. No shell, no general file access, asset protocol off.
 - CSP: scripts only from the app; `connect-src`, `img-src`, `media-src` allow `http:`, `https:`, `ws:`, `wss:`, `blob:`, because the server's address is the user's choice, and `connect-src` Tauri's own `ipc:` and `http://ipc.localhost`. Quasar needs inline style attributes: Tauri's nonces must not switch them off for `style-src`.
 - TLS: the system's trust store decides, in the web engine and in Rust (platform verifier). No option to ignore errors; the manual explains how to trust an own authority.
 
@@ -134,20 +135,20 @@ The app asks `/health` each time the sync connection opens and compares versions
 
 | System | Package | Notes |
 |---|---|---|
-| Linux x86_64 | `.deb`, `.rpm` | built on Ubuntu 22.04 for its older glibc; web engine, GStreamer plugins and tray library are declared as dependencies |
+| Linux x86_64 | `.deb`, `.rpm` | built on `ubuntu-latest` in an `ubuntu:22.04` container for its older glibc; web engine, GStreamer plugins and tray library are declared as dependencies |
 | Windows x86_64 | NSIS `.exe`, per user | no administrator needed |
 | macOS | `.dmg`, universal | ad-hoc signature (`signingIdentity: "-"`), required on Apple Silicon |
 
 No AppImage: it would have to bundle GStreamer with whatever plugins the build machine has, of unclear licenses (ADR 0004: no GPL code in the installer). `.rpm` dependencies are written as capabilities or alternatives that exist on Fedora and openSUSE, and both packages are installed in containers of these distributions in CI.
 
-The version comes from `client/package.json`; `release.py check` also covers `Cargo.toml` and `Cargo.lock`. The desktop workflow is callable (`workflow_call`); the job `release` in `images.yml` needs it, so a failed desktop build stops the release page. `release.py` assembles the packages and `SHA256SUMS`, which makes the list testable.
+The version comes from `client/package.json`; `release.py check` also covers `Cargo.toml` and `Cargo.lock`. The desktop workflow is callable (`workflow_call`); on tags the jobs `publish` and `release` in `images.yml` need it, so a failed desktop build stops the release before any image is published. `release.py` assembles the packages and `SHA256SUMS`, which makes the list testable.
 
 ### Checks in CI
 
 `tools/desktop-check/` (Python, standard library): a small server that answers `/api/v1/health` and `/api/v1/setup` like Anthology, with the server's CORS rule, and records requests. The check writes `server.json`, starts the built app and passes when the app asked for `/setup` from the expected origin. It runs twice, over HTTPS (with a test authority that the check adds to the runner's trust store) and over plain HTTP. This proves on every system that the package starts, the interface runs, and CORS and mixed content work, without a WebDriver (which macOS lacks).
 
 - **First task of the client part** is this check with a bare shell, which only reads `server.json` and passes the address on as the base of the services. If a system blocks plain HTTP from the app's origin (App Transport Security on macOS needs `NSAllowsArbitraryLoadsInWebContent` in `Info.plist`; WebKitGTK, WebView2's local network rules and adding a test authority on the macOS runner are to be proven), the design is revisited before anything else is built.
-- Linux: a WebDriver test (`client/e2e/desktop/`, a `.ts` file so that the traceability check reads it, not run by Playwright) with `tauri-driver`, a virtual display and an unlocked Secret Service against the real server: enter the address, sign in, play on with a hidden window, second start, restart and still be signed in.
+- Linux: a WebDriver test (`client/e2e/desktop/`, a `.ts` file so that the traceability check reads it, not run by Playwright but by Vitest with a configuration of its own and `selenium-webdriver`, Apache-2.0, development only) with `tauri-driver`, a virtual display and an unlocked Secret Service against the real server: enter the address, sign in, play on with a hidden window, second start, restart and still be signed in.
 - Rust tests and `tools/desktop-check` cannot name scenarios. What only they prove, or what needs a native dialog, is entered in the acceptance checklist as well (task 3.6).
 - Pull requests: one build job with a matrix that the job `changes` computes: all three systems if `client/src-tauri/**`, `client/src/platform/**`, `tools/desktop-check/**` or the workflow changed, only Linux for other changes of the client. The matrix job always runs, because `checks-passed` accepts a skipped job only if nothing was to be checked. Pushes to `main` build all.
 - Rust: `cargo fmt --check`, `clippy -D warnings`, `cargo test`.
@@ -175,6 +176,8 @@ One change, three pull requests; the change is archived with the last one.
 1. **Proof:** CORS, shell, package check on three systems, workflow, licenses, ADR 0025.
 2. **App:** session, platform layer, server, credential store, links, files, WebDriver test.
 3. **Desktop behavior and release:** tray and closing, versions, packages, release, manual, checklist.
+
+No release is tagged between the first and the third.
 
 ## Migration Plan
 
