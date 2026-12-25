@@ -1,10 +1,13 @@
-# Builds and checks the desktop app on Linux: Ubuntu 22.04 for its older glibc (the packages of a
+# Builds, checks and tests the desktop app on Linux: Ubuntu 22.04 for its older glibc (the packages of a
 # release are built in it too). CI and contributors use the same image, see linux.sh.
 FROM docker.io/library/ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential ca-certificates curl file openssl python3 xauth xvfb \
+      dbus gnome-keyring webkit2gtk-driver \
+      ffmpeg gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio \
+      pulseaudio pulseaudio-utils \
       libwebkit2gtk-4.1-dev librsvg2-dev libssl-dev \
  && rm -rf /var/lib/apt/lists/*
 
@@ -14,3 +17,10 @@ COPY --from=docker.io/library/rust:1.100.1-slim-bookworm /usr/local/cargo /usr/l
 ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/cargo/bin:$PATH
 RUN rustup component add clippy rustfmt \
  && npm install -g pnpm@12.11.2
+# For the WebDriver test (client/e2e/desktop/): the server's Python, and the driver that lets
+# WebDriver start the app.
+COPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /usr/local/bin/uv
+ENV UV_PYTHON_INSTALL_DIR=/usr/local/python UV_PYTHON_DOWNLOADS=manual
+RUN uv python install 3.12 \
+ && cargo install tauri-driver --version 2.2.0 --locked --jobs 4 --root /usr/local \
+ && rm -rf /usr/local/cargo/registry

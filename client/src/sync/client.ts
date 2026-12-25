@@ -65,6 +65,11 @@ export class SyncClient {
     this.ready.delete(subscription);
   }
 
+  /** Delete everything cached, e.g. when the client leaves its server. */
+  async discardCache(): Promise<void> {
+    await this.cache?.discard();
+  }
+
   private route(message: ServerMessage): void {
     if (message.type === 'error') {
       this.errors.push({ code: message.data.code, sub: message.sub });

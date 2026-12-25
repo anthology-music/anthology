@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import App from '@/App.vue';
 
+import { setPlatform, webPlatform } from '@/platform/platform';
+
 import { json, tokens } from './fakeServer';
 import type { FakeSocket } from './fakeSocket';
 import { welcome } from './fakeSocket';
@@ -115,6 +117,27 @@ describe('covers', () => {
     expect(placeholder.attributes('aria-label')).toBe('Cover von Album b (Nordlicht)');
     // One grant for every image of the list.
     expect(calls.filter((call) => call.path === '/api/v1/covers/grant')).toHaveLength(1);
+  });
+
+  it('loads images, also the full one, from the server the app belongs to', async () => {
+    setPlatform({ ...webPlatform, serverBase: () => 'https://music.example.org' });
+    const images = [{ id: 'g1', kind: 'back', position: 1, image_id: 'img2' }];
+    const { wrapper, socket } = await setup('/local/releases/a', 'listener', images);
+    await serve(socket, 'library.release', [release('a', 'img1')]);
+    const base = 'https://music.example.org/api/v1/media/images';
+
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="album-cover"] img').attributes('src')).toContain(
+        `${base}/img1/256?`,
+      ),
+    );
+    await wrapper.find('[data-testid="open-gallery"]').trigger('click');
+    await vi.waitFor(() => {
+      const full = document.body.querySelector('[data-testid="gallery-image-0"] a');
+      expect(full?.getAttribute('href')).toContain(`${base}/img2/full?`);
+      // In a new window, which the app hands to the system's browser.
+      expect(full?.getAttribute('target')).toBe('_blank');
+    });
   });
 
   it('uploads and removes the cover of an album', async () => {

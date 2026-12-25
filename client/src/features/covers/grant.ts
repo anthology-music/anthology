@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 
+import { serverUrl } from '@/platform/address';
 import { getServices } from '@/services';
 
 /** The grant is renewed when it expires within this time. */
@@ -52,7 +53,7 @@ export const useImageGrant = defineStore('imageGrant', () => {
       if (!current) return null;
     }
     const kind = format === 'jpeg' ? 'format=jpeg&' : '';
-    return `${current.prefix}/${imageId}/${size}?${kind}${current.query}`;
+    return serverUrl(`${current.prefix}/${imageId}/${size}?${kind}${current.query}`);
   }
 
   return { grant, url, refresh };

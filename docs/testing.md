@@ -9,7 +9,7 @@ the specs it proves (change `test-traceability`).
 |---|---|---|
 | Unit | a rule or calculation without database, network or app | `server/tests`, `services/tagger/tests`, `client/test` |
 | Integration | a domain through its API or streams, a view against a faked server, a contract between services, a performance budget of the server | `server/tests`, `services/tagger/tests`, `client/test` |
-| System | a user's way through the running application; an installation | `client/e2e`, `deploy/smoke-test.sh` |
+| System | a user's way through the running application; an installation | `client/e2e` (the desktop app on Linux: `client/e2e/desktop`, run by `tools/desktop-check/linux.sh`), `deploy/smoke-test.sh` |
 | Acceptance | the application with real devices and services | [checklist per release](acceptance/checklist.md), by a person |
 
 One level is usually enough: test a behavior where it is decided. Add a second level when the

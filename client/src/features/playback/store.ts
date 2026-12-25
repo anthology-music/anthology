@@ -2,6 +2,7 @@ import type { PlayQueueStateRow, Schemas } from '@anthology/api-types';
 import { defineStore } from 'pinia';
 import { computed, reactive, ref, shallowRef } from 'vue';
 
+import { serverUrl } from '@/platform/address';
 import { getServices } from '@/services';
 import type { Subscription } from '@/sync/subscription';
 
@@ -228,7 +229,7 @@ export const usePlayerStore = defineStore('player', () => {
       return;
     }
     pendingSeek = fromMs > 0 ? fromMs : null;
-    element.src = url;
+    element.src = serverUrl(url);
     if (wanted) await element.play().catch(() => undefined);
   }
 

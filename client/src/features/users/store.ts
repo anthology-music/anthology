@@ -2,7 +2,7 @@ import { defineStore } from 'pinia';
 
 import { getServices } from '@/services';
 
-import type { User } from './session';
+import type { RestoreResult, User } from './session';
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
@@ -25,13 +25,12 @@ export const useAuthStore = defineStore('auth', {
         this.deviceId = state.deviceId;
       });
     },
-    /** Restore the session once per app start (stored refresh token). */
-    async restore(): Promise<boolean> {
-      if (!this.restored) {
-        this.restored = true;
-        await getServices().session.restore();
-      }
-      return this.signedIn;
+    /** Restore the session once per app start; asked again until the server has answered. */
+    async restore(): Promise<RestoreResult> {
+      if (this.restored) return this.signedIn ? 'signed-in' : 'signed-out';
+      const result = await getServices().session.restore();
+      if (result !== 'unreachable') this.restored = true;
+      return result;
     },
     setupRequired: () => getServices().session.setupRequired(),
     setup: (account: { username: string; display_name: string; password: string }) =>

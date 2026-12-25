@@ -3,5 +3,18 @@
   "identifier": "main",
   "description": "The one window of the app, for the interface shipped with it only",
   "windows": ["main"],
-  "permissions": ["allow-server-get"]
+  "permissions": [
+    "allow-check-server",
+    "allow-server-get",
+    "allow-server-set",
+    "allow-device-info",
+    "allow-secret-get",
+    "allow-secret-set",
+    "allow-secret-delete",
+    "allow-save-url",
+    "allow-save-bytes",
+    "allow-web-data-clear",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
 }

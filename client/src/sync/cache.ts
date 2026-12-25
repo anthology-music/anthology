@@ -21,6 +21,7 @@ export interface CachedMeta {
 export class SyncCache extends Dexie {
   rows!: Table<CachedRow, [string, number]>;
   meta!: Table<CachedMeta, string>;
+  private discarded = false;
 
   constructor(name = 'anthology-sync') {
     super(name);
@@ -41,7 +42,27 @@ export class SyncCache extends Dexie {
       .toArray();
   }
 
+  /** Delete the cache; writes on their way end with it and none starts afterwards. */
+  async discard(): Promise<void> {
+    this.discarded = true;
+    this.close({ disableAutoOpen: true });
+    await Dexie.delete(this.name);
+  }
+
+  private async write(run: () => PromiseLike<unknown>): Promise<void> {
+    if (this.discarded) return;
+    try {
+      await run();
+    } catch (error) {
+      if (!this.discarded) throw error;
+    }
+  }
+
   async putMeta(meta: CachedMeta): Promise<void> {
+    await this.write(() => this.storeMeta(meta));
+  }
+
+  private async storeMeta(meta: CachedMeta): Promise<void> {
     await this.transaction('rw', this.meta, this.rows, async () => {
       await this.meta.put(meta);
       await this.rows
@@ -56,19 +77,23 @@ export class SyncCache extends Dexie {
     start: number,
     rows: { id: string; data: Record<string, unknown> }[],
   ) {
-    await this.rows.bulkPut(
-      rows.map((row, index) => ({ subKey, position: start + index, id: row.id, data: row.data })),
+    await this.write(() =>
+      this.rows.bulkPut(
+        rows.map((row, index) => ({ subKey, position: start + index, id: row.id, data: row.data })),
+      ),
     );
   }
 
   async putSeq(subKey: string, seq: number): Promise<void> {
-    await this.meta.update(subKey, { seq });
+    await this.write(() => this.meta.update(subKey, { seq }));
   }
 
   async clear(subKey: string): Promise<void> {
-    await this.transaction('rw', this.meta, this.rows, async () => {
-      await this.meta.delete(subKey);
-      await this.rows.where('subKey').equals(subKey).delete();
-    });
+    await this.write(() =>
+      this.transaction('rw', this.meta, this.rows, async () => {
+        await this.meta.delete(subKey);
+        await this.rows.where('subKey').equals(subKey).delete();
+      }),
+    );
   }
 }

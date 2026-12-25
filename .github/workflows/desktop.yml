@@ -86,6 +86,7 @@ jobs:
           path: |
             .cache/desktop/cargo/registry
             .cache/desktop/pnpm-store
+            .cache/desktop/uv-cache
             client/src-tauri/target
           key: desktop-linux-${{ hashFiles('client/src-tauri/Cargo.lock', 'client/src-tauri/rust-toolchain.toml', 'tools/desktop-check/Containerfile') }}
           restore-keys: desktop-linux-
@@ -155,6 +156,8 @@ jobs:
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
+          # Keychain and Credential Manager of the runner (Linux: see linux.sh).
+          cargo test --locked -- --ignored the_system_store
 
       - name: Check the app over HTTPS and HTTP, and against a server that refuses it
         if: matrix.system != 'linux'

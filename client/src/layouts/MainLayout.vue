@@ -55,6 +55,7 @@
     </q-page-container>
 
     <q-footer v-if="auth.user" class="main-footer">
+      <SignInNotKept dismissible />
       <DownloadNotice />
       <PlayerBar />
     </q-footer>
@@ -68,6 +69,7 @@ import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import ConnectionState from '@/components/ConnectionState.vue';
+import SignInNotKept from '@/features/client-apps/components/SignInNotKept.vue';
 import DownloadNotice from '@/features/library/components/DownloadNotice.vue';
 import PlayerBar from '@/features/playback/components/PlayerBar.vue';
 import ReviewNavCount from '@/features/review/components/ReviewNavCount.vue';

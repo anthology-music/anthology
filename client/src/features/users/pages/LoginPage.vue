@@ -30,6 +30,7 @@
       :loading="busy"
       :label="t('auth.login.submit')"
     />
+    <CurrentServer />
   </q-form>
 </template>
 
@@ -37,6 +38,8 @@
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
+
+import CurrentServer from '@/features/client-apps/components/CurrentServer.vue';
 
 import { AuthError } from '../session';
 import { useAuthStore } from '../store';

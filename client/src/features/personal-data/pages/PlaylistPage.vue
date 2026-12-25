@@ -141,6 +141,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
+import { useDownloadStore } from '@/features/library/downloads';
 import LibraryList from '@/features/library/components/LibraryList.vue';
 import MissingEntry from '@/features/library/components/MissingEntry.vue';
 import { formatDuration } from '@/features/library/format';
@@ -240,11 +241,7 @@ async function download(): Promise<void> {
     problem.value = 'failed';
     return;
   }
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = `${playlist.value?.name ?? 'playlist'}.m3u8`;
-  link.click();
-  URL.revokeObjectURL(link.href);
+  await useDownloadStore().saveBlob(blob, `${playlist.value?.name ?? 'playlist'}.m3u8`);
 }
 </script>
 

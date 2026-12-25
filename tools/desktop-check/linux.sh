@@ -29,6 +29,12 @@ cd src-tauri
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
+# The real credential store: a session bus and a Secret Service of this container only, its
+# keyring unlocked with a password that protects nothing.
+XDG_DATA_HOME="$(mktemp -d)" dbus-run-session -- sh -eu -c '
+  printf container | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+  timeout 300 cargo test --locked -- --ignored the_system_store
+'
 
 cd /work
 app=client/src-tauri/target/release/anthology
@@ -42,3 +48,5 @@ if [ "$status" -ne 3 ]; then
   exit 1
 fi
 echo "the check fails for a server that refuses the app, as it should"
+# The WebDriver test against the real server, with media generated for it.
+client/e2e/desktop/session.sh

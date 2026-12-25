@@ -30,6 +30,29 @@ export default defineConfigWithVueTs(
     },
   },
   {
+    // Only platform/ knows the platform (ADR 0025): the server may not be where the page is.
+    files: ['src/**/*.ts', 'src/**/*.vue'],
+    ignores: ['src/platform/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['@tauri-apps/*'], message: 'Use platform() (src/platform/).' }] },
+      ],
+      'no-restricted-globals': [
+        'error',
+        { name: 'location', message: 'Use src/platform/: the server may be elsewhere.' },
+      ],
+      'no-restricted-properties': [
+        'error',
+        ...['globalThis', 'window', 'document'].map((object) => ({
+          object,
+          property: 'location',
+          message: 'Use src/platform/: the server may be elsewhere.',
+        })),
+      ],
+    },
+  },
+  {
     files: ['test/**/*.ts', '*.config.ts', '*.config.js'],
     extends: [vueTsConfigs.disableTypeChecked],
   },

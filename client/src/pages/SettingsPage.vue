@@ -16,6 +16,7 @@
       <SupersededSettings v-if="auth.isAdmin" />
       <MaintenanceSettings v-if="auth.isAdmin" />
       <ServiceOverview v-if="auth.isAdmin" />
+      <ServerSettings v-if="platform().server" />
       <AboutSettings />
     </div>
   </q-page>
@@ -28,6 +29,7 @@ import AboutSettings from '@/components/AboutSettings.vue';
 import LanguageSettings from '@/components/LanguageSettings.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import ServiceOverview from '@/components/ServiceOverview.vue';
+import ServerSettings from '@/features/client-apps/components/ServerSettings.vue';
 import AdoptionSettings from '@/features/library/components/AdoptionSettings.vue';
 import SupersededSettings from '@/features/library/components/SupersededSettings.vue';
 import IdentificationSettings from '@/features/library/components/IdentificationSettings.vue';
@@ -41,6 +43,7 @@ import ChangeHistory from '@/features/tagging/components/ChangeHistory.vue';
 import MyDevices from '@/features/users/components/MyDevices.vue';
 import UserAdministration from '@/features/users/components/UserAdministration.vue';
 import { useAuthStore } from '@/features/users/store';
+import { platform } from '@/platform/platform';
 
 const { t } = useI18n();
 const auth = useAuthStore();

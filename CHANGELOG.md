@@ -8,6 +8,7 @@ All notable changes to Anthology are listed here. The format follows
 
 ### Added
 
+- **Server not reachable:** if the server does not answer when you open Anthology, a page says so and offers to try again; you stay signed in instead of being sent to the sign-in form. Signing out while the sign-in is being renewed now stays signed out.
 - **Works:**
   - originals, arrangements, medleys and adaptations with composers, lyricists and arrangers as persons, instrumentation, grade, duration and ISWC;
   - the originals of a medley in order, with play actions, and "Acquire" for originals missing from the library; recordings of a work; "Contained in";

@@ -47,6 +47,7 @@ export class SyncConnection {
   private attempts = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stopped = true;
+  private disposed = false;
   private readonly stateListeners = new Set<(state: ConnectionState) => void>();
   private readonly messageListeners = new Set<(message: ServerMessage) => void>();
   private readonly openListeners = new Set<() => void>();
@@ -74,8 +75,14 @@ export class SyncConnection {
     return () => this.openListeners.delete(listener);
   }
 
+  /** Stop for good: signing in again does not start this connection. */
+  dispose(): void {
+    this.disposed = true;
+    this.stop();
+  }
+
   start(): void {
-    if (!this.stopped) return;
+    if (!this.stopped || this.disposed) return;
     this.stopped = false;
     this.unsubscribeToken = this.options.tokens.onToken((token) => {
       if (this.stateValue === 'live') this.send({ type: 'auth', data: { token } });
