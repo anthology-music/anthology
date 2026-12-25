@@ -24,14 +24,14 @@ _None._
 
 ### Modified Capabilities
 
-- `publishers`: "Adapter types", "LLM adapter safeguards" and "Cost-aware fallback" become concrete; new requirements for the configuration of the model, its limits, reserved pages and products read by a model.
+- `publishers`: "Adapter types", "LLM adapter safeguards" and "Cost-aware fallback" become concrete; new requirements for the configuration of the model, its limits, slow models, test searches, reserved pages, terms of use and products read by a model; "Matching products", "Editions of works" and "Products confirmed by an identifier" get the exception for such products.
 
 ## Impact
 
 - **Domains:** publishers; review (origin `llm`); core (client of the language model).
 - **Depends on:** `publisher-catalogue-import` (attributes of adapters, `PublisherAccess.client`); implemented after it.
-- **Data model:** migration 0031: `publisher_extractions`, `language_model_usage`, `publisher_pages.mining_reserved`, review origin `llm`.
-- **API:** `GET /publishers/adapters` names the model and its host; hits say whether a model read them.
+- **Data model:** migration 0031: `publisher_extractions`, `language_model_usage`, `publisher_pages.mining_reserved`, `publications.from_model`, `publishers.confirmed_model_host`, review origin `llm`.
+- **API:** `GET /publishers/language-model` names the model and its host; hits say whether a model read them.
 - **Dependencies:** `anthropic` (license checked and recorded by the license report) for the Claude API; the OpenAI-compatible interface uses httpx.
 - **Docs:** ADR 0024, configuration and publishers pages of the manual, deployment files, roadmap.
 - **Non-functional requirements (2 s, 500,000 tracks):** not affected; the model is only asked in jobs.
