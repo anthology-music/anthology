@@ -2,14 +2,19 @@
 
 ## Why
 
-ADR 0001 puts publisher adapters into the separate `anthology-publishers` repository, and the publishers spec says the core works "without publisher searches" when that package is missing. But most adapter types in the spec are generic (structured data, HTML selectors, CSV/Excel import, LLM extractor) and contain nothing publisher-specific or legally risky. Moving them out would cripple the feature without reducing any risk.
+Some publishers offer neither structured data nor pages whose parts can be named with CSS selectors for long. For them a language model can read a product page as text and say what is the title, who arranged it and which grade it has. The publishers spec already describes this LLM extractor and its safeguards, but nothing is built: it was open which provider reads the pages (`docs/roadmap.md`). The maintainer decided: **the operator of an installation chooses between a self-hosted model and a hosted provider; without configuration the function is off.**
+
+This change began as the split between the core and `anthology-publishers` (ADR 0001 and 0011 amended, generic adapters in the core). The parts of that split are built by `publisher-registry`, `publisher-profiles` and `publisher-catalogue-import`; the LLM extractor is what remains.
 
 ## What Changes
 
-- The core SHALL contain the publisher registry, the publisher adapter interface and the generic adapter types: structured data (JSON-LD/microdata), configurable HTML selectors, CSV/Excel catalogue import and the LLM extractor. The registry, the interface and the first two adapter types came with `publisher-registry`; the catalogue import is the change `publisher-catalogue-import`. This change keeps the LLM extractor.
-- The LLM extractor SHALL be disabled until an LLM provider is configured (provider choice is a separate decision).
-- `anthology-publishers` SHALL contain only publisher-specific parts: code plugins and ready-made **publisher profiles** (configurations for the generic adapters).
-- Without `anthology-publishers`, publishers set up with generic adapters keep working; only publisher-specific plugins and profiles are missing.
+- The operator configures one language model for the installation: a server with an OpenAI-compatible interface (Ollama, vLLM, llama.cpp and others, also hosted ones) or the Claude API. ADR 0024 records this.
+- A new adapter "Language model" needs only a search URL. It reads structured data where a page has some and asks the model only for pages without.
+- Every value the model returns is checked: it has to stand in a passage that stands on the page. The model names neither addresses nor persons that are not in the text, has no tools, and gets nothing but the text of the page.
+- What a model read is always decided by a person, never linked by an identifier, and never overwrites an edition that is linked already.
+- Answers are stored, and requests to the model are limited per day.
+- Pages whose publisher reserves text and data mining (TDMRep) are not given to the model.
+- Admins see which model at which host reads the pages, and confirm the terms of use for this adapter separately.
 
 ## Capabilities
 
@@ -19,12 +24,14 @@ _None._
 
 ### Modified Capabilities
 
-- `publishers`: "Adapter types" states which adapters are part of the core and that the LLM extractor needs a configured provider; profiles and code plugins moved to the change `publisher-profiles`.
+- `publishers`: "Adapter types", "LLM adapter safeguards" and "Cost-aware fallback" become concrete; new requirements for the configuration of the model, its limits, reserved pages and products read by a model.
 
 ## Impact
 
-- **Domains:** publishers.
-- **Data model:** none (`Publisher.profileRef` is used by `publisher-profiles`).
-- **Docs:** ADR 0001 and ADR 0011 amended.
-- **Dependencies:** none new.
-- **Non-functional requirements (2 s, 500,000 tracks):** none.
+- **Domains:** publishers; review (origin `llm`); core (client of the language model).
+- **Depends on:** `publisher-catalogue-import` (attributes of adapters, `PublisherAccess.client`); implemented after it.
+- **Data model:** migration 0031: `publisher_extractions`, `language_model_usage`, `publisher_pages.mining_reserved`, review origin `llm`.
+- **API:** `GET /publishers/adapters` names the model and its host; hits say whether a model read them.
+- **Dependencies:** `anthropic` (license checked and recorded by the license report) for the Claude API; the OpenAI-compatible interface uses httpx.
+- **Docs:** ADR 0024, configuration and publishers pages of the manual, deployment files, roadmap.
+- **Non-functional requirements (2 s, 500,000 tracks):** not affected; the model is only asked in jobs.
