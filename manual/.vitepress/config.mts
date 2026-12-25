@@ -115,7 +115,11 @@ export default defineConfig({
   lastUpdated: false,
   srcExclude: ['README.md', 'walkthrough/**'],
   // The Source service API part includes docs/architecture/source-service-api.md.
-  vite: { server: { fs: { allow: ['..'] } } },
+  vite: {
+    server: { fs: { allow: ['..'] } },
+    // esbuild no longer rewrites destructuring for the old browsers of VitePress's default.
+    build: { target: 'es2022' },
+  },
   themeConfig: {
     socialLinks: [{ icon: 'github', link: repository }],
     search: { provider: 'local' },
