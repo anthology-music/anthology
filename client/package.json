@@ -33,7 +33,7 @@
     "@quasar/app-vite": "^3.10.4",
     "@quasar/vite-plugin": "^2.0.2",
     "@types/node": "^22.20.8",
-    "@vitejs/plugin-vue": "^6.1.1",
+    "@vitejs/plugin-vue": "^6.1.2",
     "@vitest/coverage-v8": "^5.1.2",
     "@vue/eslint-config-prettier": "^10.2.0",
     "@vue/eslint-config-typescript": "^14.9.0",
