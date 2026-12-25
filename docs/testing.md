@@ -123,6 +123,11 @@ red check does not prevent a merge):
 
 Require only these names, never a single job behind them such as `server-tests`.
 
+In Dependabot's pull requests the workflow `dependabot-licenses` commits the updated
+`THIRD_PARTY_LICENSES.md`. GitHub starts the checks of such a commit only after a maintainer
+selects "Approve workflows to run". A dependency whose license needs a decision is not committed:
+`license checks` stays red and names it.
+
 The server suite runs on SQLite and on PostgreSQL, each split into parts that run at the same time
 as jobs of their own (matrix in `server.yml`). Test files stay whole and are spread by their
 number of tests (`server/tests/parts.py`), so a new file needs no entry anywhere. To run one part
