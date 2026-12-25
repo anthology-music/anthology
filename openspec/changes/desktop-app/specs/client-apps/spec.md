@@ -33,6 +33,10 @@ The app SHALL ask for the address of the server before the first sign-in, SHALL 
 - **WHEN** an Anthology server answers that does not accept requests from the app
 - **THEN** the app says that the server has to be updated
 
+#### Scenario: Server settings over HTTP
+- **WHEN** a user of a server without encryption opens the server settings
+- **THEN** they show that the connection is not encrypted
+
 ### Requirement: Encrypted connection
 The app SHALL support HTTPS for everything it exchanges with the server: requests, the live connection, audio, images and downloads. It SHALL trust the certificates the operating system trusts, SHALL NOT offer to ignore certificate errors, and SHALL never change from an HTTPS address to HTTP by itself.
 
@@ -52,6 +56,14 @@ The app SHALL be connected to one server at a time. Changing it SHALL sign the d
 - **THEN** the app shows the sign-in of the new server
 - **AND** no lists of the previous server are shown or kept
 
+#### Scenario: Previous server not reachable
+- **WHEN** a user changes the server while the previous one cannot be reached
+- **THEN** the change succeeds and the stored sign-in of the previous server is removed
+
+#### Scenario: New server does not answer
+- **WHEN** the new address cannot be used
+- **THEN** the app stays connected and signed in to the previous server
+
 ### Requirement: Safe storage of the sign-in
 The app SHALL keep the sign-in only in the credential store of the operating system. If none is available, it SHALL keep the sign-in in memory only and SHALL tell the user.
 
@@ -63,6 +75,11 @@ The app SHALL keep the sign-in only in the credential store of the operating sys
 - **WHEN** a user signs in on a computer without a credential store
 - **THEN** the app says that the sign-in ends when the app is closed
 - **AND** the sign-in is not written to a file
+
+#### Scenario: Credential store fails later
+- **WHEN** the credential store refuses to store a renewed sign-in
+- **THEN** the user stays signed in and is told that the sign-in ends when the app is closed
+- **AND** the outdated sign-in is not used again
 
 ### Requirement: One running app
 Only one instance of the app SHALL run per user of the computer; starting it again SHALL show the window of the running one.
@@ -82,6 +99,10 @@ Closing the window while music plays on this computer SHALL hide the window and 
 - **WHEN** a user closes the window while nothing plays, or while only a zone plays
 - **THEN** the app quits and the zone plays on
 
+#### Scenario: Playback ends while the window is hidden
+- **WHEN** the queue ends or the user pauses while the window is hidden
+- **THEN** the app keeps running and can be shown again
+
 #### Scenario: Quitting from the tray
 - **WHEN** a user chooses "Quit" in the tray menu during playback
 - **THEN** playback stops, the position is stored and the app ends
@@ -99,6 +120,10 @@ The app SHALL ask where to save a download, SHALL show whether it succeeded, and
 #### Scenario: Album as zip
 - **WHEN** a user downloads an album in the app and chooses a folder
 - **THEN** the file is saved there under the suggested or changed name
+
+#### Scenario: Dialog cancelled
+- **WHEN** a user cancels the dialog
+- **THEN** nothing is saved and no failure is reported
 
 #### Scenario: Connection lost during a download
 - **WHEN** the connection breaks while a file is being saved

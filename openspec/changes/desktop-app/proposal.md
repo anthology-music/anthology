@@ -12,6 +12,7 @@ Anthology only runs in the browser. Offline content, CD import and playback that
 - The sign-in is kept in the operating system's credential store.
 - Music plays on when the window is closed; the app is then reachable through its tray icon or by starting it again.
 - Links open in the browser, downloads ask where to save.
+- The web client also gains a page "Server not reachable" that keeps the sign-in, instead of sending the user to the sign-in form.
 - The app names a server of another version instead of failing in odd places.
 - CI builds the packages and starts each one against a small test server; a release offers them unsigned, with checksums and without automatic updates (decided with the maintainer).
 - The open change `offline-sync` loses the browser: it follows in the desktop app after this change.
@@ -26,7 +27,7 @@ Not part of this change: offline content, CD import, import of folders of the PC
 
 ### Modified Capabilities
 
-- `users`: requests from the origins of the apps are accepted ("Origins of the apps" is added).
+- `users`: requests from the origins of the apps are accepted ("Origins of the apps" is added); clients tell "server not reachable" and "signed out" apart ("Server not reachable" is added, also for the web client).
 
 ## Impact
 

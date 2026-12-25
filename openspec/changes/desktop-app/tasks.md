@@ -1,41 +1,30 @@
 # Tasks
 
-## 1. Server
+## 1. Pull request 1: proof
 
-- [ ] 1.1 CORS for the fixed origins of the apps; verify with API tests for preflight, sign-in, an authorized request, an exposed file name, a foreign origin and a request without origin
+- [ ] 1.1 CORS for the fixed origins of the apps; verify with API tests for preflight, sign-in, an authorized request, an unhandled error, a foreign origin, a request without origin and a range request
+- [ ] 1.2 Tauri project in `client/src-tauri/` with capabilities, CSP and icons from `docs/design/`; the desktop build of the client (`ANTHOLOGY_TARGET=desktop`, hash routing, `dist/desktop`); verify that the web build contains no Tauri code and that Quasar's inline styles work under the CSP
+- [ ] 1.3 `tools/desktop-check/` and the callable workflow `desktop` with computed matrix and the gate job `desktop checks`; verify that it passes on Linux, Windows and macOS over HTTPS and over plain HTTP, and that it fails for an app whose origin the server does not allow. **Stop and revisit the design if a system blocks it**
+- [ ] 1.4 License tool for the crates (`cargo metadata`, choice with `OR`), section 3 and MPL-2.0 in `THIRD_PARTY_LICENSES.md`, workflow `licenses`, Dependabot for cargo; verify with tests of the tool
+- [ ] 1.5 ADR 0025 (amends ADR 0007), domain lists (`AGENTS.md`: client only; `openspec/config.yaml`), `client/AGENTS.md`, `docs/testing.md` (required check)
 
-## 2. Shell and proof
+## 2. Pull request 2: app
 
-- [ ] 2.1 Tauri project in `client/src-tauri/` with capabilities, CSP and icons from `docs/design/`; the desktop build of the client (`ANTHOLOGY_TARGET=desktop`, hash routing); verify that the web build contains no Tauri code
-- [ ] 2.2 `tools/desktop-check/` and the workflow `desktop` with builds and the check on Linux, Windows and macOS and the gate job `desktop checks`; verify that it passes on all three over HTTPS and over plain HTTP, and that it fails for an app whose origin the server does not allow. **Stop and revisit the design if a system blocks it**
+- [ ] 2.1 Session: three results, retry, generations, ordered writes, the page "Server not reachable" for the web client too; verify with Vitest for a rejected request, sign-out during a refresh, a removal after a pending write and several refreshes at once
+- [ ] 2.2 `Platform` with the web implementation, `serverUrl` at all places named in the design, lint rules; verify with the existing tests and a test per place with a server base
+- [ ] 2.3 Rust commands for credential store, configuration, device and server check, single instance; verify with `cargo test`: mock store, every row of the table in the design, trusted, untrusted and missing certificate
+- [ ] 2.4 Desktop session storage with a missing and a later failing credential store; verify with Vitest
+- [ ] 2.5 Server page, server settings, change of the server in the order of the design; verify with Vitest per scenario, with a real cache database and a write on its way
+- [ ] 2.6 Saving files with progress, success, cancel and failure; verify with `cargo test` against a local server (success, broken connection, redirect, refused path with `..` and encoded forms, unsafe name) and Vitest for the notice
+- [ ] 2.7 Links and navigation; verify with `cargo test` for the rule and Vitest for the links
+- [ ] 2.8 WebDriver test on Linux against the real server: address, sign-in, playback, second start, restart
 
-## 3. Platform layer
+## 3. Pull request 3: desktop behavior and release
 
-- [ ] 3.1 `Platform` with the web implementation, `serverUrl` at all places that use the server's paths, lint rules; verify with the existing tests and a test per place with a server base
-- [ ] 3.2 Rust commands for the credential store, the configuration and the server check, single instance; verify with `cargo test` against the stores' mock, and the server check against a trusted, an untrusted and a missing certificate
-- [ ] 3.3 Desktop session storage that is written before a new token is used, and the case without a credential store; verify with Vitest
-- [ ] 3.4 Saving files (Rust streaming, dialog, temporary file, only paths of the configured server); verify with `cargo test` against a local server: success, broken connection, redirect to another host, refused path, unsafe name
-- [ ] 3.5 Links and navigation; verify with `cargo test` for the rule and Vitest for the links
-
-## 4. Interface
-
-- [ ] 4.1 Server page, "Server not reachable", change of the server with removal of sign-in and cache, texts in both languages; verify with Vitest per scenario
-- [ ] 4.2 Closing, tray and quitting; verify with Vitest with the player store
-- [ ] 4.3 Version notice, server section and license list of the app in the settings; verify with Vitest
-- [ ] 4.4 WebDriver test on Linux against the real server: address, sign-in, playback, restart
-
-## 5. Packages and release
-
-- [ ] 5.1 `.deb`, `.rpm`, NSIS and universal `.dmg`; verify that the Linux packages install in containers of Debian, Ubuntu, Fedora and openSUSE
-- [ ] 5.2 License tool for `Cargo.lock` (section 3 of `THIRD_PARTY_LICENSES.md`, texts in the app) and its workflow paths; Dependabot for cargo
-- [ ] 5.3 Release workflow with packages and checksums, version check with `Cargo.toml`, `docs/releasing.md`; verify with the tests of `release.py`
-
-## 6. Documentation
-
-- [ ] 6.1 ADR 0025, domain lists (`AGENTS.md`, `openspec/config.yaml`), `client/AGENTS.md`, `docs/testing.md` (required check), roadmap, agent notes, `CHANGELOG.md`
-- [ ] 6.2 Manual in both languages: installing the app per system with the warnings of unsigned packages, checksums, server address, own certificates, tray
-- [ ] 6.3 Entry A6 in `docs/acceptance/checklist.md`: install, media keys, tray, audio formats and credential store per system
-
-## 7. Completion
-
-- [ ] 7.1 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests
+- [ ] 3.1 Closing, tray and quitting on one path; verify with Vitest with the player store, and in the WebDriver test that following entries play with a hidden window
+- [ ] 3.2 Version notice, text for a refused protocol, "About" and license list of the app; verify with Vitest for an older and a newer app
+- [ ] 3.3 `.deb`, `.rpm`, NSIS and universal `.dmg`; verify that the Linux packages install in containers of Debian, Ubuntu, Fedora and openSUSE
+- [ ] 3.4 Release with packages and checksums assembled by `release.py`, version check with `Cargo.toml` and `Cargo.lock`, `docs/releasing.md`; verify in `server/tests/test_release_tool.py`
+- [ ] 3.5 Manual in both languages: installing per system with the warnings of unsigned packages, checksums, server address, own certificates, tray (without screenshots of the app: the walkthrough runs in a browser); roadmap, agent notes, `CHANGELOG.md`
+- [ ] 3.6 Entry A6 in `docs/acceptance/checklist.md` per system: install, media keys, tray and quitting, audio formats, credential store, HTTPS; "Only by hand" with a reason for the scenarios that need a native dialog or tray
+- [ ] 3.7 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests
