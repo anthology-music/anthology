@@ -49,12 +49,12 @@ Without blank lines, comments, documentation, configuration and generated code; 
 |---|---:|---:|---:|
 | Python | 366 | 48,294 | 16,011 |
 | Vue | 109 | 10,880 | 0 |
-| TypeScript | 102 | 10,125 | 5,733 |
+| TypeScript | 102 | 10,127 | 5,733 |
 | JavaScript | 8 | 273 | 0 |
 | CSS | 3 | 225 | 0 |
 | Shell | 4 | 93 | 38 |
 | HTML | 1 | 13 | 0 |
-| **Total** | **593** | **69,903** | **21,782** |
+| **Total** | **593** | **69,905** | **21,782** |
 <!-- line-count:end -->
 
 ## Running

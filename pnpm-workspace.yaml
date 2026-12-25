@@ -9,3 +9,13 @@ allowBuilds:
   '@parcel/watcher': false
   # esbuild (VitePress's Vite) ships its binary as an optional platform package.
   esbuild: false
+
+# Build tools pin versions with known vulnerabilities and have no release without them.
+# Remove an entry once `pnpm why` shows that the tool asks for a fixed version itself.
+overrides:
+  # VitePress 1 (user manual) asks for Vite 5.
+  vitepress>vite: ^6.4.6
+  vite@6>esbuild: ^0.28.1
+  # js-beautify (Vue Test Utils) and typescript-eslint.
+  glob@13: ^14.0.6
+  minimatch@10: ^11.0.10
