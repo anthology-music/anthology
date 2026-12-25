@@ -16,14 +16,29 @@ function token(name: string): string {
   return match[1].trim();
 }
 
+// The desktop app's build (src-tauri/, ADR 0025); everything else builds the web client.
+const desktop = process.env.ANTHOLOGY_TARGET === 'desktop';
+
 export default defineConfig(() => ({
-  boot: ['i18n', 'auth'],
+  // `platform` first: `auth` creates the services, which need the server's address.
+  boot: ['platform', 'i18n', 'auth'],
   css: ['app.css'],
   extras: ['material-icons'],
   build: {
     target: { browser: ['es2022', 'firefox115', 'chrome115', 'safari16'] },
-    typescript: { strict: true, vueShim: true },
-    vueRouterMode: 'history',
+    typescript: {
+      strict: true,
+      vueShim: true,
+      // Rust's build output contains generated scripts.
+      extendTsConfig(config) {
+        config.exclude?.push('./../src-tauri');
+      },
+    },
+    defineEnv: { ANTHOLOGY_DESKTOP: desktop },
+    // The app loads files from its bundle, where no server answers routes; its output must not
+    // replace the web client's, which the server image ships.
+    vueRouterMode: desktop ? 'hash' : 'history',
+    ...(desktop ? { distDir: 'dist/desktop' } : {}),
   },
   devServer: {
     open: false,

@@ -1,6 +1,6 @@
 name: licenses
 
-# Third-party licenses of the server and the client (change first-release, ADR 0004): the generated
+# Third-party licenses of the server, the client and the desktop app (ADR 0004, ADR 0025): the generated
 # sections of THIRD_PARTY_LICENSES.md must match the lockfiles, and no dependency may have a
 # copyleft or unknown license without a reviewed exception (tools/licenses/exceptions.toml).
 
@@ -35,6 +35,8 @@ jobs:
             server/pyproject.toml
             server/uv.lock
             client/package.json
+            client/src-tauri/Cargo.toml
+            client/src-tauri/Cargo.lock
             package.json
             pnpm-lock.yaml
             patches/**
@@ -81,7 +83,8 @@ jobs:
 
       - name: Check the third-party licenses
         working-directory: server
-        run: uv run python ../tools/licenses/generate.py --check
+        # Rust comes with the runner; `cargo metadata` compiles nothing.
+        run: uv run python ../tools/licenses/generate.py --check --require-desktop
 
   license-checks:
     # The name of the required status; keep it stable.

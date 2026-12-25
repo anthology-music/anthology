@@ -88,6 +88,7 @@ update it when the state changes. Do not use a tool-specific memory for this rep
 | `covers` | `covers` |
 | `metadata-lookup` | `metadata_lookup` |
 | `offline` | `offline` |
+| `client-apps` | – (client only) |
 
 Client feature folders use the same names (kebab-case) under `client/src/features/`.
 
@@ -121,7 +122,7 @@ services/        separate containers with their own licenses:
 deploy/          Podman Quadlet files (primary) and compose.yaml (Podman/Docker)
 docs/            concept, architecture, ADRs, design
 manual/          user manual (VitePress, English and German), published on GitHub Pages
-tools/           test data generator, fakes, traceability check, scripts
+tools/           test data generator, fakes, traceability and desktop checks, scripts
 ```
 
 ## Commands
@@ -132,6 +133,9 @@ cd server && uv sync && uv run pytest && uv run ruff check . && uv run ruff form
 
 # client (pnpm workspace at the repository root)
 pnpm install && pnpm lint && pnpm test && pnpm build
+
+# desktop app (needs Rust and Tauri's system libraries; see client/AGENTS.md)
+podman build -t anthology-desktop tools/desktop-check   # then the run in tools/desktop-check/linux.sh
 
 # tagger service (needs ffmpeg for the generated test media)
 cd services/tagger && uv sync && uv run pytest && uv run ruff check . && uv run ruff format --check .

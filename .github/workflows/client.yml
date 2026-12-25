@@ -95,6 +95,10 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # The web client contains nothing of the desktop app (ADR 0025).
+      - name: No code of the desktop app in the web client
+        run: '! grep -rlE "__TAURI|server_get" client/dist/spa'
+
   api-types:
     needs: changes
     if: needs.changes.outputs.run == 'true'

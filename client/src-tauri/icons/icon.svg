@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The mark of Anthology from docs/design/mockups, on the tokens color-sidebar and color-accent.
+     The other icons are generated from this file: pnpm exec tauri icon src-tauri/icons/icon.svg -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 24 24">
+  <rect x="1" y="1" width="22" height="22" rx="5" fill="#14171A"/>
+  <path d="M4 14v-4M8 18V6M12 15V9M16 20V4M20 13v-2" transform="translate(2.4 2.4) scale(0.8)"
+        fill="none" stroke="#5EC2D6" stroke-width="2" stroke-linecap="round"/>
+</svg>

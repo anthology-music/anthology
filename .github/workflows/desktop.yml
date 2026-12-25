@@ -1,0 +1,193 @@
+name: desktop
+
+# The desktop app (ADR 0025): lint, test, build and start it against the small server of
+# tools/desktop-check, over HTTPS and over plain HTTP. All three systems if the native part, the
+# platform layer, the check or this workflow changed; only Linux for other changes of the client.
+# Callable, so that a release can require it.
+
+on:
+  push:
+    branches: [main]
+  # No path filter: the job `changes` decides, so that the required check always reports.
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.changed.outputs.run }}
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - id: changed
+        uses: ./.github/actions/changed
+        with:
+          paths: |
+            client/**
+            packages/**
+            package.json
+            pnpm-lock.yaml
+            pnpm-workspace.yaml
+            patches/**
+            docs/design/tokens.css
+            tools/desktop-check/**
+            .github/workflows/desktop.yml
+            .github/actions/**
+
+      - id: native
+        uses: ./.github/actions/changed
+        with:
+          paths: |
+            client/src-tauri/**
+            client/src/platform/**
+            tools/desktop-check/**
+            .github/workflows/desktop.yml
+
+      - id: matrix
+        env:
+          NATIVE: ${{ steps.native.outputs.run }}
+        run: |
+          linux='{"system": "linux", "os": "ubuntu-latest"}'
+          others='{"system": "windows", "os": "windows-latest"}, {"system": "macos", "os": "macos-latest"}'
+          if [ "$NATIVE" = true ]; then systems="$linux, $others"; else systems="$linux"; fi
+          echo "matrix={\"include\": [$systems]}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.system }}
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
+    # GitHub-hosted standard runners only (see AGENTS.md, CI)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # --- Linux: in the image of tools/desktop-check (Ubuntu 22.04), as on a contributor's machine
+
+      - name: Cache of the Linux build
+        if: matrix.system == 'linux'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cache/desktop/cargo/registry
+            .cache/desktop/pnpm-store
+            client/src-tauri/target
+          key: desktop-linux-${{ hashFiles('client/src-tauri/Cargo.lock', 'client/src-tauri/rust-toolchain.toml', 'tools/desktop-check/Containerfile') }}
+          restore-keys: desktop-linux-
+
+      - name: Lint the check
+        if: matrix.system == 'linux'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.0"
+          python-version: "3.12"
+
+      - name: Lint the check (ruff)
+        if: matrix.system == 'linux'
+        working-directory: server
+        run: |
+          uv run --frozen ruff check ../tools/desktop-check
+          uv run --frozen ruff format --check ../tools/desktop-check
+
+      - name: Lint, test, build and check (Linux)
+        if: matrix.system == 'linux'
+        run: |
+          docker build -t anthology-desktop -f tools/desktop-check/Containerfile tools/desktop-check
+          docker run --rm -v "$PWD:/work" anthology-desktop /work/tools/desktop-check/linux.sh
+
+      # --- Windows and macOS: on the runner
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: matrix.system != 'linux'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.system != 'linux'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Cache of the Rust build
+        if: matrix.system != 'linux'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            client/src-tauri/target
+          key: desktop-${{ matrix.system }}-${{ hashFiles('client/src-tauri/Cargo.lock', 'client/src-tauri/rust-toolchain.toml') }}
+          restore-keys: desktop-${{ matrix.system }}-
+
+      - name: Install dependencies
+        if: matrix.system != 'linux'
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the app (Windows)
+        if: matrix.system == 'windows'
+        working-directory: client
+        run: pnpm exec tauri build --no-bundle --ci -- --locked
+
+      # The bundle, not the bare binary: only it has the Info.plist that allows plain HTTP.
+      - name: Build the app (macOS)
+        if: matrix.system == 'macos'
+        working-directory: client
+        run: pnpm exec tauri build --bundles app --ci -- --locked
+
+      - name: Lint and test the native part
+        if: matrix.system != 'linux'
+        working-directory: client/src-tauri
+        # bash stops at the first failing command; PowerShell would not.
+        shell: bash
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
+      # Adding the test authority would otherwise ask for a password; the runner is thrown away.
+      - name: Allow changing trust settings (macOS)
+        if: matrix.system == 'macos'
+        run: sudo security authorizationdb write com.apple.trust-settings.admin allow
+
+      - name: Check the app over HTTPS and HTTP, and against a server that refuses it
+        if: matrix.system != 'linux'
+        shell: bash
+        env:
+          APP: >-
+            ${{ matrix.system == 'windows' && 'client/src-tauri/target/release/anthology.exe'
+            || 'client/src-tauri/target/release/bundle/macos/Anthology.app/Contents/MacOS/anthology' }}
+          PYTHON: ${{ matrix.system == 'windows' && 'python' || 'python3' }}
+        run: |
+          "$PYTHON" tools/desktop-check/check.py --app "$APP" --modify-trust-store
+          status=0
+          "$PYTHON" tools/desktop-check/check.py --app "$APP" --only http --deny-origin || status=$?
+          if [ "$status" -ne 3 ]; then
+            echo "::error::The check did not notice a server that refuses the app (exit $status)."
+            exit 1
+          fi
+
+  desktop-checks:
+    # The name of the required status; keep it stable.
+    name: desktop checks
+    needs: [changes, build]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/checks-passed
+        with:
+          needs: ${{ toJSON(needs) }}

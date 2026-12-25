@@ -6,7 +6,7 @@ import pluginVue from 'eslint-plugin-vue';
 import globals from 'globals';
 
 export default defineConfigWithVueTs(
-  { ignores: ['dist/**', '.quasar/**', 'coverage/**'] },
+  { ignores: ['dist/**', '.quasar/**', 'coverage/**', 'src-tauri/target/**', 'src-tauri/gen/**'] },
   pluginQuasar.configs.recommended(),
   js.configs.recommended,
   pluginVue.configs['flat/recommended'],

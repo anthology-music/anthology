@@ -1,0 +1,5 @@
+# The same compiler on every system and in the container of tools/desktop-check.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"
