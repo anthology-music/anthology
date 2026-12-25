@@ -16,11 +16,12 @@ release is a pre-release.
    (CI runs it too) and review the hand-written sections 3 to 6 of `THIRD_PARTY_LICENSES.md`.
 4. **Manual:** the user manual describes the release in English and German (it is published with
    the tag; see `manual/`).
-5. **Pull request:** merge the changes above into `main` with green CI.
-6. **Acceptance before the tag:** run the entries "before the tag" of the
+5. **Lines of code:** `uv run tools/line-count/line_count.py` updates the table in `README.md`.
+6. **Pull request:** merge the changes above into `main` with green CI.
+7. **Acceptance before the tag:** run the entries "before the tag" of the
    [acceptance checklist](acceptance/checklist.md) with the image of the release commit or of a
    release candidate. A failed entry blocks the release.
-7. **Tag:** on the merged `main`: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+8. **Tag:** on the merged `main`: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
 ## What the tag does
 
