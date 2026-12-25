@@ -25,6 +25,8 @@ Jeder Eintrag zeigt die Belege: Titel, Dauer, Formate, Fingerabdrücke. **Zurüc
 
 Der Eintrag eines Verlags zeigt, was **Übernehmen** ändert, neben dem, was das Werk jetzt hat: die Ausgabe, leere Felder, fehlende Personen und das auf der Seite genannte Original. Er sagt, ob jede Person und das Original schon vorhanden sind oder angelegt würden, und warum eine neue Person angelegt wird, wenn mehrere gleich heißen. Darunter stehen die Texte von der Seite oder aus der Zeile einer Katalogdatei und der Link zur Seite, falls es einen gibt. Übernommen wird alles oder nichts; einzelne Werte korrigierst du danach auf der Werkseite.
 
+Ein Eintrag mit der Markierung **Vom Sprachmodell gelesen** stammt von einem Verlag, dessen Seiten ein [Sprachmodell](/de/administration/publishers#websites-die-ein-sprachmodell-liest) liest. Vergleiche jeden Wert mit der angezeigten Textstelle, denn das Modell kann Felder verwechseln. Filtere nach der Herkunft **Sprachmodell**, um diese Einträge zu sehen.
+
 **Ablehnen** gilt für dieses Produkt und dieses Werk: Es kommt nicht wieder, andere Produkte werden weiter vorgeschlagen. Wurde das Produkt durch ISWC oder ISMN bestätigt und ist schon eine Ausgabe, bleibt die Ausgabe beim Ablehnen erhalten, nur die Ergänzungen entfallen.
 
 **Alle von** mit dem Namen des Verlags zeigt nur dessen Vorschläge, damit du sie gemeinsam entscheiden kannst.

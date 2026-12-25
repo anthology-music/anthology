@@ -233,6 +233,28 @@ test('prepare: setup, imports, an order, a cover, a playlist and plays', async (
     },
   });
 
+  // A publisher whose pages the (fake) language model reads: tested, not activated.
+  const plain = (await (
+    await page.request.post(`${SERVER}/api/v1/publishers`, {
+      headers,
+      data: {
+        name: 'Plain Winds',
+        country: 'CH',
+        website: FAKE_PUBLISHER,
+        adapter_type: 'language_model',
+        adapter_config: { search_url: `${FAKE_PUBLISHER}/search?q={query}&kind=labelled` },
+        rate_limit_per_min: 60,
+      },
+    })
+  ).json()) as { id: string };
+  const plainTest = `${SERVER}/api/v1/publishers/${plain.id}/test`;
+  await page.request.post(plainTest, { headers, data: { title: 'Harbor' } });
+  await expect
+    .poll(async () => (await (await page.request.get(plainTest, { headers })).json()).state, {
+      timeout: 30_000,
+    })
+    .toBe('ok');
+
   // A band's own list as a catalogue file: imported, not activated.
   const archive = (await (
     await page.request.post(`${SERVER}/api/v1/publishers`, {
@@ -410,6 +432,12 @@ for (const language of LANGUAGES) {
     await expect(page.getByTestId('publisher-hit').first()).toBeVisible();
     await page.getByTestId('publisher-test').evaluate((element) => element.scrollIntoView());
     await shoot(page, language, 'publisher-test');
+
+    // A publisher read by a language model: model and host, and the tagged hits.
+    await page.getByTestId('publisher-Plain Winds').click();
+    await expect(page.getByTestId('publisher-hit-model').first()).toBeVisible();
+    await page.getByTestId('publisher-test').evaluate((element) => element.scrollIntoView());
+    await shoot(page, language, 'publisher-model');
 
     // A publisher with a catalogue file: what was imported, and the columns of a new file.
     await page.getByTestId('publisher-Band Archive').click();

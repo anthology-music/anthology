@@ -98,8 +98,7 @@ _Last updated: 2026-12-25_
   links, works from MusicBrainz (job `works_fetch`), the works streams, works in the search,
   favorite works (`personal-data` 3.4 done), the client's works pages and the manual page.
   Decided with the maintainer: MusicBrainz works automatically without review, persons as
-  entities (separate from library artists). Milestone 4 continues with publishers
-  (`publisher-adapters-core-split`).
+  entities (separate from library artists). Milestone 4 continued with publishers.
 - **Archived:** `source-device-login`: device logins and
   logout in the source service interface, needed by Tidal in `anthology-source-streamrip`,
   which implements it. Decided with the
@@ -138,6 +137,10 @@ _Last updated: 2026-12-25_
   what follows a new file, manual). The admin may choose any of the first 20 rows as heading
   row; another website of such a publisher closes its undecided suggestions; a rejected
   addition may come back if the product's key changes.
+- **Language model extractor** is implemented (change `publisher-adapters-core-split`, ADR
+  0024: client in `core/language_model.py`, adapter `language_model`,
+  `tools/fake-language-model`, client, manual). Open: the trial by hand with one self-hosted and
+  one hosted model (`docs/acceptance/checklist.md`, A5), then archiving.
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).
   `effective-quality-duplicate-checks` covers CD import and sources only; it waits for them.
 

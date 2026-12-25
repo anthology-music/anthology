@@ -18,6 +18,7 @@ Wähle **Verlag hinzufügen** und gib den Namen an, auf Wunsch das Land, die Web
 |---|---|---|
 | **Strukturierte Daten** | Websites, die ihre Produkte mit schema.org-Daten beschreiben | die **Such-URL** |
 | **HTML-Selektoren** | alle anderen Websites | die **Such-URL** und CSS-Selektoren für die Treffer und ihre Felder |
+| **Sprachmodell** | Websites ohne brauchbare strukturierte Daten, wenn der Betreiber ein [Sprachmodell](#websites-die-ein-sprachmodell-liest) konfiguriert hat | die **Such-URL**, wahlweise einen Selektor für die Links der Treffer |
 | **Katalogdatei** | eine Liste in einer Datei, ohne etwas abzufragen | siehe [unten](#verlage-mit-katalogdatei) |
 
 In der **Such-URL** steht `{query}` für den Suchbegriff. Öffne die Suche auf der Website des Verlags, suche etwas, kopiere die Adresse und ersetze dein Wort durch `{query}`.
@@ -26,9 +27,35 @@ In der **Such-URL** steht `{query}` für den Suchbegriff. Öffne die Suche auf d
 
 Bei **HTML-Selektoren** wählt **Ein Treffer** jeden Eintrag der Trefferliste aus; die anderen Selektoren gelten innerhalb davon. **Titel** ist Pflicht. Ein Selektor liest den Text eines Elements; mit `@Attribut` liest er stattdessen ein Attribut. **Produktlink** liest von selbst die Adresse eines Links. Die Selektoren **Produktseite: …** ergänzen, was die Trefferliste nicht zeigt.
 
+## Websites, die ein Sprachmodell liest
+
+Viele Websites zeigen die Angaben nur als Text auf der Seite. Hat der Betreiber [ein Sprachmodell konfiguriert](./configuration#sprachmodell), wird der Adapter **Sprachmodell** angeboten, und das Formular sagt **Gelesen von … auf …** mit dem Namen des Modells und seinem Host. Du gibst nur die **Such-URL** ein, keine Selektoren für die Felder.
+
+Anthology liest zuerst, was die Website in strukturierten Daten sagt. Das Modell fragt es nur nach dem, was dort fehlt: nach der Trefferliste und nach den Produktseiten, deren Titel zum gesuchten passt. Jeder Wert, den das Modell meldet, muss in einer Textstelle der Seite stehen; andere werden verworfen. Das Modell kann trotzdem Felder verwechseln, etwa den Komponisten als Arrangeur nennen. Deshalb wird, was es gelesen hat, immer nur ein Vorschlag in der [Prüfliste](../guide/review#verlagsausgaben), mit den Textstellen daneben, auch wenn ISWC oder ISMN übereinstimmen. So gelesene Testtreffer sind als **Vom Sprachmodell gelesen** markiert.
+
+<Screenshot name="publisher-model" alt="Die Testsuche eines Verlags, den ein Sprachmodell liest" />
+
+### Was gesendet wird
+
+Das Modell bekommt feste Anweisungen und den Text der Seite des Verlags: den sichtbaren Text samt Titel, ohne Menüs, Skripte und Formulare, mit den Links auf dieselbe Website als Nummern. Sonst wird nichts gesendet: nicht die Adresse, nicht der Titel oder die Person, die du suchst, nichts aus deiner Bibliothek. Eine Seite mit Treffern wiederholt allerdings meistens den Suchbegriff, deshalb steht er oft im Text. Bei einem gehosteten Modell geht dieser Text an den Anbieter; lies in seinen Bedingungen, was er damit macht. Beim Aktivieren werden Modell und Host genannt, und du bestätigst, dass die Nutzungsbedingungen des Verlags es erlauben, seinen Text an sie zu geben.
+
+### Vorbehaltene Seiten
+
+Ein Verlag kann seine Seiten mit dem TDM Reservation Protocol gegen Text- und Data-Mining vorbehalten: in der Kopfzeile seiner Antworten, in der Seite oder in `/.well-known/tdmrep.json`. Anthology gibt eine solche Seite nie an das Modell, und keine Seite des Verlags, solange es diese Datei gibt, sie sich aber nicht lesen lässt. Strukturierte Daten werden weiterhin gelesen.
+
+### Kosten und das Tageslimit
+
+Ein gehosteter Anbieter verlangt meistens Geld für den gelesenen und geschriebenen Text, und dein eigenes Modell braucht Rechenzeit auf deinem Computer. Eine Suche fragt das Modell höchstens sechsmal, meistens zweimal. Derselbe Seitentext wird nur einmal gefragt: Anthology behält die Antwort. Der Betreiber begrenzt die Anfragen pro Tag (Vorgabe 300, [Konfiguration](./configuration#sprachmodell)). Die tägliche automatische Suche verbraucht höchstens vier Fünftel davon, damit von Menschen gestartete Suchen noch gehen. Ist das Limit erreicht, sagt eine Suche das, und die Werke der automatischen Suche werden an einem anderen Tag gesucht.
+
+Ein Modell braucht je Seite unter Umständen Minuten, deshalb können eine Suche und eine Testsuche viel länger dauern als mit den anderen Adaptern. Beide enden nach zehn Minuten, zuzüglich höchstens der Anfrage, die dann gerade läuft.
+
+### Wenn sich das Modell ändert
+
+Konfiguriert der Betreiber einen anderen **Host**, etwa einen Anbieter statt eines Modells zu Hause, werden alle Verlage mit diesem Adapter deaktiviert: Starte eine neue Testsuche und bestätige die Nutzungsbedingungen erneut, die dann den neuen Host nennen. Ein anderes Modell auf demselben Host ändert nichts. Ohne konfiguriertes Modell zeigt ein solcher Verlag **Kein Sprachmodell konfiguriert** und wird nicht durchsucht.
+
 ## Testen und aktivieren
 
-1. Gib unter **Testsuche** den Titel eines Werks ein, das der Verlag verkauft, auf Wunsch auch eine Person, und wähle **Testsuche starten**. Sie liest höchstens drei Produktseiten und hält die Anfragen pro Minute ein, kann also eine Weile dauern. Spätestens nach zehn Minuten endet sie.
+1. Gib unter **Testsuche** den Titel eines Werks ein, das der Verlag verkauft (mit dem Adapter **Sprachmodell** werden nur Treffer mit ähnlichem Titel gelesen), auf Wunsch auch eine Person, und wähle **Testsuche starten**. Sie liest höchstens drei Produktseiten und hält die Anfragen pro Minute ein, kann also eine Weile dauern. Spätestens nach zehn Minuten endet sie.
 2. Prüfe die Treffer und ihre Felder. **Anfragen** zeigt die abgefragten Adressen und ob die `robots.txt` sie erlaubt hat.
 3. Bestätige, dass die Nutzungsbedingungen automatische Metadaten-Abfragen erlauben, und wähle **Aktivieren**.
 
@@ -133,5 +160,12 @@ Ein Verlag, dessen Website eine eigene Logik braucht, kann als **Plugin** kommen
 | Der Host hat eine interne Adresse | Für einen Katalog in deinem eigenen Netz trägst du seinen Host in `ANTHOLOGY_PUBLISHERS_PRIVATE_HOSTS` ein, siehe [Konfiguration](./configuration). |
 | Die Adresse gehört nicht zur Website | Such-URL und Produktlinks müssen auf demselben Host liegen wie die Website. |
 | Nichts gefunden | Versuche einen anderen Titel oder prüfe die Selektoren. |
+| Kein Treffer passt zum gesuchten Titel | Sprachmodell: Suche nach einem Titel, den der Verlag führt. |
+| Das Sprachmodell antwortet nicht | Prüfe, ob der Modellserver läuft und von Anthology aus erreichbar ist; ein langsames Modell braucht vielleicht ein längeres [Zeitlimit](./configuration#sprachmodell). |
+| Das Sprachmodell lehnt die Anfrage ab | Prüfe Schlüssel, Modellname und Adresse. |
+| Das Sprachmodell hat nicht den ganzen Text gesehen oder ist den Anweisungen nicht gefolgt | Meist ist die Kontextlänge des Modellservers zu klein, siehe [Ollama](./configuration#selbst-betrieben-mit-ollama). Sonst eignet sich das Modell nicht. |
+| Die Antwort des Sprachmodells war nicht verwendbar | Versuche es erneut; bleibt es dabei, versuche ein anderes Modell. |
+| Die Anfragen für heute sind aufgebraucht | Warte bis morgen oder erhöhe das Tageslimit. |
+| Der Verlag behält sich Text- und Data-Mining vor | Die Seite wird nicht an das Modell gegeben. |
 
 Ein Server, der das Internet nur über einen Proxy erreicht, kann keine Verlage abfragen.

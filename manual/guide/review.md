@@ -25,6 +25,8 @@ Each entry shows the evidence: titles, durations, formats, fingerprints. **Defer
 
 The entry of a publisher shows what **Accept** changes, next to what the work has now: the edition, empty fields, missing persons and the original named on the page. It says whether each person and the original exist already or would be created, and why a new person is created when several have the same name. Below are the texts read from the page or the row of a catalogue file, and the link to the page if there is one. Accepting takes everything or nothing; correct single values on the work page afterwards.
 
+An entry tagged **Read by a language model** comes from a publisher whose pages a [language model](/administration/publishers#websites-read-by-a-language-model) reads. Compare each value with the passage shown with it, because the model can mix fields up. Filter by the origin **Language model** to see these entries.
+
 **Reject** holds for this product and this work: it does not come back, and other products are still suggested. If the product was confirmed by its ISWC or ISMN and is an edition already, rejecting keeps the edition and only leaves out the additions.
 
 **All of** followed by the publisher's name shows only that publisher's suggestions, so that you can decide them together.
