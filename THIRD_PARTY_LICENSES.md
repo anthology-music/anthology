@@ -104,19 +104,19 @@ Production dependencies of the client in `pnpm-lock.yaml` (generated).
 | `@tauri-apps/api` | 2.13.0 | Apache-2.0 OR MIT | <https://github.com/tauri-apps/tauri#readme> |
 | `@types/estree` | 1.0.9 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/estree> |
 | `@vue-macros/common` | 3.1.4 | MIT | <https://vue-macros.dev> |
-| `@vue/compiler-core` | 3.5.47 | MIT | <https://github.com/vuejs/core/tree/main/packages/compiler-core#readme> |
-| `@vue/compiler-dom` | 3.5.47 | MIT | <https://github.com/vuejs/core/tree/main/packages/compiler-dom#readme> |
-| `@vue/compiler-sfc` | 3.5.47 | MIT | <https://github.com/vuejs/core/tree/main/packages/compiler-sfc#readme> |
-| `@vue/compiler-ssr` | 3.5.47 | MIT | <https://github.com/vuejs/core/tree/main/packages/compiler-ssr#readme> |
+| `@vue/compiler-core` | 3.5.48 | MIT | <https://github.com/vuejs/core/tree/main/packages/compiler-core#readme> |
+| `@vue/compiler-dom` | 3.5.48 | MIT | <https://github.com/vuejs/core/tree/main/packages/compiler-dom#readme> |
+| `@vue/compiler-sfc` | 3.5.48 | MIT | <https://github.com/vuejs/core/tree/main/packages/compiler-sfc#readme> |
+| `@vue/compiler-ssr` | 3.5.48 | MIT | <https://github.com/vuejs/core/tree/main/packages/compiler-ssr#readme> |
 | `@vue/devtools-api` | 6.6.4 | MIT | <https://github.com/vuejs/devtools#readme> |
 | `@vue/devtools-api` | 8.2.1 | MIT | <https://github.com/vuejs/devtools#readme> |
 | `@vue/devtools-kit` | 8.2.1 | MIT | <https://github.com/vuejs/devtools#readme> |
 | `@vue/devtools-shared` | 8.2.1 | MIT | <https://github.com/vuejs/devtools#readme> |
-| `@vue/reactivity` | 3.5.47 | MIT | <https://github.com/vuejs/core/tree/main/packages/reactivity#readme> |
-| `@vue/runtime-core` | 3.5.47 | MIT | <https://github.com/vuejs/core/tree/main/packages/runtime-core#readme> |
-| `@vue/runtime-dom` | 3.5.47 | MIT | <https://github.com/vuejs/core/tree/main/packages/runtime-dom#readme> |
-| `@vue/server-renderer` | 3.5.47 | MIT | <https://github.com/vuejs/core/tree/main/packages/server-renderer#readme> |
-| `@vue/shared` | 3.5.47 | MIT | <https://github.com/vuejs/core/tree/main/packages/shared#readme> |
+| `@vue/reactivity` | 3.5.48 | MIT | <https://github.com/vuejs/core/tree/main/packages/reactivity#readme> |
+| `@vue/runtime-core` | 3.5.48 | MIT | <https://github.com/vuejs/core/tree/main/packages/runtime-core#readme> |
+| `@vue/runtime-dom` | 3.5.48 | MIT | <https://github.com/vuejs/core/tree/main/packages/runtime-dom#readme> |
+| `@vue/server-renderer` | 3.5.48 | MIT | <https://github.com/vuejs/core/tree/main/packages/server-renderer#readme> |
+| `@vue/shared` | 3.5.48 | MIT | <https://github.com/vuejs/core/tree/main/packages/shared#readme> |
 | `acorn` | 8.19.0 | MIT | <https://github.com/acornjs/acorn> |
 | `ast-kit` | 2.2.0 | MIT | <https://github.com/sxzz/ast-kit#readme> |
 | `ast-kit` | 3.0.0 | MIT | <https://github.com/sxzz/ast-kit#readme> |
@@ -124,7 +124,6 @@ Production dependencies of the client in `pnpm-lock.yaml` (generated).
 | `birpc` | 2.9.0 | MIT | <https://github.com/antfu-collective/birpc#readme> |
 | `chokidar` | 6.0.1 | MIT | <https://github.com/paulmillr/chokidar> |
 | `confbox` | 0.1.8 | MIT | <https://github.com/unjs/confbox#readme> |
-| `confbox` | 0.3.1 | MIT | <https://github.com/unjs/confbox#readme> |
 | `confbox` | 0.3.2 | MIT | <https://github.com/unjs/confbox#readme> |
 | `csstype` | 3.2.4 | MIT | <https://github.com/frenic/csstype#readme> |
 | `dexie` | 4.4.7 | Apache-2.0 | <https://dexie.org> |
@@ -140,7 +139,6 @@ Production dependencies of the client in `pnpm-lock.yaml` (generated).
 | `magic-string` | 1.5.1 | MIT | <https://github.com/made-in-common/magic-string#readme> |
 | `magic-string-ast` | 1.0.3 | MIT | <https://github.com/sxzz/magic-string-ast#readme> |
 | `mlly` | 1.8.2 | MIT | <https://github.com/unjs/mlly#readme> |
-| `muggle-string` | 1.0.6 | MIT | <https://github.com/johnsoncodehk/muggle-string#readme> |
 | `nanoid` | 3.3.20 | MIT | <https://github.com/ai/nanoid#readme> |
 | `nostics` | 1.4.0 | MIT | <https://github.com/vercel-labs/nostics#readme> |
 | `openapi-fetch` | 0.17.0 | MIT | <https://openapi-ts.dev> |
@@ -163,9 +161,9 @@ Production dependencies of the client in `pnpm-lock.yaml` (generated).
 | `ufo` | 1.6.4 | MIT | <https://github.com/unjs/ufo#readme> |
 | `unplugin` | 3.8.0 | MIT | <https://unplugin.unjs.io> |
 | `unplugin-utils` | 0.3.2 | MIT | <https://github.com/sxzz/unplugin-utils#readme> |
-| `vue` | 3.5.47 | MIT | <https://vuejs.org/> |
+| `vue` | 3.5.48 | MIT | <https://vuejs.org/> |
 | `vue-i18n` | 11.5.2 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/vue-i18n#readme> |
-| `vue-router` | 5.7.5 | MIT | <https://router.vuejs.org> |
+| `vue-router` | 5.7.6 | MIT | <https://router.vuejs.org> |
 | `webpack-virtual-modules` | 0.6.2 | MIT | <https://github.com/sysgears/webpack-virtual-modules#readme> |
 <!-- generated:client:end -->
 
