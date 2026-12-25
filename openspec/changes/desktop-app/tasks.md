@@ -4,7 +4,7 @@
 
 - [x] 1.1 CORS for the fixed origins of the apps; verify with API tests for preflight, sign-in, an authorized request, an unhandled error, a foreign origin, a request without origin and a range request
 - [x] 1.2 Tauri project in `client/src-tauri/` with capabilities, CSP and icons from `docs/design/`; the desktop build of the client (`ANTHOLOGY_TARGET=desktop`, hash routing, `dist/desktop`); `server_get` and a small `platform/` with `serverBase()`, loaded before the boot file `auth` and used as `baseUrl` of `AuthSession` and `createApi`; verify that the web build contains no Tauri code and that Quasar's inline styles work under the CSP
-- [ ] 1.3 `tools/desktop-check/` and the callable workflow `desktop` with computed matrix and the gate job `desktop checks`; verify that it passes on Linux, Windows and macOS over HTTPS and over plain HTTP, and that it fails for an app whose origin the server does not allow. **Stop and revisit the design if a system blocks it**
+- [x] 1.3 `tools/desktop-check/` and the callable workflow `desktop` with computed matrix and the gate job `desktop checks`; verify that it passes on Linux, Windows and macOS over HTTPS and over plain HTTP, and that it fails for an app whose origin the server does not allow. **Stop and revisit the design if a system blocks it**
 - [x] 1.4 License tool for the crates (`cargo metadata`, choice with `OR`), section 3 and MPL-2.0 in `THIRD_PARTY_LICENSES.md`, workflow `licenses`, Dependabot for cargo; verify in `server/tests/test_license_tool.py`
 - [x] 1.5 ADR 0025 (amends ADR 0007), domain lists (`AGENTS.md`: client only; `openspec/config.yaml`), `client/AGENTS.md`, `docs/testing.md` (required check)
 

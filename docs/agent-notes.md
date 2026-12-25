@@ -143,7 +143,7 @@ _Last updated: 2026-12-25_
   by hand with one self-hosted and one hosted model is open (`docs/acceptance/checklist.md`, A5).
 - **Desktop app** (change `desktop-app`, three pull requests; no release between the first and
   the third): the first (proof: CORS, bare shell, `tools/desktop-check`, workflow `desktop`,
-  licenses of the crates, ADR 0025) is implemented; CI has to show Windows and macOS (task 1.3).
+  licenses of the crates, ADR 0025) passes on Linux, Windows and macOS.
   The maintainer adds `desktop checks` to the required checks.
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).
   `effective-quality-duplicate-checks` covers CD import and sources only; it waits for them.
