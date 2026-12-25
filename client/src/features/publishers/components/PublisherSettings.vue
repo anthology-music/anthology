@@ -28,8 +28,14 @@
                   · {{ publisher(row).country }}
                 </span>
               </span>
-              <span class="mono text-muted item-list__sub publishers__name">
+              <span
+                v-if="publisher(row).website"
+                class="mono text-muted item-list__sub publishers__name"
+              >
                 {{ publisher(row).website }}
+              </span>
+              <span v-else class="text-muted item-list__sub publishers__name">
+                {{ adapterLabel(publisher(row).adapter_type) }}
               </span>
             </span>
             <span class="publishers__state">
@@ -92,6 +98,7 @@ import VirtualList from '@/components/VirtualList.vue';
 import type { Row } from '@/sync/subscription';
 import { useSubscription } from '@/sync/useSubscription';
 
+import { useFieldNames } from '../fields';
 import type { ProfileRead } from '../profiles';
 import { publisherIcons, type PublisherRow } from '../publishers';
 import PublisherEditor from './PublisherEditor.vue';
@@ -104,6 +111,7 @@ const ROW = 64;
 const NEW = 'new';
 
 const { t } = useI18n();
+const { adapterLabel } = useFieldNames();
 const subscription = useSubscription('publishers.list', {}, [0, 100]);
 const selected = ref<string | null>(null);
 const importing = ref(false);

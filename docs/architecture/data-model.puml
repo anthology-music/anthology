@@ -675,6 +675,8 @@ package "Sources & Jobs" {
     QUALITY_ANALYSIS
     PUBLISHER_SEARCH
     PUBLISHER_TEST
+    PUBLISHER_CATALOGUE_IMPORT
+    PUBLISHER_FILE_SEARCH
     REVIEW_BULK
     TAGGING_BULK
     TAGGING_UNDO
@@ -1182,7 +1184,7 @@ package "Works & Publishers" {
     +name : String
     +sortName : String
     +country : String [0..1]
-    +website : String
+    +website : String [0..1]
     +adapterType : String
     +adapterConfigJson : String
     +profileRef : String [0..1]
@@ -1214,7 +1216,7 @@ package "Works & Publishers" {
     +queryTitle : String
     +queryPerson : String [0..1]
     +configVersion : Integer
-    +website : String
+    +website : String [0..1]
     +adapterType : String
     +adapterConfigJson : String
     +startedAt : DateTime
@@ -1244,6 +1246,7 @@ package "Works & Publishers" {
     +publisherName : String
     +productKey : String
     +title : String
+    +titleHash : String
     +composer : String [0..1]
     +arrangersJson : String
     +originalTitle : String [0..1]
@@ -1280,9 +1283,39 @@ package "Works & Publishers" {
     +code : String [0..1]
     +matches : Integer [0..1]
     +nextAt : DateTime [0..1]
+    +repeat : Boolean
     +jobId : UUID [0..1]
     +startedAt : DateTime [0..1]
   }
+
+  class PublisherCatalogue {
+    +generation : UUID [0..1]
+    +pendingGeneration : UUID [0..1]
+    +jobId : UUID [0..1]
+    +code : String [0..1]
+    +fileName : String [0..1]
+    +columnsJson : String [0..1]
+    +reportJson : String [0..1]
+    +products : Integer
+    +importedAt : DateTime [0..1]
+  }
+  note right of PublisherCatalogue
+    The imported catalogue file of a
+    publisher; importedBy refers to a User.
+  end note
+
+  class CatalogueProduct {
+    +generation : UUID
+    +position : Integer
+    +titleKey : String
+    +productKey : String
+    +lastNames : String
+    +hitJson : String
+  }
+  note right of CatalogueProduct
+    One row of the file. Only the visible
+    generation is searched.
+  end note
 
   enum LinkState {
     LINKED
@@ -1654,6 +1687,8 @@ WorkCredit "0..*" -- "1" Person
 Publisher "1" *-- "0..1" PublisherProfile : imported from >
 Publisher "1" *-- "0..1" PublisherTest : last >
 Publisher "1" *-- "0..*" PublisherPage
+Publisher "1" *-- "0..1" PublisherCatalogue : imported file >
+Publisher "1" *-- "0..*" CatalogueProduct
 Publisher "0..*" -- "0..1" User : terms confirmed by >
 Publisher "0..1" -- "0..*" Publication
 Publication "1" *-- "0..*" PublicationWork

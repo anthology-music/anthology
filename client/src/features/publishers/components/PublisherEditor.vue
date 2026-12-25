@@ -10,7 +10,7 @@
     <div v-if="draft" class="editor__wide editor__draft" data-testid="publisher-draft">
       <p>{{ t('publishers.profile.draft', draft.profile) }}</p>
       <p>
-        {{ t('publishers.profile.draftWebsite') }}
+        {{ t(`publishers.profile.${readsCatalogue ? 'draftWebsiteFile' : 'draftWebsite'}`) }}
         <a
           v-if="webLink(draft.profile.website)"
           :href="webLink(draft.profile.website)!"
@@ -53,12 +53,14 @@
       dense
       outlined
       type="url"
-      :label="t('publishers.fields.website')"
+      :label="t(`publishers.fields.${readsCatalogue ? 'website_optional' : 'website'}`)"
+      :hint="readsCatalogue ? t('publishers.hints.website_optional') : ''"
       :disable="unavailable"
       v-bind="errorProps('website')"
       data-testid="publisher-website"
     />
     <q-input
+      v-if="!readsCatalogue"
       v-model="form.rate"
       dense
       outlined
@@ -80,6 +82,9 @@
       v-bind="errorProps('adapter_type')"
       data-testid="publisher-adapter"
     />
+    <p v-if="readsCatalogue" class="text-muted editor__wide" data-testid="publisher-file-adapter">
+      {{ t('publishers.editor.catalogue') }}
+    </p>
     <p v-if="unavailable" class="text-muted editor__wide">
       {{ t('publishers.editor.unavailable') }}
     </p>
@@ -200,7 +205,7 @@ type Values = Pick<
 function fill(publisher: Values): void {
   form.name = publisher.name;
   form.country = publisher.country ?? '';
-  form.website = publisher.website;
+  form.website = publisher.website ?? '';
   form.rate = publisher.rate_limit_per_min;
   form.adapterType = publisher.adapter_type;
   form.config = Object.fromEntries(
@@ -226,6 +231,8 @@ function stored(publisher: Publisher) {
 
 const selected = computed(() => adapters.value?.find((entry) => entry.type === form.adapterType));
 const fields = computed(() => selected.value?.fields ?? []);
+/** The adapter reads an imported file: the publisher needs no website. */
+const readsCatalogue = computed(() => !!selected.value?.reads_catalogue);
 /** The stored adapter is not installed: its configuration cannot be edited. */
 const unavailable = computed(
   () => adapters.value !== null && !!form.adapterType && !selected.value,
@@ -290,9 +297,13 @@ function configuration(): Record<string, string | number> {
 async function save(): Promise<void> {
   clearErrors();
   savedNotice.value = false;
-  const rate = Number(form.rate);
+  // Without requests there is no rate to choose: the stored one stays.
+  const rate = readsCatalogue.value
+    ? (props.publisher?.rate_limit_per_min ?? 6)
+    : Number(form.rate);
   if (!form.name.trim()) errors.name = t('publishers.errors.reasons.required');
-  if (!form.website.trim()) errors.website = t('publishers.errors.reasons.required');
+  if (!form.website.trim() && !readsCatalogue.value)
+    errors.website = t('publishers.errors.reasons.required');
   if (!form.adapterType) errors.adapter_type = t('publishers.errors.reasons.required');
   if (!Number.isInteger(rate) || rate < 1 || rate > 60) {
     errors.rate_limit_per_min = t('publishers.errors.rate');
@@ -306,7 +317,7 @@ async function save(): Promise<void> {
   };
   // Website and configuration go together: the search URL belongs to the website.
   const site = {
-    website: form.website.trim(),
+    website: form.website.trim() || null,
     adapter_type: form.adapterType,
     adapter_config: configuration(),
   };

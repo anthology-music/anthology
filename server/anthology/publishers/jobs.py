@@ -1,5 +1,7 @@
 """The publisher jobs: ``publisher_test`` (one test search, spec: publishers, Test search),
-``publisher_search`` and ``publisher_catalogue`` (works searched by hand and daily).
+``publisher_search`` and ``publisher_catalogue`` (works searched by hand and daily),
+``publisher_catalogue_import`` (``importing``) and ``publisher_file_search`` (all works
+concerned in a publisher's catalogue file).
 
 While a request slot is busy the item waits without holding a job slot and starts again from
 the beginning; what was requested since the start of the test is read from the store. Job
@@ -22,7 +24,7 @@ from anthology.jobs import service as jobs
 from anthology.jobs.handlers import ItemContext, ItemResult
 from anthology.jobs.models import Job, ScheduleFrequency
 from anthology.jobs.schedules import ScheduleConfig, ScheduleSpec
-from anthology.publishers import searching, service
+from anthology.publishers import editions, importing, searching, service
 from anthology.publishers.adapters.base import Hit, Query
 from anthology.publishers.client import PublisherClient, cleanup, mask_url, term_parameters
 from anthology.publishers.errors import Overloaded, PublisherError, PublisherGone, Wait
@@ -109,6 +111,7 @@ class PublisherTestHandler:
             publisher_id,
             test.website,
             publisher.rate_limit_per_min,
+            adapter_type=test.adapter_type,
             fresh_since=test.started_at,
             mask=lambda url: mask_url(url, query.term, term_parameters(template)),
             on_request=progress,
@@ -134,6 +137,28 @@ class PublisherTestHandler:
         found = any(hit.title for hit in hits)
         state = TestState.OK if found else TestState.NOTHING_FOUND
         return await self._finish(ctx, publisher_id, state, None, hits=hits, client=client)
+
+    async def _drop_old_links(
+        self, session: AsyncSession, publisher_id: uuid.UUID, hits: list[Hit]
+    ) -> None:
+        """The website may have changed while a catalogue was read: its links are only
+        shown if they lead to the current one. The publisher stays locked until the result
+        is stored, so that no change slips in between."""
+        if not any(hit.link for hit in hits):
+            return
+        current = (
+            await session.execute(
+                select(Publisher.website, Publisher.adapter_type)
+                .where(Publisher.id == publisher_id)
+                .with_for_update()
+            )
+        ).first()
+        if current is None or not self._access.reads_catalogue(current.adapter_type):
+            return
+        leads = editions.leads_to(current.website)
+        for hit in hits:
+            if hit.link and not leads(hit.link):
+                hit.link = None
 
     async def _requests(
         self,
@@ -175,6 +200,7 @@ class PublisherTestHandler:
     ) -> ItemResult:
         access = self._access
         async with access.sessionmaker() as session, session.begin():
+            await self._drop_old_links(session, publisher_id, hits or [])
             requests = await self._requests(session, publisher_id, client)
             result = await session.execute(
                 self._own(ctx, publisher_id).values(
@@ -246,6 +272,7 @@ class _WorkSearch:
         work_id: uuid.UUID,
         *,
         manual: bool,
+        clean: bool = True,
     ) -> ItemResult:
         access = self._access
         try:
@@ -271,10 +298,11 @@ class _WorkSearch:
             if stop.reason == "deleted":
                 await access.forget(publisher_id)
             return ItemResult(message=stop.reason)
-        try:
-            await cleanup(access.sessionmaker, access.clock())
-        except Exception as error:  # the outcome is stored; the next job cleans up
-            logger.warning("clean-up of publisher pages failed: %s", type(error).__name__)
+        if clean:
+            try:
+                await cleanup(access.sessionmaker, access.clock())
+            except Exception as error:  # the outcome is stored; the next job cleans up
+                logger.warning("clean-up of publisher pages failed: %s", type(error).__name__)
         return ItemResult(
             message=outcome.code or outcome.outcome.value,
             failed=outcome.outcome == SearchOutcome.FAILED,
@@ -324,6 +352,62 @@ class PublisherCatalogueHandler(_WorkSearch):
         return result
 
 
+class PublisherFileSearchHandler(_WorkSearch):
+    """The search of a whole catalogue file: each item takes the next due works, so that the
+    job carries no list of them."""
+
+    type = searching.FILE_SEARCH_JOB
+    parallel_items = 1
+
+    async def run_item(self, ctx: ItemContext) -> ItemResult:
+        access = self._access
+        publisher_id = uuid.UUID(ctx.params["publisher_id"])
+        config_version = ctx.params["config_version"]
+        async with access.sessionmaker() as session:
+            publisher = await session.get(Publisher, publisher_id)
+            if publisher is None:
+                return ItemResult(message="deleted")
+            if not publisher.active:
+                return ItemResult(message="deactivated")
+            if publisher.config_version != config_version:
+                return ItemResult(message="changed")
+            if not access.reads_catalogue(publisher.adapter_type):
+                return ItemResult(message="adapter_unavailable")
+            due = await searching.due_works(
+                session, publisher, access.clock(), searching.FILE_BATCH
+            )
+        failed = False
+        for index, work_id in enumerate(due):
+            if await ctx.cancelled():
+                break
+            result = await self._search(
+                publisher_id, config_version, work_id, manual=False, clean=False
+            )
+            # The publisher changed: nothing is recorded any more.
+            if result.message in ("deleted", "deactivated", "changed", "adapter_unavailable"):
+                return result
+            failed = failed or result.failed
+            await ctx.report((index + 1) / len(due))
+        return ItemResult(message="searched", failed=failed)
+
+
+class CatalogueImportHandler:
+    type = importing.IMPORT_JOB
+    parallel_items = 1
+
+    def __init__(self) -> None:
+        self._access: service.PublisherAccess | None = None
+
+    def bind(self, access: service.PublisherAccess) -> None:
+        self._access = access
+
+    async def run_item(self, ctx: ItemContext) -> ItemResult:
+        return await importing.run(self._access, ctx)
+
+
+jobs.on_cancelled(importing.IMPORT_JOB, importing.cancelled)
+
+
 async def _search_cancelled(session: AsyncSession, job: Job) -> None:
     """Its outcomes stay as they were; open lists learn that nothing runs any more."""
     work_ids = await session.scalars(
@@ -345,6 +429,7 @@ def schedule(access: Callable[[], service.PublisherAccess]) -> ScheduleSpec:
     async def start(
         session: AsyncSession, options: BaseModel, created_by: uuid.UUID
     ) -> uuid.UUID | None:
+        await importing.cleanup_uploads(access())
         return await searching.start_catalogue(session, access(), created_by)
 
     return ScheduleSpec(

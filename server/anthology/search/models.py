@@ -69,5 +69,6 @@ ENGINE_SPECIFIC = frozenset(
         "ix_search_documents_tsv_track",
         "ix_search_documents_tsv_work",
         "ix_search_terms_trigram",
+        "ix_catalogue_products_title_trigram",  # publishers
     }
 )

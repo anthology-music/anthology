@@ -165,3 +165,29 @@ async def record_audit(
             change_set_id=current_change_set.get(),
         )
     )
+
+
+async def record_audits(
+    session: AsyncSession,
+    *,
+    entity_type: str,
+    entries: Iterable[tuple[uuid.UUID, dict[str, Any]]],
+    action: str,
+    user_id: uuid.UUID | None,
+) -> None:
+    """Bulk variant of ``record_audit``: one insert for ``(entity_id, diff)`` pairs."""
+    now = utcnow()
+    rows = [
+        {
+            "entity_type": entity_type,
+            "entity_id": entity_id,
+            "action": action,
+            "user_id": user_id,
+            "diff_json": json.dumps(diff, default=str, sort_keys=True),
+            "change_set_id": current_change_set.get(),
+            "at": now,
+        }
+        for entity_id, diff in entries
+    ]
+    if rows:
+        await session.execute(insert(AuditLog), rows)

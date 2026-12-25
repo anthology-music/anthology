@@ -2,15 +2,17 @@
 ``similarity`` on SQLite so that queries using it run on both engines."""
 
 
-def trigrams(word: str) -> set[str]:
-    """Trigrams of one word, padded like pg_trgm (two spaces before, one after)."""
-    padded = f"  {word} "
-    return {padded[index : index + 3] for index in range(len(padded) - 2)}
+def trigrams(text: str) -> set[str]:
+    """Trigrams of each word of ``text``, padded like pg_trgm (two spaces before, one
+    after)."""
+    found: set[str] = set()
+    for word in text.split():
+        padded = f"  {word} "
+        found.update(padded[index : index + 3] for index in range(len(padded) - 2))
+    return found
 
 
 def similarity(left: str | None, right: str | None) -> float:
-    """Shared trigrams over all trigrams of two words (0 to 1)."""
-    if not left or not right:
-        return 0.0
-    a, b = trigrams(left), trigrams(right)
-    return len(a & b) / len(a | b)
+    """Shared trigrams over all trigrams of two texts (0 to 1)."""
+    a, b = trigrams(left or ""), trigrams(right or "")
+    return len(a & b) / len(a | b) if a and b else 0.0

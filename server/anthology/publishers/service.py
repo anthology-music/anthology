@@ -4,6 +4,7 @@ Functions work in the caller's transaction. ``PublisherAccess`` (``app.state.pub
 holds what the requests to publishers of one server process share.
 """
 
+import asyncio
 import json
 import uuid
 from dataclasses import dataclass
@@ -22,18 +23,20 @@ from anthology.db.types import utcnow
 from anthology.jobs import service as jobs
 from anthology.jobs.models import PriorityClass
 from anthology.publishers import editions, profiles
-from anthology.publishers.adapters.base import ConfigError, PublisherAdapter
+from anthology.publishers.adapters.base import ConfigError, PublisherAdapter, reads_catalogue
 from anthology.publishers.client import PublisherClient, slot_target
 from anthology.publishers.models import (
     Publisher,
+    PublisherCatalogue,
     PublisherPage,
     PublisherProfile,
     PublisherTest,
     TestState,
 )
-from anthology.publishers.network import Network, Origin, PrivateHosts, parse_url
+from anthology.publishers.network import Network, PrivateHosts
 from anthology.publishers.schemas import ProfileSource, PublisherIn, PublisherPatch
 from anthology.publishers.values import (
+    origin_of,
     stored_country,
     stored_name,
     stored_website,
@@ -48,7 +51,8 @@ TEST_LIMIT = timedelta(minutes=10)
 
 class PublisherServiceError(Exception):
     """``code``: ``not_found``, ``duplicate_name``, ``adapter_unavailable``,
-    ``test_required`` or ``terms_required``."""
+    ``test_required``, ``terms_required``, ``no_catalogue`` (nothing was imported),
+    ``no_catalogue_adapter``, ``import_running`` or ``upload_missing``."""
 
     def __init__(self, code: str) -> None:
         super().__init__(code)
@@ -70,9 +74,24 @@ class PublisherAccess:
         self.clock = clock
         self.slots = Schedule(sessionmaker, clock)
         self.network = network or Network(PrivateHosts.parse(settings.publishers_private_hosts))
+        # Uploaded catalogue files; shared by all server processes, like other staged files.
+        self.uploads = settings.cache_dir / "staging" / "catalogues"
 
-    def client(self, publisher_id: uuid.UUID, website: str, rate: int, **options):
+    def reads_catalogue(self, adapter_type: str) -> bool:
+        return reads_catalogue(self.adapters.get(adapter_type))
+
+    def client(
+        self,
+        publisher_id: uuid.UUID,
+        website: str | None,
+        rate: int,
+        *,
+        adapter_type: str,
+        **options,
+    ):
+        """A client that asks the website, or reads the catalogue file if the adapter does."""
         return PublisherClient(
+            reads_catalogue=self.reads_catalogue(adapter_type),
             sessionmaker=self.sessionmaker,
             slots=self.slots,
             network=self.network,
@@ -84,8 +103,13 @@ class PublisherAccess:
         )
 
     async def forget(self, publisher_id: uuid.UUID) -> None:
-        """Remove the request slot of a deleted publisher."""
+        """Remove the request slot and the uploaded files of a deleted publisher."""
         await self.slots.forget(slot_target(publisher_id))
+        await asyncio.to_thread(self._remove_uploads, publisher_id)
+
+    def _remove_uploads(self, publisher_id: uuid.UUID) -> None:
+        for path in self.uploads.glob(f"{publisher_id.hex}-*"):
+            path.unlink(missing_ok=True)
 
     async def aclose(self) -> None:
         await self.network.aclose()
@@ -223,7 +247,8 @@ async def update_publisher(
     user_id: uuid.UUID,
 ) -> Publisher:
     """Change a publisher. Another website, adapter type or configuration deactivates it until
-    a new test search succeeds; another origin also needs a new confirmation of the terms."""
+    a new test search succeeds; another origin also needs a new confirmation of the terms.
+    A website given as None is removed."""
     publisher = await get(session, publisher_id, lock=True)
     given = data.model_dump(exclude_unset=True)
     diff: dict[str, Any] = {}
@@ -246,7 +271,7 @@ async def update_publisher(
 
     old = (publisher.website, publisher.adapter_type, config_of(publisher))
     old_website, _old_type, old_config = old
-    website = stored_website(given["website"]) if given.get("website") else old_website
+    website = stored_website(given["website"]) if "website" in given else old_website
     adapter_type = given.get("adapter_type") or publisher.adapter_type
     config = old_config
     if (new := given.get("adapter_config")) is not None:
@@ -264,30 +289,57 @@ async def update_publisher(
             publisher.adapter_config_json = json.dumps(config, sort_keys=True)
         publisher.config_version += 1
         publisher.active = False
-        if Origin.of(parse_url(website)) != Origin.of(parse_url(old_website)):
+        if origin_of(website) != origin_of(old_website):
             publisher.terms_confirmed_by = None
             publisher.terms_confirmed_at = None
         await session.execute(
             delete(PublisherPage).where(PublisherPage.publisher_id == publisher.id)
         )
+        if reads_catalogue(adapters.get(adapter_type)) and website != old_website:
+            await _drop_old_links(session, publisher.id, website)
     if diff:
         await changed(session, publisher.id)
         await _audit(session, publisher.id, "update", user_id, diff)
     return publisher
 
 
+async def _drop_old_links(
+    session: AsyncSession, publisher_id: uuid.UUID, website: str | None
+) -> None:
+    """Links of a catalogue's products are only shown if they lead to the website: after
+    another one, suggestions that may hold such a link are closed and their works searched
+    again, and the links leave the editions and the last test search."""
+    # First: the review entries are locked before anything a decision updates.
+    await editions.reopen_suggestions(session, publisher_id, utcnow())
+    leads = editions.leads_to(website)
+    await editions.drop_foreign_links(session, publisher_id, leads)
+    test = await session.get(PublisherTest, publisher_id, populate_existing=True)
+    if test is not None:
+        hits = json.loads(test.hits_json)
+        for hit in hits:
+            if hit.get("link") and not leads(hit["link"]):
+                hit["link"] = None
+        test.hits_json = json.dumps(hits)
+
+
 async def delete_publisher(
     session: AsyncSession, publisher_id: uuid.UUID, user_id: uuid.UUID
 ) -> None:
-    """With its test search and stored pages; the caller forgets the request slot after the
-    commit. Editions stay, with the name; open suggestions are closed."""
+    """With its test search, stored pages and catalogue; the caller forgets the request slot
+    after the commit. Editions stay, with the name; open suggestions are closed."""
     publisher = await get(session, publisher_id, lock=True)
+    # Suggestions first, jobs afterwards: the lock order of review entries and jobs.
+    await editions.publisher_removed(session, publisher_id)
     test = await session.get(PublisherTest, publisher_id, populate_existing=True)
     if test is not None and test.state == TestState.RUNNING and test.job_id is not None:
         await jobs.stop_job(session, test.job_id)
     if publisher.catalogue_job_id is not None:
         await jobs.stop_job(session, publisher.catalogue_job_id)
-    await editions.publisher_removed(session, publisher_id)
+    import_job = await session.scalar(
+        select(PublisherCatalogue.job_id).where(PublisherCatalogue.publisher_id == publisher_id)
+    )
+    if import_job is not None:
+        await jobs.stop_job(session, import_job)
     await changed(session, publisher_id, ChangeOperation.DELETE)
     await _audit(session, publisher_id, "delete", user_id, {"name": publisher.name})
     await session.execute(delete(Publisher).where(Publisher.id == publisher_id))
@@ -434,6 +486,15 @@ async def update_from_profile(
 # --- activation -----------------------------------------------------------------------------
 
 
+async def require_catalogue(session: AsyncSession, publisher_id: uuid.UUID) -> None:
+    """Before the first import a catalogue can neither be tested nor activated."""
+    generation = await session.scalar(
+        select(PublisherCatalogue.generation).where(PublisherCatalogue.publisher_id == publisher_id)
+    )
+    if generation is None:
+        raise PublisherServiceError("no_catalogue")
+
+
 async def activate(
     session: AsyncSession,
     access: PublisherAccess,
@@ -441,11 +502,14 @@ async def activate(
     terms_confirmed: bool,
     user_id: uuid.UUID,
 ) -> Publisher:
-    """Needs a successful test search of the current configuration and the confirmation of
-    the publisher's terms of use."""
+    """Needs a successful test search of the current configuration and, if the publisher's
+    site is queried, the confirmation of its terms of use."""
     publisher = await get(session, publisher_id, lock=True)
     if publisher.adapter_type not in access.adapters:
         raise PublisherServiceError("adapter_unavailable")
+    queried = not access.reads_catalogue(publisher.adapter_type)
+    if not queried:
+        await require_catalogue(session, publisher_id)
     test = await session.get(PublisherTest, publisher_id, populate_existing=True)
     if (
         test is None
@@ -454,7 +518,7 @@ async def activate(
     ):
         raise PublisherServiceError("test_required")
     values: dict[str, Any] = {"active": True}
-    if publisher.terms_confirmed_at is None:
+    if queried and publisher.terms_confirmed_at is None:
         if not terms_confirmed:
             raise PublisherServiceError("terms_required")
         values |= {"terms_confirmed_by": user_id, "terms_confirmed_at": access.clock()}
@@ -538,6 +602,8 @@ async def start_test(
     validated_config(
         access.adapters, publisher.adapter_type, config_of(publisher), publisher.website
     )
+    if access.reads_catalogue(publisher.adapter_type):
+        await require_catalogue(session, publisher_id)
     title = " ".join(title.split())
     if not title:
         raise ConfigError("title", "required")

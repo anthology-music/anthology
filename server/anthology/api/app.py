@@ -171,6 +171,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             publishers_jobs.PublisherTestHandler,
             publishers_jobs.PublisherSearchHandler,
             publishers_jobs.PublisherCatalogueHandler,
+            publishers_jobs.PublisherFileSearchHandler,
+            publishers_jobs.CatalogueImportHandler,
         ):
             app.state.job_handlers.get(handler.type).bind(publishers)
         sources = SourceServices(sessionmaker, settings, app.state.source_transport)
@@ -352,6 +354,8 @@ def _job_handlers(settings: Settings) -> HandlerRegistry:
     registry.register(publishers_jobs.PublisherTestHandler())
     registry.register(publishers_jobs.PublisherSearchHandler())
     registry.register(publishers_jobs.PublisherCatalogueHandler())
+    registry.register(publishers_jobs.PublisherFileSearchHandler())
+    registry.register(publishers_jobs.CatalogueImportHandler())
     for handler in library_import_jobs.HANDLERS:
         registry.register(handler())
     if settings.dev_demo:

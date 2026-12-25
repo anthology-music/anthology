@@ -1,8 +1,8 @@
 # Publishers
 
-Arrangements and medleys for wind bands often appear only in their publishers' catalogues. Register a publisher so that Anthology can read facts such as arranger, instrumentation, grade, duration and order number from its website. Only admins manage publishers, under **Settings › Publishers**.
+Arrangements and medleys for wind bands often appear only in their publishers' catalogues. Register a publisher so that Anthology can read facts such as arranger, instrumentation, grade, duration and order number from its website, or from a [list you import](#publishers-with-a-catalogue-file). Only admins manage publishers, under **Settings › Publishers**.
 
-Active publishers are searched for the works of your library: once a day for arrangements, medleys, adaptations and works with an arranger (at most 200 works per publisher and day, each again after 90 days), and for one work when an editor or admin starts **Search publishers** on [its page](../guide/works#searching-publishers).
+Active publishers are searched for the works of your library: once a day for arrangements, medleys, adaptations and works with an arranger (at most 200 works per publisher and day, each again after 90 days; a catalogue file has no limit), and for one work when an editor or admin starts **Search publishers** on [its page](../guide/works#searching-publishers).
 
 ## Your responsibility
 
@@ -18,6 +18,7 @@ Choose **Add publisher** and enter the name, the country if you like, the websit
 |---|---|---|
 | **Structured data** | websites that describe their products with schema.org data | the **Search URL** |
 | **HTML selectors** | all other websites | the **Search URL** and CSS selectors for the results and their fields |
+| **Catalogue file** | a list in a file, without querying anything | see [below](#publishers-with-a-catalogue-file) |
 
 In the **Search URL**, `{query}` stands for the search term. Open the search on the publisher's website, search for something and copy the address, then replace your word with `{query}`.
 
@@ -38,6 +39,32 @@ Activation needs a successful test search with the saved configuration. A change
 Renaming a publisher renames it at its editions. **Delete** keeps the editions of works, with the publisher's name, and closes its open suggestions in the review list; if you register the publisher again, it takes the editions over at the next search.
 
 If the adapter of a publisher is no longer installed, the publisher shows as **Unavailable**.
+
+## Publishers with a catalogue file
+
+Not every publisher has a website you can query, and your band may have its own list of the sheet music in the cupboard. For both, choose the adapter **Catalogue file**: the products come from a CSV or Excel (`.xlsx`) file that you import. Such a publisher needs no website and no confirmation of terms of use, and Anthology never contacts it, also if you enter a website.
+
+1. Choose **Add publisher**, enter the name, choose the adapter **Catalogue file** and **Save**.
+2. Under **Catalogue**, choose **Import a file**.
+3. Check the **Heading row** and which column belongs to which field. Anthology suggests both from the headings and shows the first rows. Choose the **Sheet** first if the file has several. Only the **Title** is required. If no heading row is recognised, choose it yourself (one of the first 20 rows); if the file has none, add one to it and upload it again.
+4. Choose **Import**. The import runs in the background. Afterwards the section shows the file, the number of products, the date, and which rows were not taken over and why.
+5. Run a **Test search** and choose **Activate**. The works of your library are searched in the file right away, and again after every import and once a day, without a limit per day.
+
+<Screenshot name="publisher-catalogue-import" alt="The first rows of a file and the columns assigned to the fields" />
+
+<Screenshot name="publisher-catalogue" alt="The catalogue of a publisher with a file" />
+
+### What the file may contain
+
+One product per row. Anthology knows the columns title, composer, arranger, original title, instrumentation, grade, duration, order number, ISMN, ISWC and product link, under German or English headings. Several composers or arrangers in one cell are separated by `;`, `/`, `&` or a line break, not by a comma. A product link is shown only if it leads to the website of the publisher. A row without a title is left out, and so is a row that repeats the order number, ISMN, title and persons of another.
+
+CSV files can use `;`, `,` or a tab as separator, in UTF-8, UTF-16 or Windows-1252. Formulas in Excel files are not calculated; the stored value is read. A file may have at most 20 MB (200 MB unpacked), 100,000 rows and 100 columns. PDF files and the old `.xls` format cannot be imported.
+
+### A newer file
+
+A new file replaces the catalogue as a whole. Until the import is complete, the previous one is searched; if it fails or is cancelled, the previous one stays. Anthology remembers your assignment of columns. If you assign them differently, the publisher is inactive until a new test search succeeds.
+
+After an import, open and deferred suggestions of the publisher are closed, and the works are searched again, so that suggestions and editions show the values of the new file. What you rejected stays rejected, and editions stay, also if the file no longer contains them. The same happens to suggestions when you change the website of such a publisher, because they hold a link.
 
 ## Publisher profiles
 

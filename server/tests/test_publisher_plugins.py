@@ -22,7 +22,7 @@ from tests.users_helpers import setup_admin
 
 API = "/api/v1/publishers"
 GROUP = "anthology.publishers"
-BUILT_IN = {"structured_data", "html_selectors"}
+BUILT_IN = {"structured_data", "html_selectors", "catalogue_file"}
 
 ADAPTER = """
 from anthology.publishers.adapters.structured_data import StructuredDataAdapter
@@ -179,8 +179,9 @@ def test_a_plugin_that_cannot_be_loaded(folder: Path, code: str) -> None:
         ADAPTER + "    search = None\n",
         ADAPTER + "    fields = ('search_url',)\n",
         ADAPTER + "    fields = None\n",
+        ADAPTER + "    reads_catalogue = 'yes'\n",
     ],
-    ids=["nothing", "no search", "no fields", "fields none"],
+    ids=["nothing", "no search", "no fields", "fields none", "reads_catalogue not a bool"],
 )
 def test_an_invalid_adapter(folder: Path, code: str) -> None:
     install(folder, "broken", code)

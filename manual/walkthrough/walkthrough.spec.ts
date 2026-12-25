@@ -32,6 +32,16 @@ async function shoot(page: Page, language: Language, name: string): Promise<void
   await page.screenshot({ path: `${OUT}${language}/${name}.png` });
 }
 
+/** A band's list of its sheet music (generated). */
+const CATALOGUE = Buffer.from(
+  [
+    'Titel;Komponist;Arrangeur;Bestellnummer;Grad',
+    'Morning Ferry;Ada Example;Ben Sample;BA-1;2',
+    'Paper Kites;Ada Example;Cleo Sample;BA-2;4',
+    'Evening Tide;Ada Example;Ben Sample;BA-3;3',
+  ].join('\r\n'),
+);
+
 /** A publisher profile for the fake publisher site. */
 function publisherProfile(version: number, name: string, rate: number, language = ''): string {
   return JSON.stringify({
@@ -223,6 +233,35 @@ test('prepare: setup, imports, an order, a cover, a playlist and plays', async (
     },
   });
 
+  // A band's own list as a catalogue file: imported, not activated.
+  const archive = (await (
+    await page.request.post(`${SERVER}/api/v1/publishers`, {
+      headers,
+      data: { name: 'Band Archive', adapter_type: 'catalogue_file' },
+    })
+  ).json()) as { id: string };
+  const catalogue = `${SERVER}/api/v1/publishers/${archive.id}/catalogue`;
+  const uploaded = (await (
+    await page.request.post(`${catalogue}/files?name=archive.csv`, {
+      headers: { ...headers, 'Content-Type': 'application/octet-stream' },
+      data: CATALOGUE,
+    })
+  ).json()) as { upload: string };
+  const imported = await page.request.post(`${catalogue}/import`, {
+    headers,
+    data: {
+      upload: uploaded.upload,
+      heading_row: 1,
+      columns: { title: 0, composers: 1, arrangers: 2, order_number: 3, grade: 4 },
+    },
+  });
+  expect(imported.ok()).toBe(true);
+  await expect
+    .poll(async () => (await (await page.request.get(catalogue, { headers })).json()).imported_at, {
+      timeout: 30_000,
+    })
+    .not.toBeNull();
+
   // An arrangement the publisher sells, searched twice: one suggestion is accepted below (the
   // edition on the work page), one stays open in the review list.
   const arrangement = {
@@ -371,6 +410,21 @@ for (const language of LANGUAGES) {
     await expect(page.getByTestId('publisher-hit').first()).toBeVisible();
     await page.getByTestId('publisher-test').evaluate((element) => element.scrollIntoView());
     await shoot(page, language, 'publisher-test');
+
+    // A publisher with a catalogue file: what was imported, and the columns of a new file.
+    await page.getByTestId('publisher-Band Archive').click();
+    await expect(page.getByTestId('catalogue-facts')).toBeVisible();
+    await page.getByTestId('publisher-catalogue').evaluate((element) => element.scrollIntoView());
+    await shoot(page, language, 'publisher-catalogue');
+    await page.getByTestId('catalogue-file').setInputFiles({
+      name: 'archive.csv',
+      mimeType: 'text/csv',
+      buffer: CATALOGUE,
+    });
+    await expect(page.getByTestId('catalogue-preview')).toBeVisible();
+    await shoot(page, language, 'publisher-catalogue-import');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('catalogue-dialog')).toHaveCount(0);
 
     // Profiles: the form filled from one, and what a newer version changes.
     await page.getByTestId('publisher-import').click();

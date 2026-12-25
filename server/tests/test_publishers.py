@@ -191,8 +191,13 @@ async def test_a_new_publisher_shows_what_a_test_search_finds(env: Env) -> None:
 async def test_the_adapters_and_their_fields(env: Env) -> None:
     adapters = (await env.request("GET", "/adapters", 200)).json()
 
-    assert [adapter["type"] for adapter in adapters] == ["html_selectors", "structured_data"]
-    assert adapters[1]["fields"] == [
+    assert [(adapter["type"], adapter["reads_catalogue"]) for adapter in adapters] == [
+        ("catalogue_file", True),
+        ("html_selectors", False),
+        ("structured_data", False),
+    ]
+    assert adapters[0]["fields"] == []
+    assert adapters[2]["fields"] == [
         {"name": "search_url", "kind": "url_template", "required": True, "default": None},
         {"name": "result_link", "kind": "selector", "required": False, "default": None},
     ]

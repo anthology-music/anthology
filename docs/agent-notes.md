@@ -131,7 +131,13 @@ _Last updated: 2026-12-25_
     its kept editions.
 - **Publisher profiles and plugins** is implemented (archived change `publisher-profiles`: import from a
   file or address, updates with a choice per value, plugins from `/data/plugins`).
-  CSV/Excel import and the LLM extractor stay in `publisher-adapters-core-split`.
+  CSV/Excel import became `publisher-catalogue-import`; the LLM extractor stays in
+  `publisher-adapters-core-split`.
+- **Publisher catalogue import** is implemented (change `publisher-catalogue-import`: adapter
+  `catalogue_file`, CSV/`.xlsx` upload with column assignment, search in the imported products,
+  what follows a new file, manual). The admin may choose any of the first 20 rows as heading
+  row; another website of such a publisher closes its undecided suggestions; a rejected
+  addition may come back if the product's key changes.
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).
   `effective-quality-duplicate-checks` covers CD import and sources only; it waits for them.
 

@@ -1,7 +1,12 @@
 <template>
   <section class="test" aria-labelledby="publisher-test-title" data-testid="publisher-test">
     <h3 id="publisher-test-title" class="test__title">{{ t('publishers.test.title') }}</h3>
-    <p class="text-muted test__hint">{{ t('publishers.test.hint') }}</p>
+    <p class="text-muted test__hint">
+      {{ t(catalogue ? 'publishers.test.catalogueHint' : 'publishers.test.hint') }}
+    </p>
+    <p v-if="noFile" role="status" data-testid="publisher-test-no-file">
+      <q-icon name="info" aria-hidden="true" />{{ t('publishers.catalogue.noFile') }}
+    </p>
     <form class="test__form" @submit.prevent="start">
       <q-input
         v-model="query.title"
@@ -26,7 +31,7 @@
         color="primary"
         icon="travel_explore"
         :label="t('publishers.test.start')"
-        :disable="!query.title.trim() || running || publisher.status === 'unavailable'"
+        :disable="!query.title.trim() || running || noFile || publisher.status === 'unavailable'"
         :loading="starting"
         data-testid="publisher-test-start"
       />
@@ -48,10 +53,12 @@
       <p v-if="outdated" class="text-muted" data-testid="publisher-test-outdated">
         {{ t('publishers.test.outdated') }}
       </p>
-      <PublisherTestProgress
+      <PublisherJobProgress
         v-if="running && test.job_id"
         :key="test.job_id"
         :job-id="test.job_id"
+        :label="t('publishers.test.progress')"
+        data-testid="publisher-test-progress"
         @settled="emit('settled')"
       />
 
@@ -119,10 +126,16 @@ import {
   type Publisher,
   type TestResult,
 } from '../publishers';
-import PublisherTestProgress from './PublisherTestProgress.vue';
+import type { Catalogue } from '../catalogue';
+import PublisherJobProgress from './PublisherJobProgress.vue';
 
 /** The test search of a publisher (spec: publishers, Test search). */
-const props = defineProps<{ publisher: Publisher; test: TestResult | null }>();
+const props = defineProps<{
+  publisher: Publisher;
+  test: TestResult | null;
+  /** The imported file of a publisher with a catalogue, else null. */
+  catalogue: Catalogue | null;
+}>();
 const emit = defineEmits<{ started: [result: TestResult]; settled: [] }>();
 const i18n = useI18n();
 const { t, locale } = i18n;
@@ -137,6 +150,7 @@ const ICONS: Record<TestResult['state'], string> = {
 const query = reactive({ title: props.test?.title ?? '', person: props.test?.person ?? '' });
 const starting = ref(false);
 const error = ref<string | null>(null);
+const noFile = computed(() => !!props.catalogue && !props.catalogue.imported_at);
 const running = computed(() => props.test?.state === 'running');
 const outdated = computed(
   () => !!props.test && props.test.config_version !== props.publisher.config_version,
@@ -190,12 +204,13 @@ function refusal(status: number | undefined, detail: unknown): string {
   if (status === 409 && detail === 'adapter_unavailable') {
     return t('publishers.activation.obstacles.unavailable');
   }
+  if (status === 409 && detail === 'no_catalogue') return t('publishers.catalogue.noFile');
   if (status === 422) return t('publishers.test.invalid');
   return t('publishers.errors.failed');
 }
 
 async function start(): Promise<void> {
-  if (!query.title.trim()) return;
+  if (!query.title.trim() || noFile.value) return;
   error.value = null;
   starting.value = true;
   try {

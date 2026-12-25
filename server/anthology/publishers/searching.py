@@ -1,18 +1,19 @@
 """Searching works at publishers (spec: publishers, Searching a work at publishers, Automatic
-publisher search): one search of one work at one publisher, storing what matches, the outcome,
-and which works are due.
+publisher search, After a catalogue import): one search of one work at one publisher, storing
+what matches, the outcome, which works are due, and starting the searches of many works.
 
 ``search_work`` lets ``Wait`` and ``Overloaded`` through: the job item then waits and starts
 again, and the stored pages make the repetition cheap.
 """
 
 import logging
+import math
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import Select, and_, func, or_, select, union_all, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
@@ -21,8 +22,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from anthology.core.changes import ChangeOperation, ChangeScope, record_audit, record_changes
 from anthology.jobs import service as jobs
 from anthology.jobs.models import PriorityClass
-from anthology.publishers import editions, matching, review
-from anthology.publishers.adapters.base import Hit
+from anthology.publishers import catalogue, editions, matching, review
+from anthology.publishers.adapters.base import Hit, reads_catalogue
 from anthology.publishers.client import PublisherClient
 from anthology.publishers.errors import (
     Failed,
@@ -34,6 +35,7 @@ from anthology.publishers.errors import (
 from anthology.publishers.matching import WorkFacts
 from anthology.publishers.models import (
     LinkOrigin,
+    LinkState,
     Publisher,
     PublisherSearch,
     SearchOutcome,
@@ -52,6 +54,9 @@ SEARCHES = "publisher_search"
 # (another type: the scheduler skips an occurrence while a job of its type is unfinished).
 SEARCH_JOB = "publisher_search"
 CATALOGUE_JOB = "publisher_catalogue"
+# The search of a whole catalogue file, and the works one of its items searches.
+FILE_SEARCH_JOB = "publisher_file_search"
+FILE_BATCH = 50
 SCHEDULE_TYPE = "publisher_catalogue_daily"
 # Works of one daily job.
 DUE_LIMIT = 200
@@ -79,6 +84,8 @@ class Outcome:
     outcome: SearchOutcome
     code: str | None = None
     matches: int = 0
+    # The catalogue generation that was searched; None for a website.
+    generation: uuid.UUID | None = None
 
 
 async def search_changed(session: AsyncSession, work_ids: Sequence[uuid.UUID]) -> None:
@@ -123,6 +130,26 @@ async def _gone(access: PublisherAccess, work_id: uuid.UUID) -> Stopped:
     return Stopped("deleted" if exists else "work_deleted")
 
 
+async def _replaced(
+    session: AsyncSession, publisher_id: uuid.UUID, generation: uuid.UUID | None
+) -> bool:
+    """Whether the searched catalogue was replaced meanwhile."""
+    if generation is None:
+        return False
+    current = await catalogue.visible(session, publisher_id)
+    return current is None or current[0] != generation
+
+
+async def _repeated(session: AsyncSession, publisher_id: uuid.UUID, work_id: uuid.UUID) -> bool:
+    return bool(
+        await session.scalar(
+            select(PublisherSearch.repeat).where(
+                PublisherSearch.publisher_id == publisher_id, PublisherSearch.work_id == work_id
+            )
+        )
+    )
+
+
 async def store_match(
     access: PublisherAccess,
     publisher_id: uuid.UUID,
@@ -130,12 +157,15 @@ async def store_match(
     work_id: uuid.UUID,
     hit: Hit,
     fetched_at: datetime,
+    generation: uuid.UUID | None = None,
 ) -> bool:
     """What follows one hit, in one transaction (design: After a match); returns whether it
-    matched the work."""
+    matched the work. A hit from a catalogue that was replaced meanwhile is not stored."""
     try:
         async with access.sessionmaker() as session, session.begin():
             publisher, work = await _locked(session, publisher_id, config_version, work_id)
+            if await _replaced(session, publisher_id, generation):
+                return False
             match = matching.match(await editions.facts(session, work), hit)
             if match is None:
                 return False
@@ -144,7 +174,17 @@ async def store_match(
                 return False
             publication, previous = stored
             # Linked: only the publication's data changed. Unlinked or rejected: nothing.
-            if await editions.link_of(session, publication.id, work.id) is not None:
+            link = await editions.link_of(session, publication.id, work.id)
+            if link is not None:
+                # After an import the additions of a confirmed product are suggested again.
+                if (
+                    link.state == LinkState.LINKED
+                    and match.confirmed
+                    and await _repeated(session, publisher_id, work_id)
+                ):
+                    await review.propose(
+                        session, work, publisher, publication, hit, match, link=False
+                    )
                 return True
             if previous is not None:
                 await review_list.close_suggestion(
@@ -180,7 +220,12 @@ async def store_match(
 
 
 def _client(access: PublisherAccess, publisher: Publisher) -> PublisherClient:
-    return access.client(publisher.id, publisher.website, publisher.rate_limit_per_min)
+    return access.client(
+        publisher.id,
+        publisher.website,
+        publisher.rate_limit_per_min,
+        adapter_type=publisher.adapter_type,
+    )
 
 
 async def search_work(
@@ -197,21 +242,31 @@ async def search_work(
         raise Stopped("adapter_unavailable")
     client = _client(access, publisher)
     config = config_of(publisher)
+    queries = matching.queries(facts)
+    generation = None
+    if reads_catalogue(adapter):
+        # The person only orders the products: without it nothing more would be found.
+        queries = queries[:1]
+        async with access.sessionmaker() as session:
+            current = await catalogue.visible(session, publisher_id)
+        generation = current[0] if current else None
     try:
         hits: list[Hit] = []
-        for query in matching.queries(facts):
+        for query in queries:
             hits = await adapter.search(client, config, query, LIMIT)
             if hits:
                 break
         matched = 0
         for hit in hits:
+            if not reads_catalogue(adapter):
+                hit.key = None  # only the catalogue says what a product is recognised by
             if matching.match(facts, hit) is None:
                 continue
             fetched_at = client.read.get(hit.link or "") or min(
                 client.read.values(), default=access.clock()
             )
             matched += await store_match(
-                access, publisher_id, config_version, work_id, hit, fetched_at
+                access, publisher_id, config_version, work_id, hit, fetched_at, generation
             )
     except (Wait, Overloaded, Stopped):
         raise
@@ -221,18 +276,18 @@ async def search_work(
         code = error.code
         if isinstance(error, Failed) and code == "http_error" and (error.detail or "") >= "500":
             code = "server_error"
-        return Outcome(SearchOutcome.FAILED, code)
+        return Outcome(SearchOutcome.FAILED, code, generation=generation)
     except Exception as error:
         # Neither the message nor the log: the text of an error may contain an address.
         logger.warning("publisher search failed: %s", type(error).__name__)
-        return Outcome(SearchOutcome.FAILED, "error")
+        return Outcome(SearchOutcome.FAILED, "error", generation=generation)
     finally:
         if client.requested:
             await _queried(access, publisher_id)
     if any(matching.unreadable(facts, hit) for hit in hits):
-        return Outcome(SearchOutcome.FAILED, "page_unreadable", matched)
+        return Outcome(SearchOutcome.FAILED, "page_unreadable", matched, generation)
     state = SearchOutcome.FOUND if matched else SearchOutcome.NOTHING_FOUND
-    return Outcome(state, None, matched)
+    return Outcome(state, None, matched, generation)
 
 
 async def _queried(access: PublisherAccess, publisher_id: uuid.UUID) -> None:
@@ -262,26 +317,27 @@ async def record(
     work_id: uuid.UUID,
     outcome: Outcome,
 ) -> None:
-    """Store the outcome, unless the publisher or the work changed meanwhile."""
+    """Store the outcome, unless the publisher or the work changed meanwhile. A search of a
+    catalogue that was replaced meanwhile is due at once."""
     now = access.clock()
     failed = outcome.outcome == SearchOutcome.FAILED
     try:
         async with access.sessionmaker() as session, session.begin():
             await _locked(session, publisher_id, config_version, work_id)
-            await _upsert(
-                session,
-                publisher_id,
-                work_id,
-                {
-                    "searched_at": now,
-                    "config_version": config_version,
-                    "outcome": outcome.outcome,
-                    "code": outcome.code,
-                    "matches": outcome.matches,
-                    "next_at": now + (RETRY_AFTER if failed else AGAIN_AFTER),
-                    "started_at": None,
-                },
-            )
+            stale = await _replaced(session, publisher_id, outcome.generation)
+            again = now + (RETRY_AFTER if failed else AGAIN_AFTER)
+            values = {
+                "searched_at": now,
+                "config_version": config_version,
+                "outcome": outcome.outcome,
+                "code": outcome.code,
+                "matches": outcome.matches,
+                "next_at": now if stale else again,
+                "started_at": None,
+            }
+            if not failed and not stale:
+                values["repeat"] = False
+            await _upsert(session, publisher_id, work_id, values)
             await search_changed(session, [work_id])
     except IntegrityError as error:
         raise await _gone(access, work_id) from error
@@ -374,42 +430,78 @@ async def start_search(
     return job.id
 
 
-async def due_works(
-    session: AsyncSession, publisher: Publisher, now: datetime, limit: int = DUE_LIMIT
-) -> list[uuid.UUID]:
-    """The works the daily search asks this publisher about: first those never searched there
-    with its current configuration, then those searched long ago, then failed ones."""
+def _due_queries(publisher: Publisher, now: datetime) -> list[tuple[Select, list]]:
+    """The due works of a publisher in three groups, each with its order: those never searched
+    there with its current configuration, then those searched long ago, then failed ones. They
+    are arranged works and those an imported catalogue file is to be searched for."""
     arranged = works.arranged_works()
     work_id = arranged.selected_columns[0]
     search = PublisherSearch
     own = search.publisher_id == publisher.id
+    stale = or_(search.searched_at.is_(None), search.config_version < publisher.config_version)
     never = arranged.outerjoin(search, and_(search.work_id == work_id, own)).where(
-        or_(
-            search.work_id.is_(None),
-            search.searched_at.is_(None),
-            search.config_version < publisher.config_version,
-        )
+        or_(search.work_id.is_(None), stale)
     )
-    due = list(await session.scalars(never.order_by(work_id).limit(limit)))
+    repeated = select(search.work_id).where(
+        own, search.repeat, stale, search.work_id.not_in(arranged)
+    )
+    first = union_all(never, repeated).subquery()
+    queries = [(select(first.c[0]), [first.c[0]])]
     for failed in (False, True):
+        outcome = search.outcome == SearchOutcome.FAILED
+        query = select(search.work_id).where(
+            own,
+            search.next_at <= now,
+            search.searched_at.is_not(None),
+            search.config_version == publisher.config_version,
+            outcome if failed else ~outcome,
+            or_(search.work_id.in_(arranged), search.repeat),
+        )
+        queries.append((query, [search.next_at, search.work_id]))
+    return queries
+
+
+async def due_works(
+    session: AsyncSession, publisher: Publisher, now: datetime, limit: int = DUE_LIMIT
+) -> list[uuid.UUID]:
+    """The first ``limit`` works the automatic search asks this publisher about."""
+    due: list[uuid.UUID] = []
+    for query, order in _due_queries(publisher, now):
         if len(due) >= limit:
             break
-        outcome = search.outcome == SearchOutcome.FAILED
-        query = (
-            select(search.work_id)
-            .where(
-                own,
-                search.next_at <= now,
-                search.searched_at.is_not(None),
-                search.config_version == publisher.config_version,
-                outcome if failed else ~outcome,
-                search.work_id.in_(arranged),
-            )
-            .order_by(search.next_at, search.work_id)
-            .limit(limit - len(due))
-        )
-        due.extend(await session.scalars(query))
+        due.extend(await session.scalars(query.order_by(*order).limit(limit - len(due))))
     return due
+
+
+async def due_count(session: AsyncSession, publisher: Publisher, now: datetime) -> int:
+    total = 0
+    for query, _order in _due_queries(publisher, now):
+        total += await session.scalar(select(func.count()).select_from(query.subquery())) or 0
+    return total
+
+
+async def start_file_search(
+    session: AsyncSession, access: PublisherAccess, publisher: Publisher, created_by: uuid.UUID
+) -> uuid.UUID | None:
+    """Search all due works in the publisher's catalogue file, without a daily limit; an
+    unfinished search of this publisher is stopped. The caller holds the lock of the
+    publisher. Each item takes the next due works, so the job carries no list of them."""
+    if publisher.catalogue_job_id is not None:
+        await jobs.stop_job(session, publisher.catalogue_job_id)
+    count = await due_count(session, publisher, access.clock())
+    if not count:
+        return None
+    job = await jobs.create_job(
+        session,
+        type_=FILE_SEARCH_JOB,
+        title=f"Publisher catalogue file: {publisher.name}"[:256],
+        items=[publisher.name] * math.ceil(count / FILE_BATCH),
+        created_by=created_by,
+        params={"publisher_id": str(publisher.id), "config_version": publisher.config_version},
+    )
+    publisher.catalogue_job_id = job.id
+    await session.flush()
+    return job.id
 
 
 async def start_catalogue(
@@ -419,10 +511,14 @@ async def start_catalogue(
     last job created."""
     created = None
     now = access.clock()
-    for publisher in await active_publishers(session, access):
+    # The lock of the publisher: two processes cannot start two.
+    for publisher in await active_publishers(session, access, lock=True):
         if publisher.catalogue_job_id is not None and await jobs.is_unfinished(
             session, publisher.catalogue_job_id
         ):
+            continue
+        if access.reads_catalogue(publisher.adapter_type):
+            created = await start_file_search(session, access, publisher, created_by) or created
             continue
         due = await due_works(session, publisher, now)
         if not due:

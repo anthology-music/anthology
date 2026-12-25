@@ -7,6 +7,8 @@ takes a product that is an arrangement.
 """
 
 import difflib
+import hashlib
+import json
 import re
 import unicodedata
 from collections.abc import Iterable, Sequence
@@ -65,6 +67,30 @@ class Match:
     confirmed: bool = False
 
 
+def compared(text: str | None) -> str:
+    """A value as it is compared to recognise a product: unlike ``fold`` it keeps the letters
+    of every script, so that different titles stay different."""
+    return " ".join(unicodedata.normalize("NFKC", text or "").casefold().split())
+
+
+def identity(hit: Hit) -> str:
+    """What a product of a catalogue file is recognised by: the order number, the ISMN, the
+    title and the persons, whatever of them the row has."""
+    values = [
+        compared(hit.order_number),
+        compared(hit.ismn),
+        compared(hit.title),
+        sorted(compared(name) for name in hit.composers),
+        sorted(compared(name) for name in hit.arrangers),
+    ]
+    return hashlib.sha256(json.dumps(["catalogue", *values]).encode()).hexdigest()
+
+
+def title_hash(title: str) -> str:
+    """Of the title as it is compared; publications are found by it."""
+    return hashlib.sha256(compared(title).encode()).hexdigest()
+
+
 def _words(text: str) -> list[str]:
     """The words of ``text`` as they are compared. ``fold`` keeps only Latin letters and
     digits, so words with other letters stay as they are: dropping them would make different
@@ -103,6 +129,11 @@ def same_person(first: str, second: str) -> bool:
         a == b or (len(a) == 1 and b.startswith(a)) or (len(b) == 1 and a.startswith(b))
         for a, b in zip(first_names, second_names, strict=False)
     )
+
+
+def last_name(name: str) -> str | None:
+    """The last name as it is compared; None for what names nobody."""
+    return _name_parts(name)[1] if names([name]) else None
 
 
 def agree(first: Sequence[str], second: Sequence[str]) -> bool:
