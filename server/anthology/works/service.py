@@ -8,11 +8,11 @@ tombstone. Counters of the works list and the persons' work counts are kept here
 """
 
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import Select, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from anthology.core.changes import (
@@ -27,6 +27,7 @@ from anthology.library.models import Recording
 from anthology.library.service import sort_key
 from anthology.search import index as search_index
 from anthology.tagging.models import FieldProvenance, ProvenanceSource
+from anthology.works.keys import name_key, title_key
 from anthology.works.models import (
     CreditRole,
     Origin,
@@ -59,6 +60,22 @@ class WorkError(Exception):
     def __init__(self, code: str) -> None:
         super().__init__(code)
         self.code = code
+
+
+# What others do before a work is deleted, in the same transaction.
+DeletedHook = Callable[[AsyncSession, uuid.UUID], Awaitable[None]]
+_deleted_hooks: list[DeletedHook] = []
+
+
+def on_deleted(hook: DeletedHook) -> None:
+    if hook not in _deleted_hooks:
+        _deleted_hooks.append(hook)
+
+
+@dataclass(frozen=True)
+class FoundWork:
+    work: Work
+    credits: list[tuple[CreditRole, Person]]
 
 
 @dataclass(frozen=True)
@@ -139,7 +156,11 @@ def _clean(fields: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _provenance(
-    session: AsyncSession, work_id: uuid.UUID, fields: Iterable[str], user_id: uuid.UUID | None
+    session: AsyncSession,
+    work_id: uuid.UUID,
+    fields: Iterable[str],
+    user_id: uuid.UUID | None,
+    source: ProvenanceSource = ProvenanceSource.MANUAL,
 ) -> None:
     now = utcnow()
     for name in fields:
@@ -150,13 +171,13 @@ async def _provenance(
                     entity_type=WORK,
                     entity_id=work_id,
                     field=name,
-                    source=ProvenanceSource.MANUAL,
+                    source=source,
                     set_by=user_id,
                     set_at=now,
                 )
             )
         else:
-            row.source, row.set_by, row.set_at = ProvenanceSource.MANUAL, user_id, now
+            row.source, row.set_by, row.set_at = source, user_id, now
 
 
 async def set_by_people(session: AsyncSession, work_id: uuid.UUID) -> set[str]:
@@ -178,6 +199,20 @@ async def get_work(session: AsyncSession, work_id: uuid.UUID) -> Work:
     return work
 
 
+async def exists(session: AsyncSession, work_id: uuid.UUID) -> bool:
+    return await session.scalar(select(Work.id).where(Work.id == work_id)) is not None
+
+
+async def titles(session: AsyncSession, work_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, str]:
+    rows = await session.execute(select(Work.id, Work.title).where(Work.id.in_(work_ids)))
+    return {work_id: title for work_id, title in rows}
+
+
+async def lock_work(session: AsyncSession, work_id: uuid.UUID) -> Work | None:
+    """The work with a row lock, read anew; None if it does not exist (any more)."""
+    return await session.get(Work, work_id, with_for_update=True, populate_existing=True)
+
+
 async def create_work(
     session: AsyncSession,
     fields: dict[str, Any],
@@ -194,6 +229,7 @@ async def create_work(
     work = Work(
         title=values["title"],
         sort_title=sort_key(values["title"]),
+        title_key=title_key(values["title"]),
         type=values.get("type", WorkType.ORIGINAL),
         instrumentation=values.get("instrumentation"),
         grade=values.get("grade"),
@@ -243,6 +279,7 @@ async def update_work(
         setattr(work, name, values[name])
     if "title" in diff:
         work.sort_title = sort_key(work.title)
+        work.title_key = title_key(work.title)
     work.updated_at = utcnow()
     if source in PEOPLE:
         await _provenance(session, work.id, diff, user_id)
@@ -315,6 +352,8 @@ async def removed(
 async def delete_work(session: AsyncSession, work_id: uuid.UUID, *, user_id: uuid.UUID) -> None:
     """Remove a work with its credits, relations and recording links (never recordings)."""
     work = await get_work(session, work_id)
+    for hook in _deleted_hooks:
+        await hook(session, work.id)
     recordings = await _recording_ids(session, work.id)
     credit_rows = list(
         await session.scalars(select(WorkCredit).where(WorkCredit.work_id == work.id))
@@ -361,6 +400,134 @@ async def delete_work(session: AsyncSession, work_id: uuid.UUID, *, user_id: uui
     await search_index.recordings_changed(session, recordings)
 
 
+# --- lookups and values from elsewhere -------------------------------------------------------
+
+
+async def find_persons(session: AsyncSession, name: str) -> list[Person]:
+    """The persons with this name, also written "Last, First"."""
+    key = name_key(name)
+    if not key:
+        return []
+    return list(await session.scalars(select(Person).where(Person.name_key == key)))
+
+
+async def get_person(session: AsyncSession, person_id: uuid.UUID) -> Person | None:
+    return await session.get(Person, person_id)
+
+
+async def find_works(
+    session: AsyncSession, title: str, types: Collection[WorkType]
+) -> list[FoundWork]:
+    """The works of these types whose title, without bracketed additions, is equal."""
+    key = title_key(title)
+    if not key:
+        return []
+    works = list(
+        await session.scalars(
+            select(Work).where(Work.title_key == key, Work.type.in_(types)).order_by(Work.id)
+        )
+    )
+    credits = await credits_of(session, [work.id for work in works])
+    return [FoundWork(work, credits.get(work.id, [])) for work in works]
+
+
+def arranged_works() -> Select[tuple[uuid.UUID]]:
+    """The IDs of arrangements, medleys, adaptations and works with an arranger."""
+    arranger = (
+        select(WorkCredit.work_id)
+        .where(WorkCredit.work_id == Work.id, WorkCredit.role == CreditRole.ARRANGER)
+        .exists()
+    )
+    derived = (WorkType.ARRANGEMENT, WorkType.MEDLEY, WorkType.ADAPTATION)
+    return select(Work.id).where(or_(Work.type.in_(derived), arranger))
+
+
+async def credits_of(
+    session: AsyncSession, work_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, list[tuple[CreditRole, Person]]]:
+    """The credited persons of the works, in the order of each role."""
+    found: dict[uuid.UUID, list[tuple[CreditRole, Person]]] = {}
+    query = (
+        select(WorkCredit.work_id, WorkCredit.role, Person)
+        .join(Person, Person.id == WorkCredit.person_id)
+        .where(WorkCredit.work_id.in_(work_ids))
+        .order_by(WorkCredit.work_id, WorkCredit.role, WorkCredit.position)
+    )
+    for work_id, role, person in await session.execute(query):
+        found.setdefault(work_id, []).append((role, person))
+    return found
+
+
+async def empty_fields(session: AsyncSession, work: Work, fields: Iterable[str]) -> list[str]:
+    """Which of ``fields`` are empty and were not cleared by a person."""
+    cleared = await set_by_people(session, work.id)
+    return [name for name in fields if getattr(work, name) in (None, "") and name not in cleared]
+
+
+async def fill_empty(
+    session: AsyncSession,
+    work_id: uuid.UUID,
+    fields: dict[str, Any],
+    *,
+    user_id: uuid.UUID | None,
+    source: ProvenanceSource,
+) -> dict[str, Any]:
+    """Write the values of empty fields that no person cleared, with their source; values
+    longer than the column are left out. Returns what was written."""
+    work = await get_work(session, work_id)
+    values = _clean(fields)
+    written: dict[str, Any] = {}
+    for name in await empty_fields(session, work, values):
+        value = values[name]
+        length = getattr(Work.__table__.columns[name].type, "length", None)
+        if value in (None, "") or (length is not None and len(value) > length):
+            continue
+        setattr(work, name, value)
+        written[name] = value
+    if not written:
+        return written
+    work.updated_at = utcnow()
+    await session.flush()
+    await _provenance(session, work.id, written, user_id, source)
+    await record_audit(
+        session, entity_type=WORK, entity_id=work.id, action="fill", user_id=user_id,
+        diff={name: [None, str(value)] for name, value in written.items()},
+    )  # fmt: skip
+    await _changed(session, WORK, work.id, ChangeOperation.UPDATE)
+    return written
+
+
+async def has_original(session: AsyncSession, work_id: uuid.UUID) -> bool:
+    """Whether the work already arranges another."""
+    query = select(WorkRelation.id).where(
+        WorkRelation.source_work_id == work_id,
+        WorkRelation.type == RelationType.ARRANGEMENT_OF,
+    )
+    return await session.scalar(query.limit(1)) is not None
+
+
+async def closes_cycle(session: AsyncSession, source_id: uuid.UUID, target_id: uuid.UUID) -> bool:
+    """Whether a relation from ``source`` to ``target`` would close a cycle."""
+    return source_id == target_id or await _reaches(session, target_id, source_id)
+
+
+async def touched(session: AsyncSession, work_ids: Iterable[uuid.UUID]) -> None:
+    """Something shown or searched with these works changed: their search documents are
+    rewritten and open lists follow."""
+    await _works_changed(session, work_ids)
+
+
+async def lock_creation(session: AsyncSession) -> None:
+    """Held by whoever looks up a person or an original in order to create a missing one, so
+    that two transactions do not both create it (the row ``create_work`` updates anyway)."""
+    result = await session.execute(
+        update(WorkCounter).where(WorkCounter.name == ALL).values(value=WorkCounter.value)
+    )
+    if not result.rowcount:
+        session.add(WorkCounter(name=ALL, value=0))
+        await session.flush()
+
+
 # --- persons and credits --------------------------------------------------------------------
 
 
@@ -381,7 +548,11 @@ async def find_or_create_person(
         if person is not None:
             return person
     person = Person(
-        name=name, sort_name=sort_key(sort_name or name), mb_artist_id=mb_artist_id, work_count=0
+        name=name,
+        sort_name=sort_key(sort_name or name),
+        name_key=name_key(name),
+        mb_artist_id=mb_artist_id,
+        work_count=0,
     )
     session.add(person)
     await session.flush()
@@ -482,8 +653,10 @@ async def add_credit(
     role: CreditRole,
     *,
     origin: Origin,
+    user_id: uuid.UUID | None = None,
 ) -> bool:
-    """Add one credit at the end of its role (MusicBrainz); returns whether it was new."""
+    """Add one credit at the end of its role; returns whether it was new. A person's addition
+    (``user_id``) gets an audit row."""
     if await session.get(WorkCredit, (work_id, person_id, role)) is not None:
         return False
     position = await session.scalar(
@@ -496,6 +669,11 @@ async def add_credit(
     )
     session.add(credit)
     await session.flush()
+    if user_id is not None:
+        await record_audit(
+            session, entity_type=WORK, entity_id=work_id, action="credits", user_id=user_id,
+            diff={"added": f"{role.value}:{person_id}"},
+        )  # fmt: skip
     await _changed(session, CREDIT, credit.id, ChangeOperation.INSERT)
     await _changed(session, WORK, work_id, ChangeOperation.UPDATE)
     await _recount_persons(session, [person_id])
@@ -527,6 +705,7 @@ async def rename_person(
     old = person.name
     person.name = name
     person.sort_name = sort_key(sort_name or name)
+    person.name_key = name_key(name)
     await record_audit(
         session, entity_type=PERSON, entity_id=person.id, action="rename", user_id=user_id,
         diff={"name": [old, name]},
@@ -621,7 +800,7 @@ async def add_relation(
     """``source`` arranges, contains (appended at the end) or is part of ``target``."""
     await get_work(session, source_id)
     await get_work(session, target_id)
-    if source_id == target_id or await _reaches(session, target_id, source_id):
+    if await closes_cycle(session, source_id, target_id):
         raise WorkError("cycle")
     existing = await session.scalar(
         select(WorkRelation).where(

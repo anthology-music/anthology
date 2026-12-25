@@ -24,7 +24,7 @@ from anthology.personal_data.schemas import (
     PlayRow,
 )
 from anthology.playback.schemas import PlaybackOutputRow, PlayQueueEntryRow, PlayQueueStateRow
-from anthology.publishers.schemas import PublisherRow
+from anthology.publishers.schemas import PublisherRow, PublisherSearchRow, WorkEditionRow
 from anthology.quality_analysis.schemas import QualitySummaryRow
 from anthology.review import schemas as review
 from anthology.review.schemas import ReviewItemRow
@@ -84,6 +84,8 @@ ROW_SCHEMAS: dict[str, type[BaseModel]] = {
     "works.person.works": PersonWorkRow,
     "search.works": WorkRow,
     "publishers.list": PublisherRow,
+    "publishers.editions": WorkEditionRow,
+    "publishers.searches": PublisherSearchRow,
 }
 
 # Typed content of row fields that differ per row kind (the evidence and proposal of each
@@ -100,4 +102,6 @@ PART_SCHEMAS: dict[str, type[BaseModel]] = {
     "review.quality_finding.proposal": review.QualityFindingProposal,
     "review.tag_conflict.evidence": review.TagConflictEvidence,
     "review.tag_conflict.proposal": review.TagConflictProposal,
+    "review.work_assignment.evidence": review.WorkAssignmentEvidence,
+    "review.work_assignment.proposal": review.WorkAssignmentProposal,
 }

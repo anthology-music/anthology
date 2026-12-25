@@ -287,7 +287,6 @@ works > Persons > Two spellings merged
 works > Persons > Works of an arranger
 works > Recordings of works > Concert recording
 works > Recordings of works > Recording of a medley in MusicBrainz
-works > Review list > Medium-confidence candidate
 works > Work relations > Cycle refused
 works > Work relations > Medley with four originals
 works > Work relations > Reorder the originals of a medley

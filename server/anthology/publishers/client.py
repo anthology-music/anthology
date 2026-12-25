@@ -168,6 +168,8 @@ class PublisherClient:
         self._rules: dict[str, _Rules] = {}
         self.lines: list[dict] = []
         self.requested = 0
+        # Requested address -> when its page was read (stored pages may be older).
+        self.read: dict[str, datetime] = {}
 
     def on_website(self, url: str) -> bool:
         """Whether this client would request ``url`` at all (the website's origin)."""
@@ -186,6 +188,7 @@ class PublisherClient:
                 continue
             if outcome.outcome != PageOutcome.PAGE:
                 raise self._error(outcome, target)
+            self.read[str(parse_url(url))] = outcome.fetched_at
             mime, charset = content_type(httpx.Headers({"content-type": outcome.content_type}))
             return Page(str(target), zlib.decompress(outcome.body), mime, charset)
         raise Failed("too_many_redirects")

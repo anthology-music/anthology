@@ -182,3 +182,48 @@ class TagConflictEvidence(BaseModel):
     # The value when the conflict arose (the entry is stale once it changed).
     current: Any
     source: str
+
+
+class WorkPerson(BaseModel):
+    """A person named on a publisher's page: an existing one, or a new one by ``name``
+    (``several``: more than one person has this name)."""
+
+    name: str
+    person_id: str | None = None
+    several: bool = False
+
+
+class WorkAssignmentCredit(WorkPerson):
+    role: Literal["composer", "arranger"]
+
+
+class WorkAssignmentOriginal(BaseModel):
+    """The original named on the page: an existing work, or a new one (``work_id`` null)."""
+
+    title: str
+    work_id: str | None = None
+    composer: WorkPerson | None = None
+
+
+class WorkAssignmentFields(BaseModel):
+    """Values for empty fields of the work."""
+
+    instrumentation: str | None = None
+    grade: str | None = None
+    duration_sec: int | None = None
+
+
+class WorkAssignmentProposal(BaseModel):
+    """What accepting changes; ``link`` is false when the publication already is an edition."""
+
+    publication_id: str
+    link: bool
+    fields: WorkAssignmentFields
+    credits: list[WorkAssignmentCredit]
+    original: WorkAssignmentOriginal | None = None
+
+
+class WorkAssignmentEvidence(BaseModel):
+    publisher: str
+    link: str | None
+    excerpts: dict[str, str]

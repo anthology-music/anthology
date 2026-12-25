@@ -86,7 +86,9 @@ def facts(piece, link: str) -> dict:
 
 
 def fields(hit: Hit) -> dict:
-    return {name: value for name, value in asdict(hit).items() if name != "excerpts"}
+    return {
+        name: value for name, value in asdict(hit).items() if name not in ("excerpts", "complete")
+    }
 
 
 @pytest.mark.scenario(
@@ -438,3 +440,54 @@ def test_a_broken_adapter_is_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(base, "entry_points", lambda group: entries)
 
     assert list(load_adapters()) == ["good"]
+
+
+NOTHING = Answer(body="<h1>Not the product</h1>")
+
+
+@pytest.mark.parametrize(
+    "product",
+    [Answer(status=500), Answer(body="%PDF", content_type="application/pdf"), NOTHING],
+    ids=["failed", "not metadata", "no product"],
+)
+@pytest.mark.parametrize("kind", ["selectors", "structured"])
+async def test_a_hit_without_product_data_is_incomplete(
+    engine: AsyncEngine, kind: str, product: Answer
+) -> None:
+    if kind == "selectors":
+        adapter, config, path = HtmlSelectorsAdapter(), SELECTORS, "plain__1"
+    else:
+        adapter, config, path = StructuredDataAdapter(), structured(), "products__1"
+
+    hits, _website, _site = await search(engine, adapter, config, limit=2, **{path: product})
+
+    assert [hit.complete for hit in hits] == [False, True]
+    # A title from the result list stays; the fake's ItemList names none.
+    assert hits[0].title == (FIRST.title if kind == "selectors" else None)
+
+
+@pytest.mark.parametrize("kind", ["selectors", "structured"])
+async def test_a_hit_without_a_usable_link_is_incomplete(engine: AsyncEngine, kind: str) -> None:
+    listing = (
+        '<ul><li class="r"><a href="javascript:void(0)">Evil</a></li></ul>'
+        '<script type="application/ld+json">{"@type": "ItemList", "itemListElement": '
+        '[{"url": "javascript:void(0)", "name": "Evil"}]}</script>'
+    )
+    if kind == "selectors":
+        adapter = HtmlSelectorsAdapter()
+        config = {"item": "li.r", "title": "a", "link": "a", "detail_composer": "p"}
+    else:
+        adapter, config = StructuredDataAdapter(), {}
+    config["search_url"] = "{site}/list?q={query}"
+
+    hits, _website, _site = await search(engine, adapter, config, list=Answer(body=listing))
+
+    assert [(hit.title, hit.complete) for hit in hits] == [("Evil", False)]
+
+
+async def test_selectors_without_a_product_page_are_complete(engine: AsyncEngine) -> None:
+    config = {name: value for name, value in SELECTORS.items() if not name.startswith("detail_")}
+
+    hits, _website, _site = await search(engine, HtmlSelectorsAdapter(), config, limit=1)
+
+    assert [hit.complete for hit in hits] == [True]

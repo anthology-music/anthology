@@ -18,6 +18,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from anthology.db import Base
 from anthology.db.enums import str_enum
 from anthology.db.types import UTCDateTime, sort_text, utcnow
+from anthology.works.keys import KEY_LENGTH
 
 NAME = 512
 SORT = 512
@@ -61,11 +62,14 @@ class Work(Base):
     __table_args__ = (
         Index("ix_works_sort", "sort_title", "id"),
         Index("ix_works_type_sort", "type", "sort_title", "id"),
+        Index("ix_works_title_key", "title_key"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     title: Mapped[str] = mapped_column(String(NAME))
     sort_title: Mapped[str] = mapped_column(sort_text(SORT))
+    # The title as it is looked up (``works.keys``).
+    title_key: Mapped[str] = mapped_column(String(KEY_LENGTH), default="", server_default="")
     type: Mapped[WorkType] = mapped_column(str_enum(WorkType, "type"), default=WorkType.ORIGINAL)
     instrumentation: Mapped[str | None] = mapped_column(String(SHORT))
     grade: Mapped[str | None] = mapped_column(String(32))
@@ -78,11 +82,16 @@ class Work(Base):
 
 class Person(Base):
     __tablename__ = "persons"
-    __table_args__ = (Index("ix_persons_sort", "sort_name", "id"),)
+    __table_args__ = (
+        Index("ix_persons_sort", "sort_name", "id"),
+        Index("ix_persons_name_key", "name_key"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(NAME))
     sort_name: Mapped[str] = mapped_column(sort_text(SORT))
+    # The name as it is looked up (``works.keys``).
+    name_key: Mapped[str] = mapped_column(String(KEY_LENGTH), default="", server_default="")
     mb_artist_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, unique=True)
     work_count: Mapped[int] = mapped_column(Integer, default=0)
 

@@ -219,6 +219,12 @@ async def stop_job(session: AsyncSession, job_id: uuid.UUID) -> None:
         await _cancel(session, job)
 
 
+async def is_unfinished(session: AsyncSession, job_id: uuid.UUID) -> bool:
+    """True if this job is queued, running or paused."""
+    status = await session.scalar(select(Job.status).where(Job.id == job_id))
+    return status is not None and status not in FINISHED
+
+
 async def has_unfinished_job(session: AsyncSession, type_: str) -> bool:
     """True if a job of ``type_`` is queued, running or paused."""
     job_id = await session.scalar(

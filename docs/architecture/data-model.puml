@@ -1110,6 +1110,7 @@ package "Works & Publishers" {
     +id : UUID
     +title : String
     +sortTitle : String
+    +titleKey : String
     +type : WorkType
     +instrumentation : String [0..1]
     +grade : String [0..1]
@@ -1127,6 +1128,7 @@ package "Works & Publishers" {
     +id : UUID
     +name : String
     +sortName : String
+    +nameKey : String
     +mbArtistId : UUID [0..1]
     +workCount : Integer
   }
@@ -1188,6 +1190,7 @@ package "Works & Publishers" {
     +rateLimitPerMin : Integer
     +lastQueriedAt : DateTime [0..1]
     +configVersion : Integer
+    +catalogueJobId : UUID [0..1]
     +termsConfirmedAt : DateTime [0..1]
   }
   note right of Publisher
@@ -1228,14 +1231,64 @@ package "Works & Publishers" {
 
   class Publication {
     +id : UUID
-    +orderNumber : String [0..1]
-    +ismn : String [0..1]
+    +publisherName : String
+    +productKey : String
     +title : String
+    +composer : String [0..1]
+    +arrangersJson : String
+    +originalTitle : String [0..1]
     +instrumentation : String [0..1]
     +grade : String [0..1]
     +durationSec : Integer [0..1]
-    +productUrl : String [0..1]
+    +orderNumber : String [0..1]
+    +ismn : String [0..1]
+    +iswc : String [0..1]
+    +link : String [0..1]
     +fetchedAt : DateTime
+  }
+  note right of Publication
+    A product of a publisher's catalogue
+    that matched a work; keeps the name of
+    a deleted publisher.
+  end note
+
+  class PublicationWork {
+    +state : LinkState
+    +origin : LinkOrigin
+    +createdAt : DateTime
+  }
+  note right of PublicationWork
+    LINKED makes the publication an edition
+    of the work; UNLINKED and REJECTED
+    remember a person's decision.
+  end note
+
+  class PublisherSearch {
+    +searchedAt : DateTime [0..1]
+    +configVersion : Integer [0..1]
+    +outcome : SearchOutcome [0..1]
+    +code : String [0..1]
+    +matches : Integer [0..1]
+    +nextAt : DateTime [0..1]
+    +jobId : UUID [0..1]
+    +startedAt : DateTime [0..1]
+  }
+
+  enum LinkState {
+    LINKED
+    UNLINKED
+    REJECTED
+  }
+
+  enum LinkOrigin {
+    IDENTIFIER
+    REVIEW
+  }
+
+  enum SearchOutcome {
+    FOUND
+    NOTHING_FOUND
+    FAILED
   }
 
   enum WorkType {
@@ -1591,8 +1644,11 @@ WorkCredit "0..*" -- "1" Person
 Publisher "1" *-- "0..1" PublisherTest : last >
 Publisher "1" *-- "0..*" PublisherPage
 Publisher "0..*" -- "0..1" User : terms confirmed by >
-Publisher "1" *-- "0..*" Publication
-Publication "0..*" -- "1" Work : edition of >
+Publisher "0..1" -- "0..*" Publication
+Publication "1" *-- "0..*" PublicationWork
+PublicationWork "0..*" -- "1" Work : edition of >
+Publisher "1" *-- "0..*" PublisherSearch
+PublisherSearch "0..*" -- "1" Work : of >
 ReviewItem "0..*" -- "0..1" User : decided by >
 QualityAnalysis "0..*" -- "0..1" User : decided by >
 ReviewItem "0..*" -- "0..1" Job : bulk decision >

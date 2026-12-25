@@ -35,6 +35,8 @@ class SearchDocument(Base):
     work: Mapped[str] = mapped_column(Text, default="", server_default="")
     grade: Mapped[str] = mapped_column(Text, default="", server_default="")
     genre: Mapped[str] = mapped_column(Text, default="")
+    # Publishers of a work's editions.
+    publisher: Mapped[str] = mapped_column(Text, default="", server_default="")
     year: Mapped[int | None] = mapped_column(Integer)
     format: Mapped[str | None] = mapped_column(String(16))
     quality: Mapped[str | None] = mapped_column(String(16))

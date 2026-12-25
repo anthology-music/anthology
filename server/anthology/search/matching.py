@@ -138,7 +138,8 @@ class Matcher:
     @staticmethod
     def _filter(item: Filter) -> ColumnElement[bool]:
         target = getattr(SearchDocument, item.field)
-        if item.field in ("artist", "album", "composer", "genre", "arranger", "work", "grade"):
+        names = ("artist", "album", "composer", "genre", "arranger", "work", "grade", "publisher")
+        if item.field in names:
             padded = literal(" ") + target
             return and_(*(padded.like(f"% {word}%") for word in str(item.value).split()))
         if item.field == "year":

@@ -29,6 +29,7 @@ Ranking: whole-word matches first, then prefix matches, then matches through typ
 | `arranger` | works | `arranger:"de Haan"` |
 | `work` | works (title), tracks (titles of their recordings' works) | `work:"Nordlicht-Medley"` |
 | `grade` | works | `grade:3` |
+| `publisher` | works | `publisher:Nordverlag` (a publisher of the work's editions) |
 | `year` | albums, tracks (`=`, `>`, `<`) | `year:>1990`, `year:<2000`, `year:1985` |
 | `format` | tracks (`flac`, `wav`, `aiff`, `alac`, `mp3`, `aac`, `opus`, `vorbis`) | `format:flac` |
 | `quality` | tracks (effective quality: `lossless`, `hires`, `cd`, `lossy` or a tier) | `quality:lossless` |
@@ -37,7 +38,7 @@ Text filters match prefixes of the words of their field (`artist:wien phil`). A 
 
 Filters are combined with AND; free words and filters can be mixed: `artist:Mozart year:>1990 quality:lossless requiem`.
 
-Fields of later domains are recognised and reported as not available yet: `publisher` (publishers), `source` (sources), `favorite` (personal data).
+Fields of later domains are recognised and reported as not available yet: `source` (sources), `favorite` (personal data).
 
 ## Context
 
@@ -50,7 +51,7 @@ Invalid tokens are reported per token and left out; the rest of the query still 
 | Error | Example |
 |---|---|
 | `unknown_field` | `colour:red` |
-| `unavailable_field` | `publisher:Molenaar` |
+| `unavailable_field` | `source:tidal` |
 | `missing_value` | `genre:` |
 | `invalid_value` | `year:neunzehn`, `quality:best`, `type:song` |
 | `invalid_operator` | `artist:>Mozart` (`>` and `<` only for `year`) |

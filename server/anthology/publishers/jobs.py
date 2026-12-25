@@ -1,4 +1,5 @@
-"""The job ``publisher_test``: one test search (spec: publishers, Test search).
+"""The publisher jobs: ``publisher_test`` (one test search, spec: publishers, Test search),
+``publisher_search`` and ``publisher_catalogue`` (works searched by hand and daily).
 
 While a request slot is busy the item waits without holding a job slot and starts again from
 the beginning; what was requested since the start of the test is read from the store. Job
@@ -10,19 +11,28 @@ import dataclasses
 import json
 import logging
 import uuid
-from datetime import timedelta
+from collections.abc import Callable
+from datetime import datetime, time, timedelta
 
+from pydantic import BaseModel
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from anthology.jobs import service as jobs
 from anthology.jobs.handlers import ItemContext, ItemResult
-from anthology.jobs.models import Job
-from anthology.publishers import service
+from anthology.jobs.models import Job, ScheduleFrequency
+from anthology.jobs.schedules import ScheduleConfig, ScheduleSpec
+from anthology.publishers import searching, service
 from anthology.publishers.adapters.base import Hit, Query
 from anthology.publishers.client import PublisherClient, cleanup, mask_url, term_parameters
 from anthology.publishers.errors import Overloaded, PublisherError, PublisherGone, Wait
-from anthology.publishers.models import Publisher, PublisherTest, TestState
+from anthology.publishers.models import (
+    Publisher,
+    PublisherSearch,
+    PublisherTest,
+    SearchOutcome,
+    TestState,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -208,3 +218,140 @@ async def _cancelled(session: AsyncSession, job: Job) -> None:
 
 
 jobs.on_cancelled(service.JOB_TYPE, _cancelled)
+
+
+# --- searching works (spec: publishers, Searching a work at publishers) ---------------------
+
+# A publisher gets at most this long in a manual search.
+SEARCH_LIMIT = timedelta(minutes=10)
+# A pause the publisher asks for that goes beyond this ends an item of the daily search.
+PAUSE_LIMIT = timedelta(hours=1)
+# The daily search stops asking a publisher after this many of its failures in a row.
+FAILURES = 3
+
+
+class _WorkSearch:
+    """What the items of the manual and the daily search share."""
+
+    def __init__(self) -> None:
+        self._access: service.PublisherAccess | None = None
+
+    def bind(self, access: service.PublisherAccess) -> None:
+        self._access = access
+
+    async def _search(
+        self,
+        publisher_id: uuid.UUID,
+        config_version: int,
+        work_id: uuid.UUID,
+        *,
+        manual: bool,
+    ) -> ItemResult:
+        access = self._access
+        try:
+            started = await searching.started_at(access, publisher_id, work_id)
+            limit = started + (SEARCH_LIMIT if manual else PAUSE_LIMIT)
+            if manual and access.clock() > limit:
+                outcome = searching.Outcome(SearchOutcome.FAILED, "too_slow")
+            else:
+                try:
+                    outcome = await searching.search_work(
+                        access, publisher_id, config_version, work_id
+                    )
+                except (Wait, Overloaded) as pause:
+                    asked = isinstance(pause, Overloaded) or pause.asked
+                    beyond = access.clock() + timedelta(seconds=pause.seconds) > limit
+                    # The daily search waits for its own rate limit as long as it takes.
+                    if not (beyond and (manual or asked)):
+                        return ItemResult(wait_seconds=pause.seconds, message="waiting")
+                    code = "overloaded" if asked else "too_slow"
+                    outcome = searching.Outcome(SearchOutcome.FAILED, code)
+            await searching.record(access, publisher_id, config_version, work_id, outcome)
+        except searching.Stopped as stop:
+            if stop.reason == "deleted":
+                await access.forget(publisher_id)
+            return ItemResult(message=stop.reason)
+        try:
+            await cleanup(access.sessionmaker, access.clock())
+        except Exception as error:  # the outcome is stored; the next job cleans up
+            logger.warning("clean-up of publisher pages failed: %s", type(error).__name__)
+        return ItemResult(
+            message=outcome.code or outcome.outcome.value,
+            failed=outcome.outcome == SearchOutcome.FAILED,
+        )
+
+
+class PublisherSearchHandler(_WorkSearch):
+    """A manual search: one item per publisher, side by side."""
+
+    type = searching.SEARCH_JOB
+    parallel_items = 4
+
+    async def run_item(self, ctx: ItemContext) -> ItemResult:
+        publisher_id, config_version = ctx.params["publishers"][ctx.position]
+        return await self._search(
+            uuid.UUID(publisher_id),
+            config_version,
+            uuid.UUID(ctx.params["work_id"]),
+            manual=True,
+        )
+
+
+class PublisherCatalogueHandler(_WorkSearch):
+    """The daily search of one publisher: one item per due work."""
+
+    type = searching.CATALOGUE_JOB
+    parallel_items = 1
+
+    async def run_item(self, ctx: ItemContext) -> ItemResult:
+        publisher_id = uuid.UUID(ctx.params["publisher_id"])
+        work_ids = [uuid.UUID(value) for value in ctx.params["work_ids"]]
+        work_id = work_ids[ctx.position]
+        started = datetime.fromisoformat(ctx.params["started"])
+        async with self._access.sessionmaker() as session:
+            previous = work_ids[: ctx.position]
+            broken = await searching.failures_in_a_row(session, publisher_id, previous, started)
+            row = await session.get(PublisherSearch, (publisher_id, work_id))
+        if broken >= FAILURES or (
+            row is not None and row.searched_at is not None and row.searched_at >= started
+        ):
+            return ItemResult(message="skipped")
+        result = await self._search(
+            publisher_id, ctx.params["config_version"], work_id, manual=False
+        )
+        if result.message == "work_deleted":
+            return ItemResult(message="skipped")
+        return result
+
+
+async def _search_cancelled(session: AsyncSession, job: Job) -> None:
+    """Its outcomes stay as they were; open lists learn that nothing runs any more."""
+    work_ids = await session.scalars(
+        select(PublisherSearch.work_id).where(PublisherSearch.job_id == job.id).distinct()
+    )
+    await searching.search_changed(session, list(work_ids))
+
+
+jobs.on_cancelled(searching.SEARCH_JOB, _search_cancelled)
+
+
+class CatalogueOptions(BaseModel):
+    pass
+
+
+def schedule(access: Callable[[], service.PublisherAccess]) -> ScheduleSpec:
+    """The daily search, with the app's publisher access."""
+
+    async def start(
+        session: AsyncSession, options: BaseModel, created_by: uuid.UUID
+    ) -> uuid.UUID | None:
+        return await searching.start_catalogue(session, access(), created_by)
+
+    return ScheduleSpec(
+        type=searching.SCHEDULE_TYPE,
+        default=ScheduleConfig(
+            enabled=True, frequency=ScheduleFrequency.DAILY, time_of_day=time(5)
+        ),
+        options=CatalogueOptions,
+        start=start,
+    )
