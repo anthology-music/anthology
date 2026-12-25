@@ -124,10 +124,14 @@ LABEL org.opencontainers.image.title="anthology-server" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.source="https://github.com/anthology-music/anthology"
 
+# /data/plugins (publisher plugins, ADR 0011) belongs to root: the server only reads it. /data has
+# the sticky bit, so that the server can create folders in it but not replace that one.
 RUN groupadd --gid 1000 anthology \
     && useradd --uid 1000 --gid anthology --home-dir /app --no-create-home anthology \
     && mkdir -p /data/keys /data/library /data/cache /data/imports /data/video \
-    && chown -R anthology:anthology /data
+    && chown -R anthology:anthology /data \
+    && chown root:anthology /data && chmod 1775 /data \
+    && mkdir /data/plugins
 
 WORKDIR /app
 

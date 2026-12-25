@@ -34,6 +34,7 @@ services:
       - cache:/data/cache
       - imports:/data/imports
       - video:/data/video
+      - plugins:/data/plugins:ro          # publisher plugins (docs/install.md), read-only
     depends_on:
       postgres:
         condition: service_healthy
@@ -79,6 +80,7 @@ volumes:
   cache:
   imports:
   video:
+  plugins:
   db:
 
 # Start with optional services:

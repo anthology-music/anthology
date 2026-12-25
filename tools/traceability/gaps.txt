@@ -148,7 +148,6 @@ playback > Starting playback > Play from a track
 playback > Starting playback > Play next
 publishers > Cost-aware fallback > Structured data available
 publishers > LLM adapter safeguards > Evidence not on page
-publishers > Separate plugin package > Adapter package removed
 quality-analysis > Analysis on acquisition > Candidate analysed once
 quality-analysis > Analysis on acquisition > New album without duplicates
 quality-analysis > Confidence instead of verdict > Old recording with little treble

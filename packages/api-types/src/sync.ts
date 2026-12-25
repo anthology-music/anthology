@@ -726,6 +726,7 @@ export interface PublisherRow {
   last_queried_at: string | null;
   test_state: TestState | null;
   test_code: string | null;
+  profile_ref: string | null;
 }
 /**
  * An edition of a work; ``fetched_at``: when its page was read.

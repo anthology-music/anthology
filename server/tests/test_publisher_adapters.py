@@ -3,6 +3,7 @@ publisher-registry 3.1)."""
 
 import json
 from dataclasses import asdict
+from pathlib import Path
 
 import pytest
 from anthology_fake_publisher.app import Answer
@@ -10,9 +11,10 @@ from anthology_fake_publisher.catalogue import PIECES, ismn
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from anthology.db import create_sessionmaker
-from anthology.publishers.adapters import base, normalize
-from anthology.publishers.adapters.base import ConfigError, Hit, Query, load_adapters
+from anthology.publishers.adapters import loading, normalize
+from anthology.publishers.adapters.base import ConfigError, Hit, Query
 from anthology.publishers.adapters.html_selectors import HtmlSelectorsAdapter
+from anthology.publishers.adapters.loading import load_adapters
 from anthology.publishers.adapters.structured_data import StructuredDataAdapter
 from anthology.publishers.errors import Wait
 from anthology.publishers.network import Origin, parse_url
@@ -410,16 +412,17 @@ def test_selectors_need_an_item_and_a_title() -> None:
     assert stored == url | {"item": "li", "title": 'a[href*="x@y"]'}
 
 
-def test_the_installed_adapters() -> None:
-    adapters = load_adapters()
+def test_the_installed_adapters(tmp_path: Path) -> None:
+    adapters, plugins = load_adapters(tmp_path / "plugins")
 
+    assert plugins == []
     assert set(adapters) >= {"structured_data", "html_selectors"}
     names = [field.name for field in adapters["html_selectors"].fields]
     assert names[:4] == ["search_url", "item", "title", "composer"]
     assert "detail_title" in names and "detail_link" not in names
 
 
-def test_a_broken_adapter_is_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_broken_adapter_is_left_out(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     class Entry:
         def __init__(self, name: str, result) -> None:
             self.name, self.result = name, result
@@ -437,9 +440,11 @@ def test_a_broken_adapter_is_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
         Entry("newer", Newer),
         Entry("good", StructuredDataAdapter),
     ]
-    monkeypatch.setattr(base, "entry_points", lambda group: entries)
+    monkeypatch.setattr(loading, "installed_entry_points", lambda group, folder: entries)
 
-    assert list(load_adapters()) == ["good"]
+    adapters, _plugins = load_adapters(tmp_path / "plugins")
+
+    assert list(adapters) == ["good"]
 
 
 NOTHING = Answer(body="<h1>Not the product</h1>")

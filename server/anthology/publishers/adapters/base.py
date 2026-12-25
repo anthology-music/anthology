@@ -2,14 +2,13 @@
 
 An adapter turns a publisher's pages into hits. It has no network access of its own: it asks
 its ``PublisherClient``, which keeps the rate limit, robots.txt and the protection of the
-internal network. Adapters register under the entry point group ``anthology.publishers``.
+internal network. Adapters register under the entry point group ``anthology.publishers``
+(``loading``).
 """
 
 import enum
-import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from importlib.metadata import entry_points
 from typing import Any, ClassVar, Protocol
 from urllib.parse import quote
 
@@ -17,8 +16,6 @@ import soupsieve
 
 from anthology.publishers.errors import Refused
 from anthology.publishers.network import Origin, on_website, parse_url
-
-logger = logging.getLogger(__name__)
 
 INTERFACE_VERSION = 1
 ENTRY_POINT_GROUP = "anthology.publishers"
@@ -91,27 +88,6 @@ class PublisherAdapter(Protocol):
         """The first ``limit`` results, in the order of the page; ``client`` is the
         publisher's ``PublisherClient``."""
         ...
-
-
-def load_adapters() -> dict[str, PublisherAdapter]:
-    """The installed adapters by entry point name."""
-    adapters = {}
-    for entry in entry_points(group=ENTRY_POINT_GROUP):
-        try:
-            adapter = entry.load()()
-            if adapter.interface_version != INTERFACE_VERSION:
-                logger.warning(
-                    "publisher adapter %s has interface version %s, not %s",
-                    entry.name,
-                    adapter.interface_version,
-                    INTERFACE_VERSION,
-                )
-                continue
-        except Exception:
-            logger.exception("publisher adapter %s could not be loaded", entry.name)
-            continue
-        adapters[entry.name] = adapter
-    return adapters
 
 
 def search_url(template: str, term: str) -> str:
