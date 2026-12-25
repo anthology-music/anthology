@@ -30,7 +30,7 @@ Adapters (interface version 1) turn a query into hits and reach the outside only
 
 Profiles keep their required website, also for this adapter; comparing one with a publisher whose website was removed shows it as a change like any other.
 
-Product links are checked against the website when products are read, not only at the import, so that a changed website never shows links of the old one. Without a website, links are dropped.
+Product links are checked against the website when products are read, not only at the import, and `update_publisher` removes links that no longer lead to the website from the publications of such a publisher (with change entries), so that no link of the old one stays. Without a website, links are dropped.
 
 ### Reaching the products
 
@@ -40,14 +40,21 @@ Alternative considered: giving adapters a database session. Rejected: plugins wo
 
 ### What a product is recognised by
 
-Rows of a file rarely have links, an archive's number may be a box holding several pieces, and a simple list has neither. `Hit` gets an optional `key`, set only by `catalogue()`; `editions.product_key` uses it if present. It is the hash of the order number with the folded title, else of the ISMN, else of the folded title with the folded persons. A row that gives the same key again is a duplicate; the first one counts. A corrected title or name gives a new product.
+Rows of a file rarely have links, an archive's number may be a box holding several pieces, and a simple list has neither. `Hit` gets an optional `key`, set only by `catalogue()`; `editions.product_key` uses it if present. It is the hash of order number, ISMN, title and persons, whatever of them the row has. They are compared in NFKC, casefolded and with single spaces, not with `search.normalize.fold`, which drops all non-Latin letters and would make different titles equal. A row that gives the same key again is a duplicate; the first one counts. The key is also a column of `catalogue_products`.
 
-`editions._find` looks for a hit with a key by this key only: among the publisher's own publications, then among those kept from a deleted publisher **with the same folded name**. The lookup by order number alone stays for websites. An edition found earlier on the publisher's website is found by order number and folded title, so that a publisher can change from website to file.
+`editions._find` looks for a hit with a key:
+
+1. by the key among the publisher's own publications;
+2. else among its own publications with the same title (compared as above) whose order number is equal, or missing on one side while the persons are equal. Those whose key is in the visible catalogue are left out: they are another row. The result counts only if exactly one is left. This covers a corrected name, a column assigned later, and a publisher that changes from its website to a file;
+3. else by the key among those kept from a deleted publisher with the same name (compared as above).
+
+`store` writes the new key to what was found, and for a hit with a key **all** fields, including empty ones: a value removed from the file disappears from the edition. A corrected title gives a new product. The lookup by order number alone stays for websites.
 
 ### Tables (migration 0030)
 
 - `publisher_catalogues`: `publisher_id` (key, cascade), `generation` (visible, null before the first import), `pending_generation`, `job_id`, `code` (why the last import failed), `file_name`, `columns_json`, `report_json`, `products`, `imported_at`, `imported_by`.
-- `catalogue_products`: `id`, `publisher_id` (cascade), `generation`, `position`, `title_key`, `last_names` (folded, separated by spaces), `hit_json`. Index on (`publisher_id`, `generation`, `title_key`); on PostgreSQL a trigram index on `title_key` like that of `search_terms`.
+- `publisher_searches.repeat`: boolean, see After an import.
+- `catalogue_products`: `id`, `publisher_id` (cascade), `generation`, `position`, `title_key`, `product_key`, `last_names` (folded, separated by spaces), `hit_json`. Index on (`publisher_id`, `generation`, `title_key`); on PostgreSQL a trigram index on `title_key` like that of `search_terms`.
 
 `title_key` holds the sorted `matching.title_words`, the form `similar_titles` compares. Only the assigned columns are stored. The rows are part of no stream and write no change entries; the import does (`publisher`).
 
@@ -75,13 +82,13 @@ The report counts rows taken over, `no_title` and `duplicate`, with the first 20
 
 ### The import job
 
-One item. Every run writes a new `pending_generation` into the catalogue row and its products under it in batches of 1,000, checking `ctx.cancelled()` between them. The **switch** is one transaction under the lock of the publisher: only if `job_id` and `pending_generation` are still this run's, the job is not cancelled and the adapter still reads a catalogue. It makes the generation visible, writes file name, columns, report and time, and does what follows an import (below). A run that lost its lease meanwhile fails this condition and deletes only its own rows. A run that finds its job already switched ends as done. File name and columns of a running import are in the job's parameters, so a failed one changes nothing that the next comparison uses. Rows of other generations are deleted after the switch.
+One item. Every run writes a new `pending_generation` into the catalogue row and its products under it in batches of 1,000, checking `ctx.cancelled()` between them. The **switch** is one transaction that locks the publisher and then its own job (a new function of `jobs.service`): only if `job_id` and `pending_generation` are still this run's, the job is not cancelled and the adapter still reads a catalogue. It makes the generation visible, writes file name, columns, report and time, and does what follows an import (below). A run that lost its lease meanwhile fails this condition and deletes only its own rows. A run that finds its job already switched ends as done. File name and columns of a running import are in the job's parameters, so a failed one changes nothing that the next comparison uses. The switch clears `pending_generation`. Afterwards rows are deleted that belong neither to `generation` nor to `pending_generation`, compared in the deleting statement itself, so that an import started meanwhile keeps its rows.
 
 A cancelled job is handled with `jobs.on_cancelled`; an `IntegrityError` means the publisher was deleted. The handler catches every exception and reports a code: messages may contain contents of cells, and neither they nor rows are logged.
 
 ### Searching
 
-With the query's `title_key`: PostgreSQL takes rows with `title_key % :key` (trigram index, `pg_trgm.similarity_threshold` 0.3 set with `SET LOCAL`), SQLite those with `similarity()` of at least 0.3; both only with a length between 0.81 and 1.24 times that of the key, which a ratio of 0.9 implies. Order: equal keys, a last name equal to the queried one, similarity, position; the first `limit` are returned. `matching.match` decides as for every hit; hits are always complete. The second, wider query of `matching.queries` finds nothing more in a catalogue, so the adapter ignores the person as a condition and the search ends after the first query.
+With the query's `title_key`: PostgreSQL takes rows with `title_key % :key` (trigram index, `pg_trgm.similarity_threshold` 0.3 set with `SET LOCAL`), SQLite those with `similarity()` of at least 0.3; both only with a length between 0.81 and 1.24 times that of the key, which a ratio of 0.9 implies. Order: equal keys, a last name equal to the queried one, similarity, position; the first `limit` are returned. `matching.match` decides as for every hit; hits are always complete. The person only affects the order, so the second, wider query of `matching.queries` would find nothing more: `search_work` uses only the first one if the adapter reads a catalogue.
 
 In a measurement over 100,000 generated pairs of titles that agree at 0.9, about 5 % had a trigram similarity below 0.5 and none below 0.3; the lowest were single words with two differing letters (0.33). A rare one below 0.3 is not found. `db/trigrams.py` pads only the ends of a text; it is extended to pad each word as pg_trgm does, which leaves single words as they are.
 
@@ -90,15 +97,27 @@ In a measurement over 100,000 generated pairs of titles that agree at 0.9, about
 In the transaction of the switch:
 
 1. Undecided suggestions of this publisher are closed (`review.close_source`, `source_changed`): their values may be outdated or come from a wrong column. Rejected ones stay rejected.
-2. All its search results become due, also those of works whose suggestions were closed.
+2. All its search results become due. For works with a closed suggestion or a linked edition of this publisher, `repeat` is set in `publisher_searches`.
 3. If the assignment (field → heading) differs from the last one, `config_version` is raised and the publisher becomes inactive until a test search succeeds. Sheet name and heading row do not count.
 4. If it is active, a search of the whole catalogue is started; after a change of the assignment, the activation starts it.
 
 An edition whose product is missing in the new file stays: the piece may still be in the cupboard.
 
-**The search of a whole catalogue** is a job of its own type, `publisher_file_search`, also used by the daily run for these publishers. Each item takes the next 50 due works, as `works_fetch` does, so it carries no list of works and has no upper limit. It is started in `searching` (which `service` must not import), under the lock of the publisher, after stopping an unfinished `catalogue_job_id`; `start_catalogue` takes the same lock, so two processes cannot start two. Works due are the arranged works, and works with a closed suggestion.
+**The search of a whole catalogue** is a job of its own type, `publisher_file_search`, also used by the daily run for these publishers. Each item takes the next 50 due works, as `works_fetch` does, so it carries no list of works and has no upper limit. It is started in `searching` (which `service` must not import), under the lock of the publisher, after stopping an unfinished `catalogue_job_id`; `start_catalogue` takes the same lock, so two processes cannot start two. The number of items is fixed at the start; an item without due works ends as done, and one ends when the publisher was deactivated, changed or deleted (nothing is recorded then, and the same works would be taken again). `ctx.cancelled()` is checked before each work. A found or empty search is due again in 90 days and a failed one a day later, so the job always ends; what becomes due meanwhile waits for the daily run.
+
+**Works that are not arrangements.** `due_works` takes arranged works or those with `repeat`, in all its branches. `record` clears `repeat` after a successful search of the visible generation and keeps it after a failure or a changed generation. A plain original with a suggestion or an edition is thus searched once per import, not every 90 days.
+
+**Additions of confirmed products.** For a product linked by an identifier the open entry holds only credits and the original. With `repeat` set, `store_match` proposes them again for a confirmed match whose link exists (`propose(..., link=False)`); without it nothing changes, so credits a person removed do not come back at every search. Rejected entries suppress it as before.
 
 `search_work` notes the generation it reads. `store_match` stores nothing if it changed, and `record` then sets `next_at` to now instead of in 90 days, so that a search overlapping an import is repeated.
+
+### Lock order
+
+The order in `server/AGENTS.md` becomes: publisher, own job, catalogue row, review entries, `work_counters`, work, `review_counters`, other jobs and `job_counters`. Three places change:
+
+- The switch locks its own job before the catalogue row, as a cancellation does.
+- `delete_publisher` closes suggestions first and stops jobs afterwards.
+- `review._close` works in sets: one update, audit and change entries in batches, and the counters' differences summed and applied in the order of their keys. Today it updates the counters once per entry in the order of random IDs, which holds rows every decision needs for as long as thousands of entries take, and lets two imports block each other.
 
 ### Test and activation
 

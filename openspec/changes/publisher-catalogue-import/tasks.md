@@ -10,9 +10,10 @@
 - [ ] 2.1 `reads_catalogue`, optional website, the client that refuses requests, activation without terms; verify that existing adapters and a plugin without the attribute behave as before, and that a catalogue adapter with a website cannot request anything
 - [ ] 2.2 Migration 0030, models, data model diagram; verify up and down on both databases with existing tests, pages, searches, profiles and editions
 - [ ] 2.3 Upload, preview, import job, generations, report, clean-up of uploads; verify a crash before and after the switch, a second runner after a lost lease, a cancelled and a failed import, two imports at once, a deleted publisher and an adapter changed meanwhile
-- [ ] 2.4 `PublisherClient.catalogue`, the adapter `catalogue_file`, `Hit.key` in `editions`, trigrams per word; verify the ranking with more than 200 equal titles, a publisher deleted and registered again, a change from website to file, and on PostgreSQL the use of the index and the budget with 100,000 products
-- [ ] 2.5 What follows an import, and the job `publisher_file_search` for import, activation and daily run; verify with an active and an inactive publisher, more than 200 works, a running and a paused earlier job, and an import during a search
-- [ ] 2.6 API types, `server/AGENTS.md`
+- [ ] 2.4 `PublisherClient.catalogue`, the adapter `catalogue_file`, `Hit.key` in `editions`, trigrams per word; verify titles in Cyrillic and Japanese, two arrangements with one number, a corrected name, a column assigned later, the ranking with more than 200 equal titles, a publisher deleted and registered again, a change from website to file, and on PostgreSQL the use of the index and the budget with 100,000 products
+- [ ] 2.5 What follows an import, and the job `publisher_file_search` for import, activation and daily run; verify with an active and an inactive publisher, more than 200 works, a running and a paused earlier job, an import during a search, an original with an edition, and additions of a confirmed product
+- [ ] 2.6 Lock order: own job before the catalogue row, `delete_publisher`, `review._close` in sets; verify on PostgreSQL with two imports, a deletion and a decision at the same time, and that the audit and change entries of closed suggestions are as before
+- [ ] 2.7 API types, `server/AGENTS.md` (adapters, catalogue, lock order)
 
 ## 3. Client and documentation
 

@@ -37,7 +37,7 @@ Admins SHALL be able to import CSV and Excel (`.xlsx`) files. Before the import 
 - **THEN** the publisher is inactive until a new test search succeeds
 
 #### Scenario: Rows left out
-- **WHEN** a file has rows without a title and a row that repeats the order number and the title of another
+- **WHEN** a file has rows without a title and a row that repeats the order number, the title and the persons of another
 - **THEN** the other rows are imported, and the report gives the number and the rows for each reason
 
 #### Scenario: Simple list
@@ -47,6 +47,10 @@ Admins SHALL be able to import CSV and Excel (`.xlsx`) files. Before the import 
 #### Scenario: Number of a box
 - **WHEN** three rows have the same order number and different titles
 - **THEN** all three are imported as products of their own
+
+#### Scenario: Two arrangements in one box
+- **WHEN** two rows have the same order number and title and name different arrangers
+- **THEN** both are imported as products of their own
 
 #### Scenario: Unsupported file
 - **WHEN** an admin uploads a PDF or an old `.xls` file
@@ -114,6 +118,22 @@ After an import, undecided suggestions of the publisher SHALL be closed, and an 
 - **WHEN** an editor rejected a product for a work and a newer file still contains it
 - **THEN** it is not suggested for this work again
 
+#### Scenario: Additions of a confirmed product
+- **WHEN** a product linked by its ISWC has an open suggestion for an arranger and a newer file is imported
+- **THEN** the arranger is suggested again with the values of the new file
+
+#### Scenario: Value removed from the file
+- **WHEN** the newer file no longer gives a grade for a product that is an edition
+- **THEN** the edition shows no grade
+
+#### Scenario: Order numbers assigned later
+- **WHEN** an edition came from an import without order numbers, and the next import assigns their column
+- **THEN** the edition shows its order number, and it is not suggested a second time
+
+#### Scenario: Original with an edition
+- **WHEN** a product is an edition of an original without an arranger and a newer file is imported
+- **THEN** the original is searched in it once
+
 #### Scenario: Import during a search
 - **WHEN** a newer file is imported while the previous catalogue is being searched
 - **THEN** every work is searched in the new catalogue, and nothing found only in the previous one is suggested afterwards
@@ -164,7 +184,7 @@ A publisher SHALL only be activated after a successful test search with its curr
 - **THEN** it is inactive until a test search succeeds and the terms of use of this website are confirmed
 
 ### Requirement: Automatic publisher search
-Once a day the system SHALL search works of type arrangement, medley or adaptation and works with an arranger at every active publisher: first those never searched there with its current configuration, then those last searched more than 90 days ago, at most 200 per publisher and day. Failed searches SHALL be repeated on a following day. Catalogue files SHALL be searched without this limit, also right after an import and their activation. Other works SHALL only be searched manually.
+Once a day the system SHALL search works of type arrangement, medley or adaptation and works with an arranger at every active publisher: first those never searched there with its current configuration, then those last searched more than 90 days ago, at most 200 per publisher and day. Failed searches SHALL be repeated on a following day. Catalogue files SHALL be searched without this limit, also right after import and activation. Other works SHALL only be searched manually or after an import.
 
 #### Scenario: New medley
 - **WHEN** a medley was created and a publisher is active
