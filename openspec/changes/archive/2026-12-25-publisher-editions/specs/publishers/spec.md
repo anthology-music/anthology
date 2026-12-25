@@ -145,7 +145,7 @@ A matching product SHALL be stored once per publisher with title, order number, 
 - **THEN** the work lists it again
 
 ### Requirement: Publisher suggestions
-A match without a hard identifier SHALL become an entry in the review list with publisher, confidence, text excerpts and the product page. The entry SHALL show what accepting changes: the edition, empty work fields, missing credits and, for an arrangement or adaptation without an original, the original named on the page. It SHALL show whether each person and the original existed when it was created or would be new, and accepting SHALL use one that was added since; a name SHALL stand for an existing person only if exactly one person has it.
+A match without a hard identifier SHALL become an entry in the review list with publisher, confidence, text excerpts and the product page. It SHALL show what accepting changes: the edition, empty work fields, missing credits and the original named on the page, if an arrangement or adaptation has none. It SHALL show which persons and works existed at its creation and which would be new; accepting SHALL use those added since. A name SHALL stand for an existing person only if exactly one has it.
 
 #### Scenario: Accept a suggestion
 - **WHEN** an editor accepts a suggestion with an arranger, grade 3 and the original "Eisfeld" for an arrangement whose grade a person set to 2

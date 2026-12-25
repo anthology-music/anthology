@@ -97,3 +97,14 @@ A search with its filters and context SHALL be usable as a selection rule for bu
 #### Scenario: Tag all results
 - **WHEN** an editor selects "all results" of a search and sets a genre
 - **THEN** the bulk edit receives the search as rule and affects exactly the matching tracks
+
+### Requirement: Publisher filter
+The filter `publisher` SHALL be available for works, as text syntax and as a filter chip, and SHALL match the names of the publishers of a work's editions.
+
+#### Scenario: Works of a publisher
+- **WHEN** a user types `publisher:Nordverlag`
+- **THEN** only works with an edition of a publisher named Nordverlag are returned
+
+#### Scenario: Edition linked
+- **WHEN** an edition of Nordverlag is linked to a work, or its last one is unlinked
+- **THEN** the filter finds the work, or no longer finds it, without a rebuild of the index
