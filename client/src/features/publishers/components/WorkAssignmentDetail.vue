@@ -68,6 +68,10 @@
     </table>
 
     <h3 class="assignment__heading">{{ t('review.assignment.excerpts') }}</h3>
+    <p v-if="item.origin === 'llm'" class="assignment__model" data-testid="assignment-model">
+      <span class="badge">{{ t('publishers.model.tag') }}</span>
+      {{ t('review.assignment.readByModel') }}
+    </p>
     <!-- Text of a publisher's page: shown as text only. -->
     <dl class="assignment__excerpts" data-testid="assignment-excerpts">
       <template v-for="(text, name) in evidence.excerpts" :key="name">
@@ -174,6 +178,10 @@ function personState(person: WorkPerson): string {
   margin: 0;
   font-size: var(--text-md);
   font-weight: var(--weight-medium);
+}
+
+.assignment__model {
+  margin: 0;
 }
 
 .assignment__excerpts {

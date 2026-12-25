@@ -65,6 +65,8 @@ Catalogue files (`catalogue.ts`, `PublisherCatalogue`, `CatalogueImportDialog`):
 
 Profiles (`profiles.ts`, `PublisherImport`, `PublisherProfile`, `PublisherUpdateDialog`): a read profile fills the form of `PublisherEditor` (`draft`), saving sends the document along; refusals are translated by `useRefusals` (`publishers.profile.errors.<code>`, one per code of the server). The update dialog sends back the compared document, the token and the chosen fields. Profile addresses may contain tokens: shown to admins, never put into messages or logs. `PublisherPlugins` lists the server's plugins only if there are any; field and adapter labels come from `fields.ts`.
 
+Language model (`languageModel.ts`): the settings section provides the answer of `GET /publishers/language-model` to its parts. Which adapters need the model comes from that list, never from their names. Editor, activation, test and list then name model and host, or say "No language model configured" instead of a missing plugin; hits (`from_model`) and review entries (origin `llm`) carry a tag.
+
 The work page also belongs partly to publishers: `WorkEditions` (`publishers.editions`, everyone; hidden while empty, unlinking with undo) and `WorkPublisherSearch` (`publishers.searches`, mounted for editors and admins only; empty without an active publisher, then nothing is offered). The review list shows a `work_assignment` with `WorkAssignmentDetail`, which subscribes `works.work` for the current values; its "All of …" button sets the filter `source` to the publisher's ID from the entry's evidence.
 
 ## Data loading

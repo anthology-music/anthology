@@ -31,6 +31,7 @@ export const ORIGINS: readonly ReviewOrigin[] = [
   'import',
   'quality_analysis',
   'publisher',
+  'llm',
 ];
 export const CONFIDENCES: readonly Confidence[] = ['high', 'medium', 'low'];
 

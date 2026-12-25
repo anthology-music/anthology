@@ -99,6 +99,15 @@ Needs access to MusicBrainz and the Cover Art Archive.
 1. Import an album of a known release; check the matched names, the cover and, for a classical
    track, the work.
 
+### A5 Language model extractor
+
+Open. Needs one self-hosted model (for example with Ollama) and one hosted model, and generated
+publisher pages only (`tools/fake-publisher`, pages of kind `labelled` or `plain`, allowed with
+`ANTHOLOGY_PUBLISHERS_PRIVATE_HOSTS`). Configure each as the user manual says.
+
+1. Run a test search, activate, search a work and compare the suggested values with the page.
+2. With Ollama, set the context length too small and check that the test search says so.
+
 ## After the release
 
 With the published packages and images.

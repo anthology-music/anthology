@@ -162,13 +162,18 @@ async def _find_of_file(
 
 
 async def _find(
-    session: AsyncSession, publisher: Publisher, hit: Hit, key: str
+    session: AsyncSession,
+    publisher: Publisher,
+    hit: Hit,
+    key: str,
+    *,
+    by_order_number: bool = True,
 ) -> Publication | None:
     """By link (the key), then by order number, then among the publications of a deleted
     publisher with the same link."""
     own = Publication.publisher_id == publisher.id
     found = await session.scalar(select(Publication).where(own, Publication.product_key == key))
-    if found is None and hit.order_number:
+    if found is None and hit.order_number and by_order_number:
         found = await session.scalar(
             select(Publication)
             .where(own, Publication.order_number == hit.order_number)
@@ -185,13 +190,59 @@ async def _find(
     return found
 
 
+def _persons_and_title(publication: Publication, hit: Hit) -> bool:
+    return compared(publication.title) == compared(hit.title) and sorted(
+        map(compared, json.loads(publication.arrangers_json))
+    ) == sorted(map(compared, hit.arrangers))
+
+
+async def known_elsewhere(
+    session: AsyncSession, publisher: Publisher, work_id: uuid.UUID, hit: Hit
+) -> bool:
+    """Whether a product a language model read is one the work already has a decision about,
+    from this publisher and under another address: an equal order number; where one lacks a
+    number, an equal title and equal arrangers and no other instrumentation. Two different
+    numbers are two products."""
+    key = product_key(hit)
+    own = Publication.publisher_id == publisher.id
+    if await session.scalar(select(Publication.id).where(own, Publication.product_key == key)):
+        return False
+    decided = await session.scalars(
+        select(Publication)
+        .join(PublicationWork, PublicationWork.publication_id == Publication.id)
+        .where(own, PublicationWork.work_id == work_id)
+    )
+    number = compared(hit.order_number)
+    instrumentation = compared(hit.instrumentation)
+    for publication in decided:
+        theirs = compared(publication.order_number)
+        if number and theirs:
+            if number == theirs:
+                return True
+            continue
+        other = compared(publication.instrumentation)
+        if _persons_and_title(publication, hit) and (
+            not instrumentation or not other or instrumentation == other
+        ):
+            return True
+    return False
+
+
+async def _is_linked(session: AsyncSession, publication_id: uuid.UUID) -> bool:
+    return bool(await _works_of(session, Publication.id == publication_id))
+
+
 async def store(
     session: AsyncSession, publisher: Publisher, hit: Hit, fetched_at: datetime
 ) -> tuple[Publication, str | None] | None:
     """Store or update the publication of a matching hit; only values the page gives are
     written, of a row of a catalogue file all of them. Returns it with the key it had before
     if that changed, or None for a hit that cannot be recognised again. The caller holds the
-    lock of the publisher."""
+    lock of the publisher.
+
+    What a language model read is recognised by its address only, and changes only a
+    publication that a model read and that is linked to no work. What no model read replaces
+    what one did."""
     key = product_key(hit)
     if key is None or not hit.title:
         return None
@@ -212,9 +263,22 @@ async def store(
         # A value removed from the file disappears from the edition.
         values["arrangers_json"] = values["arrangers_json"] or "[]"
         publication = await _find_of_file(session, publisher, hit, key)
-    else:
+    elif hit.from_model:
         values = {name: value for name, value in values.items() if value not in (None, "")}
+        publication = await _find(session, publisher, hit, key, by_order_number=False)
+    else:
         publication = await _find(session, publisher, hit, key)
+        if (
+            publication is not None
+            and publication.from_model
+            and not await _is_linked(session, publication.id)
+        ):
+            # Nothing of the model stays: what the page does not give is emptied.
+            values["arrangers_json"] = values["arrangers_json"] or "[]"
+        else:
+            values = {name: value for name, value in values.items() if value not in (None, "")}
+            if publication is not None and publication.from_model:
+                values.setdefault("ismn", None)
     values["title_hash"] = title_hash(hit.title)
     if publication is None:
         publication = Publication(
@@ -223,16 +287,28 @@ async def store(
             publisher_name=publisher.name,
             product_key=key,
             fetched_at=fetched_at,
+            from_model=hit.from_model,
             **{"arrangers_json": "[]", **values},
         )
         session.add(publication)
         await session.flush()
+        return publication, None
+    if hit.from_model and (not publication.from_model or await _is_linked(session, publication.id)):
+        # Its values stay; an edition of a deleted publisher gets its publisher back.
+        if publication.publisher_id is None:
+            publication.publisher_id = publisher.id
+            publication.publisher_name = publisher.name
+            await session.flush()
+            if works_of := await _works_of(session, Publication.id == publication.id):
+                await _editions_changed(session, [publication.id])
+                await works.touched(session, works_of)
         return publication, None
     previous = None
     # A new link is the new key; without a link the key of the publication stays. A row of a
     # catalogue file always gives the new key.
     if (hit.key or hit.link) and publication.product_key != key:
         previous, publication.product_key = publication.product_key, key
+    publication.from_model = hit.from_model
     renamed = publication.publisher_name != publisher.name
     publication.publisher_id = publisher.id
     publication.publisher_name = publisher.name
@@ -258,6 +334,8 @@ async def facts(session: AsyncSession, work: Work) -> WorkFacts:
             PublicationWork.work_id == work.id,
             PublicationWork.state == LinkState.LINKED,
             Publication.ismn.is_not(None),
+            # What a language model read confirms nothing.
+            Publication.from_model.is_(False),
         )
     )
     return WorkFacts(

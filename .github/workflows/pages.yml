@@ -33,6 +33,7 @@ jobs:
             manual/**
             docs/architecture/source-service-api.md
             tools/fake-publisher/**
+            tools/fake-language-model/**
             pnpm-lock.yaml
             patches/**
             .github/workflows/pages.yml

@@ -1201,6 +1201,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/publishers/language-model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Language Model
+         * @description The configured language model and the adapter types that need one.
+         */
+        get: operations["language_model_api_v1_publishers_language_model_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/publishers/plugins": {
         parameters: {
             query?: never;
@@ -2616,6 +2636,11 @@ export interface components {
             excerpts: {
                 [key: string]: string;
             };
+            /**
+             * From Model
+             * @default false
+             */
+            from_model: boolean;
             /** Grade */
             grade: string | null;
             /** Instrumentation */
@@ -2757,6 +2782,23 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "queued" | "running" | "paused" | "done" | "failed" | "cancelled";
+        /**
+         * LanguageModelInfoOut
+         * @description The language model of the installation, None without one, and the adapter types that
+         *     need one.
+         */
+        LanguageModelInfoOut: {
+            /** Adapters */
+            adapters: string[];
+            model: components["schemas"]["LanguageModelOut"] | null;
+        };
+        /** LanguageModelOut */
+        LanguageModelOut: {
+            /** Host */
+            host: string;
+            /** Name */
+            name: string;
+        };
         /**
          * Level
          * @enum {string}
@@ -3383,7 +3425,7 @@ export interface components {
          * ReviewOrigin
          * @enum {string}
          */
-        ReviewOrigin: "fuzzy_match" | "musicbrainz" | "import" | "quality_analysis" | "publisher";
+        ReviewOrigin: "fuzzy_match" | "musicbrainz" | "import" | "quality_analysis" | "publisher" | "llm";
         /**
          * ReviewRule
          * @description A selection rule: all entries matching the filter (spec: sync-protocol, Rule-based
@@ -6049,6 +6091,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdapterOut"][];
+                };
+            };
+        };
+    };
+    language_model_api_v1_publishers_language_model_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguageModelInfoOut"];
                 };
             };
         };

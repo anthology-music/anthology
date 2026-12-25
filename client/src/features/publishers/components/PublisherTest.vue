@@ -4,6 +4,9 @@
     <p class="text-muted test__hint">
       {{ t(catalogue ? 'publishers.test.catalogueHint' : 'publishers.test.hint') }}
     </p>
+    <p v-if="modelMissing" role="status" data-testid="publisher-test-no-model">
+      <q-icon name="info" aria-hidden="true" />{{ t('publishers.model.missing') }}
+    </p>
     <p v-if="noFile" role="status" data-testid="publisher-test-no-file">
       <q-icon name="info" aria-hidden="true" />{{ t('publishers.catalogue.noFile') }}
     </p>
@@ -81,6 +84,11 @@
               {{ t('publishers.hit.link') }}
             </a>
           </p>
+          <p v-if="hit.from_model" class="test__model">
+            <span class="badge" data-testid="publisher-hit-model">
+              {{ t('publishers.model.tag') }}
+            </span>
+          </p>
           <dl class="test__facts">
             <template v-for="fact in facts(hit)" :key="fact.name">
               <dt class="text-muted">{{ t(`publishers.fields.${fact.name}`) }}</dt>
@@ -127,6 +135,7 @@ import {
   type TestResult,
 } from '../publishers';
 import type { Catalogue } from '../catalogue';
+import { useLanguageModel } from '../languageModel';
 import PublisherJobProgress from './PublisherJobProgress.vue';
 
 /** The test search of a publisher (spec: publishers, Test search). */
@@ -147,6 +156,8 @@ const ICONS: Record<TestResult['state'], string> = {
   failed: 'error',
 };
 
+const { missing } = useLanguageModel();
+const modelMissing = computed(() => missing(props.publisher.adapter_type));
 const query = reactive({ title: props.test?.title ?? '', person: props.test?.person ?? '' });
 const starting = ref(false);
 const error = ref<string | null>(null);
@@ -204,6 +215,7 @@ function refusal(status: number | undefined, detail: unknown): string {
   if (status === 409 && detail === 'adapter_unavailable') {
     return t('publishers.activation.obstacles.unavailable');
   }
+  if (status === 409 && detail === 'model_missing') return t('publishers.model.missing');
   if (status === 409 && detail === 'no_catalogue') return t('publishers.catalogue.noFile');
   if (status === 422) return t('publishers.test.invalid');
   return t('publishers.errors.failed');
@@ -276,6 +288,10 @@ async function start(): Promise<void> {
 .test__link {
   margin-left: var(--space-2);
   color: var(--color-accent-strong);
+}
+
+.test__model {
+  margin: var(--space-1) 0;
 }
 
 .test__facts {

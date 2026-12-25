@@ -39,7 +39,6 @@ Collected decisions to revisit or features deferred on purpose; each needs its o
 
 | Question | Status |
 |---|---|
-| LLM provider for the publisher extractor (hosted vs. self-hosted, privacy) | open – extractor disabled until decided |
 | Instrument sounds (soundfont) for sheet-music playback and its license | open |
 | Practice mode for parts that exist only as PDF (without recognition) | open |
 | Who holds the Apple developer account for iOS distribution | open (six-pager) |

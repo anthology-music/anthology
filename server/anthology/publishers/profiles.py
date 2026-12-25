@@ -17,7 +17,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from anthology.publishers import values
-from anthology.publishers.adapters.base import ConfigError, PublisherAdapter
+from anthology.publishers.adapters.base import ConfigError, PublisherAdapter, missing_code
 from anthology.publishers.adapters.loading import ADAPTER_NAME
 from anthology.publishers.errors import Failed, NotMetadata, PublisherError, Refused, TooLarge
 from anthology.publishers.network import Network, host_of, parse_url, port_of
@@ -119,7 +119,8 @@ def normalise(profile: Profile, adapters: dict[str, PublisherAdapter]) -> dict[s
     """The profile's values as the server would store them for a publisher."""
     adapter = adapters.get(profile.adapter_type)
     if adapter is None:
-        raise ProfileError("adapter_missing", adapter_type=profile.adapter_type)
+        code = missing_code(adapters, profile.adapter_type, "adapter_missing")
+        raise ProfileError(code, adapter_type=profile.adapter_type)
     try:
         website = values.stored_website(profile.website)
         config = {k: v for k, v in profile.adapter_config.items() if v not in ("", None)}

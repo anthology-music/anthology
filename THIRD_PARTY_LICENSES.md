@@ -21,6 +21,7 @@ Production dependencies of `server/uv.lock` (generated).
 | `alembic` | 1.20.1 | MIT | <https://alembic.sqlalchemy.org> |
 | `annotated-doc` | 0.0.5 | MIT | <https://github.com/fastapi/annotated-doc> |
 | `annotated-types` | 0.8.0 | MIT | <https://github.com/annotated-types/annotated-types> |
+| `anthropic` | 2.25.0 | Apache-2.0 | <https://github.com/anthropics/anthropic-sdk-python> |
 | `anyio` | 4.15.1 | MIT | <https://github.com/agronholm/anyio> |
 | `argon2-cffi` | 25.1.0 | MIT |  |
 | `argon2-cffi-bindings` | 26.1.0 | MIT |  |
@@ -31,14 +32,18 @@ Production dependencies of `server/uv.lock` (generated).
 | `click` | 8.5.0 | BSD-3-Clause | <https://github.com/pallets/click/> |
 | `cryptography` | 51.0.1 | Apache-2.0 OR BSD-3-Clause | <https://github.com/pyca/cryptography> |
 | `defusedxml` | 0.7.1 | PSF-2.0 | <https://github.com/tiran/defusedxml> |
+| `docstring_parser` | 0.18.0 | MIT | <https://github.com/rr-/docstring_parser> |
 | `et_xmlfile` | 2.0.0 | MIT | <https://foss.heptapod.net/openpyxl/et_xmlfile> |
 | `fastapi` | 0.168.3 | MIT | <https://github.com/fastapi/fastapi> |
 | `greenlet` | 3.5.6 | MIT AND PSF-2.0 | <https://greenlet.readthedocs.io> |
 | `h11` | 0.16.0 | MIT | <https://github.com/python-hyper/h11> |
 | `httpcore` | 1.0.9 | BSD-3-Clause | <https://www.encode.io/httpcore/> |
+| `httpcore2` | 2.18.2 | BSD-3-Clause | <https://github.com/pydantic/httpx2> |
 | `httptools` | 0.9.0 | MIT | <https://github.com/MagicStack/httptools> |
 | `httpx` | 0.29.0 | BSD-3-Clause | <https://github.com/encode/httpx> |
+| `httpx2` | 2.18.2 | BSD-3-Clause | <https://github.com/pydantic/httpx2> |
 | `idna` | 3.20 | BSD-3-Clause | <https://github.com/kjd/idna> |
+| `jiter` | 0.21.0 | MIT | <https://pydantic.dev/docs/jiter/> |
 | `Mako` | 1.4.3 | MIT | <https://www.makotemplates.org/> |
 | `MarkupSafe` | 3.0.4 | BSD-3-Clause | <https://github.com/pallets/markupsafe/> |
 | `numpy` | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | <https://numpy.org> |
@@ -53,10 +58,12 @@ Production dependencies of `server/uv.lock` (generated).
 | `PyJWT` | 2.15.1 | MIT | <https://github.com/jpadilla/pyjwt> |
 | `python-dotenv` | 1.2.4 | BSD-3-Clause | <https://github.com/theskumar/python-dotenv> |
 | `PyYAML` | 6.0.3 | MIT | <https://github.com/yaml/pyyaml> |
+| `sniffio` | 1.3.1 | MIT OR Apache-2.0 | <https://github.com/python-trio/sniffio> |
 | `soupsieve` | 4.1.6 | MIT | <https://github.com/facelessuser/soupsieve> |
 | `SQLAlchemy` | 2.1.10 | MIT | <https://www.sqlalchemy.org> |
 | `starlette` | 1.7.0 | BSD-3-Clause | <https://github.com/Kludex/starlette> |
 | `tinytag` | 2.3.3 | MIT | <https://github.com/tinytag/tinytag> |
+| `truststore` | 0.10.5 | MIT | <https://github.com/sethmlarson/truststore> |
 | `typing-inspection` | 0.4.4 | MIT | <https://github.com/pydantic/typing-inspection> |
 | `typing_extensions` | 4.16.0 | PSF-2.0 | <https://github.com/python/typing_extensions> |
 | `tzdata` | 2026.6 | Apache-2.0 | <https://github.com/python/tzdata> |
@@ -227,6 +234,7 @@ Licenses as published on PyPI/npm or by the projects. ⚠ marks components whose
 | pydantic | MIT | data validation |
 | SQLAlchemy, Alembic | MIT | database, migrations |
 | httpx | BSD-3-Clause | HTTP client |
+| anthropic (with httpx2, httpcore2, jiter, docstring_parser, sniffio, truststore, opentelemetry-api) | Apache-2.0 (SDK); its dependencies MIT, BSD-3-Clause or Apache-2.0 | Claude API of the language model (ADR 0024) |
 | Uvicorn | BSD-3-Clause | ASGI server |
 | pydantic-settings | MIT | configuration |
 | aiosqlite | MIT | SQLite driver (development, tests) |

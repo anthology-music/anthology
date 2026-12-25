@@ -21,6 +21,12 @@ _PRIMES = re.compile(
     r"(?<![\d'])(\d{1,3})\s*['\u2019\u2032](?![\u2019'])"
     r"(?:\s*([0-5]?\d)\s*(?:\"|\u201d|\u2033|''|\u2019\u2019)?)?"
 )
+# Minutes and seconds in words: 5 Min. 30 Sek.
+_WORDS = re.compile(
+    r"(?<![\d.,:])(\d{1,3})\s*(?:minutes?|minuten?|mins?)(?![^\W\d_])\.?"
+    r"(?:\s*(?:und|and|,)?\s*([0-5]?\d)\s*(?:sekunden?|seconds?|sek|sec|s)(?![^\W\d_]))?",
+    re.IGNORECASE,
+)
 _ISMN = re.compile(r"(?<![\dA-Za-z])(?:979[\s-]?0|M)(?:[\s-]?\d){9}(?!\d)")
 
 
@@ -32,7 +38,8 @@ def text(value: object) -> str | None:
 
 
 def duration(value: object) -> int | None:
-    """Seconds of ISO 8601 (``PT5M30S``), ``5:30``, ``1:02:03`` or ``5'30"``."""
+    """Seconds of ISO 8601 (``PT5M30S``), ``5:30``, ``1:02:03``, ``5'30"`` or
+    ``5 Min. 30 Sek.``."""
     value = text(value)
     if value is None:
         return None
@@ -43,6 +50,8 @@ def duration(value: object) -> int | None:
     elif match := _CLOCK.search(value):
         hours, minutes, rest = (int(part or 0) for part in match.groups())
         seconds = (hours * 60 + minutes) * 60 + rest
+    elif match := _WORDS.search(value):
+        seconds = int(match[1]) * 60 + int(match[2] or 0)
     elif match := _PRIMES.search(value):
         seconds = int(match[1]) * 60 + int(match[2] or 0)
     return seconds if 0 < seconds < 100 * 3600 else None

@@ -14,6 +14,7 @@ from httpx import AsyncClient, Response
 from sqlalchemy import select
 
 from anthology.api.app import create_app
+from anthology.core import language_model
 from anthology.core.config import Settings
 from anthology.jobs import service as jobs
 from anthology.jobs.handlers import ItemResult
@@ -278,6 +279,11 @@ async def environment(settings: Settings, *, background: bool = False) -> AsyncI
             app.state.publisher_adapters,
             **({} if background else {"clock": clock}),
             network=Network(PrivateHosts.parse(",".join(HOSTS)), resolver=Resolver()),
+            language_model=language_model.create(
+                settings,
+                app.state.sessionmaker,
+                **({} if background else {"clock": clock}),
+            ),
         )
         app.state.publishers = access
         if not background:
@@ -304,3 +310,5 @@ async def environment(settings: Settings, *, background: bool = False) -> AsyncI
                 Site(website, site),
             )
         await access.network.aclose()
+        if access.language_model is not None:
+            await access.language_model.aclose()

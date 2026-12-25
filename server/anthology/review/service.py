@@ -560,11 +560,19 @@ async def close_source(session: AsyncSession, type_: ReviewType, source: str, re
 
 
 async def close_suggestion(
-    session: AsyncSession, type_: ReviewType, suppression: str, reason: str
+    session: AsyncSession,
+    type_: ReviewType,
+    suppression: str,
+    reason: str,
+    *,
+    origin: ReviewOrigin | None = None,
 ) -> int:
-    """Close the open or deferred entry with this suppression (as given to ``Proposal``)."""
+    """Close the open or deferred entry with this suppression (as given to ``Proposal``),
+    with ``origin`` only if it has this one."""
     key = _suppression_key(type_, suppression)
     query = _undecided(type_).where(ReviewItem.suppression_key == key)
+    if origin is not None:
+        query = query.where(ReviewItem.origin == origin)
     return len(await _close(session, query, reason))
 
 

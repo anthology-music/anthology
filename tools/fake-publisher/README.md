@@ -14,6 +14,7 @@ uv run anthology-fake-publisher --port 8432
 | `/products/{id}` | product page with JSON-LD and the same facts in plain HTML |
 | `/microdata/{id}` | product page with schema.org microdata only |
 | `/plain/{id}` | product page with plain HTML only |
+| `/labelled/{id}` | plain HTML with "Label: value" lines, read by the fake language model; with `kind=labelled` the result list has no structured data either |
 
 Switches (command line or environment):
 

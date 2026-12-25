@@ -85,8 +85,17 @@
     <p v-if="readsCatalogue" class="text-muted editor__wide" data-testid="publisher-file-adapter">
       {{ t('publishers.editor.catalogue') }}
     </p>
-    <p v-if="unavailable" class="text-muted editor__wide">
-      {{ t('publishers.editor.unavailable') }}
+    <p
+      v-if="model && needsModel(form.adapterType)"
+      class="text-muted editor__wide"
+      data-testid="publisher-read-by"
+    >
+      {{ t('publishers.model.readBy', { model: model.name, host: model.host }) }}
+    </p>
+    <p v-if="unavailable" class="text-muted editor__wide" data-testid="publisher-unavailable">
+      {{
+        t(missing(form.adapterType) ? 'publishers.model.editor' : 'publishers.editor.unavailable')
+      }}
     </p>
     <q-input
       v-for="field in fields"
@@ -170,6 +179,7 @@ import { useI18n } from 'vue-i18n';
 import { getServices } from '@/services';
 
 import { useFieldNames } from '../fields';
+import { useLanguageModel } from '../languageModel';
 import { useRefusals, type ProfileRead } from '../profiles';
 import { webLink, type Adapter, type ConfigField, type Publisher } from '../publishers';
 
@@ -180,6 +190,7 @@ const i18n = useI18n();
 const { t } = i18n;
 const { fieldName, adapterLabel } = useFieldNames();
 const { refusalText } = useRefusals();
+const { model, needsModel, missing } = useLanguageModel();
 
 const adapters = ref<Adapter[] | null>(null);
 const form = reactive<{

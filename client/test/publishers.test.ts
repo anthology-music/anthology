@@ -60,6 +60,7 @@ const hit = (title: string, link: string | null): Schemas['HitOut'] => ({
   instrumentation: 'Concert Band',
   grade: '3',
   duration_sec: 270,
+  from_model: false,
   order_number: 'FP-001',
   ismn: null,
   iswc: null,
@@ -415,5 +416,123 @@ describe('publishers', () => {
     expect((await shown(view, 'publisher-test-start')).attributes('disabled')).toBeDefined();
     expect(find(view, 'publisher-activate').attributes('disabled')).toBeDefined();
     expect(find(view, 'publisher-obstacle').text()).toContain('nicht installiert');
+  });
+});
+
+describe('publishers read by a language model', () => {
+  // The server's list decides which adapters need the model, not their names.
+  const READER = 'shop_reader';
+  const adapters: Schemas['AdapterOut'][] = [
+    ...ADAPTERS,
+    {
+      type: READER,
+      reads_catalogue: false,
+      fields: [{ name: 'search_url', kind: 'url_template', required: true, default: null }],
+    },
+  ];
+  const configured = { name: 'qwen', host: 'modelbox:11434' };
+
+  async function modelPage(
+    model: typeof configured | null,
+    overrides: Partial<Publisher> = {},
+    extra: Routes = {},
+  ) {
+    const view = await page('admin', {
+      [`GET ${BASE}/adapters`]: () =>
+        json(model ? adapters : adapters.filter((entry) => entry.type !== READER)),
+      [`GET ${BASE}/language-model`]: () => json({ model, adapters: [READER] }),
+      ...extra,
+    });
+    view.state.publisher = publisher({ adapter_type: READER, ...overrides });
+    return view;
+  }
+
+  // @scenario publishers > Language model of the installation > Self-hosted model
+  it('offers the adapter and names the model and its host in the form', async () => {
+    const view = await modelPage(configured, { adapter_type: 'structured_data' });
+    await open(view);
+    expect(find(view, 'publisher-read-by').exists()).toBe(false);
+
+    const select = view.wrapper.findAllComponents({ name: 'QSelect' }).find((entry) => {
+      const element = entry.element as HTMLElement;
+      const inside = '[data-testid="publisher-adapter"]';
+      return !!(element.closest(inside) ?? element.querySelector(inside));
+    })!;
+    const offered = (select.props('options') as { value: string }[]).map((o) => o.value);
+    expect(offered).toContain(READER);
+    select.vm.$emit('update:modelValue', READER);
+    await flushPromises();
+
+    expect(find(view, 'publisher-read-by').text()).toBe('Gelesen von qwen auf modelbox:11434');
+  });
+
+  it('names model and host where the publisher is activated', async () => {
+    const view = await modelPage(configured);
+    view.state.test = result({ hits: [{ ...hit('Harbor Lights', null), from_model: true }] });
+    await open(view);
+
+    expect(find(view, 'publisher-hit-model').text()).toBe('Vom Sprachmodell gelesen');
+    expect(find(view, 'publisher-activation-model').text()).toContain(
+      'Der Text der Seiten dieses Verlags wird an das Sprachmodell qwen auf modelbox:11434',
+    );
+    expect(find(view, 'publisher-terms').text()).toContain('an qwen auf modelbox:11434 zu geben');
+    expect(find(view, 'publisher-activate').attributes('disabled')).toBeDefined();
+  });
+
+  it('shows a publisher whose model is gone as such', async () => {
+    const view = await modelPage(null, { status: 'unavailable' });
+    view.state.test = result();
+    await serve(view.socket, 'publishers.list', [
+      row({ adapter_type: READER, status: 'unavailable' }),
+    ]);
+    expect((await shown(view, 'publisher-model-missing')).text()).toBe(
+      'Kein Sprachmodell konfiguriert',
+    );
+    await find(view, 'publisher-Example Winds').trigger('click');
+
+    expect((await shown(view, 'publisher-unavailable')).text()).toContain(
+      'Kein Sprachmodell konfiguriert',
+    );
+    expect(find(view, 'publisher-unavailable').text()).not.toContain('nicht installiert');
+    expect(find(view, 'publisher-test-no-model').text()).toContain('Kein Sprachmodell');
+    expect(find(view, 'publisher-test-start').attributes('disabled')).toBeDefined();
+    expect(find(view, 'publisher-obstacle').text()).toBe('Kein Sprachmodell konfiguriert.');
+    expect(find(view, 'publisher-activate').attributes('disabled')).toBeDefined();
+  });
+
+  it('says why a profile that needs a model cannot be imported', async () => {
+    const view = await modelPage(
+      null,
+      {},
+      {
+        [`POST ${BASE}/profiles/read`]: () =>
+          json({ detail: { code: 'model_missing', adapter_type: READER } }, 422),
+      },
+    );
+    await serve(view.socket, 'publishers.list', []);
+    await (await shown(view, 'publisher-import')).trigger('click');
+    await input(view, 'publisher-import-url').setValue('https://profiles.test/p.json');
+    await find(view, 'publisher-import-form').find('form').trigger('submit');
+
+    expect((await shown(view, 'publisher-import-error')).text()).toContain(
+      'Das Profil braucht ein Sprachmodell, und keines ist konfiguriert.',
+    );
+  });
+
+  // @scenario publishers > Test search with a language model > Only other titles
+  it('tells the admin to search for a title the publisher has', async () => {
+    const view = await modelPage(configured);
+    view.state.test = result({
+      state: 'nothing_found',
+      code: 'no_similar_title',
+      hits: [{ ...hit('Quiet Meadow', null), excerpts: {} }],
+    });
+    await open(view);
+
+    const state = find(view, 'publisher-test-state').text();
+    expect(state).toContain('nichts gefunden');
+    expect(state).toContain('Suche nach einem Titel, den der Verlag führt.');
+    expect(find(view, 'publisher-obstacle').text()).toContain('erfolgreiche Testsuche');
+    expect(find(view, 'publisher-activate').attributes('disabled')).toBeDefined();
   });
 });

@@ -445,6 +445,7 @@ export default {
       musicbrainz: 'MusicBrainz',
       import: 'Import',
       quality_analysis: 'Qualitätsanalyse',
+      llm: 'Sprachmodell',
       publisher: 'Verlag',
     },
     confidences: { high: 'Hoch', medium: 'Mittel', low: 'Niedrig' },
@@ -537,7 +538,9 @@ export default {
       subject_gone: 'Das Werk oder der Verlag existiert nicht mehr',
     },
     typeNotes: {
-      work_assignment: { source_changed: 'Die Ausgabe wurde inzwischen verknüpft oder gelöst' },
+      work_assignment: {
+        source_changed: 'Die Ausgabe wurde inzwischen verknüpft, gelöst oder neu gelesen',
+      },
     },
     publisherFilter: 'Verlag: {name}',
     assignment: {
@@ -551,6 +554,7 @@ export default {
       newWork: 'neues Werk',
       newPerson: 'neue Person',
       newSeveral: 'neue Person – mehrere Personen heißen so',
+      readByModel: 'Ein Sprachmodell hat die Seite gelesen. Prüfe die Werte an den Textstellen.',
       excerpts: 'Auf der Seite gelesen',
       allOfPublisher: 'Alle von {name}',
     },
@@ -1019,6 +1023,20 @@ export default {
         page_unreadable: 'Eine passende Produktseite ist nicht lesbar.',
         no_catalogue: 'Es wurde noch keine Datei importiert.',
         not_queried: 'Dieser Verlag wird nie kontaktiert.',
+        model_missing: 'Kein Sprachmodell konfiguriert.',
+        model_unavailable: 'Das Sprachmodell antwortet nicht.',
+        model_rejected:
+          'Das Sprachmodell lehnt die Anfrage ab. Prüfe Schlüssel, Modellname und Adresse.',
+        model_context:
+          'Das Sprachmodell hat nicht den ganzen Text gesehen oder ist den Anweisungen nicht gefolgt. Prüfe die Kontextlänge des Modellservers.',
+        model_unusable: 'Die Antwort des Sprachmodells war nicht verwendbar.',
+        model_limit: 'Die Anfragen an das Sprachmodell für heute sind aufgebraucht.',
+        model_changed: 'Das Sprachmodell läuft auf einem anderen Host als bestätigt.',
+        mining_reserved:
+          'Der Verlag behält sich Text- und Data-Mining vor; die Seite wurde nicht an das Sprachmodell gegeben.',
+        mining_unreadable:
+          'Der Vorbehalt des Verlags gegen Text- und Data-Mining (tdmrep.json) ist nicht lesbar.',
+        no_model: 'Dieser Adapter darf das Sprachmodell nicht verwenden.',
         error: 'Unerwarteter Fehler',
       },
     },
@@ -1030,6 +1048,7 @@ export default {
     adapters: {
       structured_data: 'Strukturierte Daten',
       html_selectors: 'HTML-Selektoren',
+      language_model: 'Sprachmodell',
       catalogue_file: 'Katalogdatei',
     },
     fields: {
@@ -1107,6 +1126,7 @@ export default {
         invalid_profile: 'Das Profil ist nicht gültig. {field}: {reason}',
         invalid_config: '{field}: {reason}',
         invalid_entry: 'Das Profil ist nicht gültig: {reason}',
+        model_missing: 'Das Profil braucht ein Sprachmodell, und keines ist konfiguriert.',
         adapter_missing: 'Das Profil braucht den Adapter „{adapter}“, der nicht installiert ist.',
         invalid_url: 'Keine gültige http- oder https-Adresse.',
         https_required:
@@ -1139,6 +1159,17 @@ export default {
         interface_version: 'Es wurde für eine andere Schnittstellenversion gebaut.',
         name_taken: 'Sein Name ist schon vergeben.',
       },
+    },
+    model: {
+      missing: 'Kein Sprachmodell konfiguriert',
+      editor:
+        'Kein Sprachmodell konfiguriert. Die Konfiguration dieses Verlags kann nicht bearbeitet werden.',
+      readBy: 'Gelesen von {model} auf {host}',
+      activation:
+        'Der Text der Seiten dieses Verlags wird an das Sprachmodell {model} auf {host} gegeben.',
+      terms:
+        'Ich habe geprüft, dass die Nutzungsbedingungen des Verlags erlauben, seine Seiten automatisch abzufragen und ihren Text an {model} auf {host} zu geben.',
+      tag: 'Vom Sprachmodell gelesen',
     },
     editor: {
       catalogue:
@@ -1214,6 +1245,22 @@ export default {
         adapter_unavailable: 'Der Adapter ist nicht installiert.',
         no_catalogue: 'Es wurde noch keine Datei importiert.',
         not_queried: 'Dieser Verlag wird nie kontaktiert.',
+        model_missing: 'Kein Sprachmodell konfiguriert.',
+        model_unavailable: 'Das Sprachmodell antwortet nicht.',
+        model_rejected:
+          'Das Sprachmodell lehnt die Anfrage ab. Prüfe Schlüssel, Modellname und Adresse.',
+        model_context:
+          'Das Sprachmodell hat nicht den ganzen Text gesehen oder ist den Anweisungen nicht gefolgt. Prüfe die Kontextlänge des Modellservers.',
+        model_unusable: 'Die Antwort des Sprachmodells war nicht verwendbar.',
+        model_limit: 'Die Anfragen an das Sprachmodell für heute sind aufgebraucht.',
+        model_changed: 'Das Sprachmodell läuft auf einem anderen Host als bestätigt.',
+        mining_reserved:
+          'Der Verlag behält sich Text- und Data-Mining vor; die Seite wurde nicht an das Sprachmodell gegeben.',
+        mining_unreadable:
+          'Der Vorbehalt des Verlags gegen Text- und Data-Mining (tdmrep.json) ist nicht lesbar.',
+        no_model: 'Dieser Adapter darf das Sprachmodell nicht verwenden.',
+        no_similar_title:
+          'Kein Treffer passt zum gesuchten Titel. Suche nach einem Titel, den der Verlag führt.',
         error: 'Unerwarteter Fehler',
       },
     },
@@ -1300,10 +1347,12 @@ export default {
         fileMissing: 'Zum Aktivieren muss eine Datei importiert sein.',
         testRequired:
           'Zum Aktivieren braucht es eine erfolgreiche Testsuche mit der gespeicherten Konfiguration.',
+        model_missing: 'Kein Sprachmodell konfiguriert.',
         testRunning: 'Die Testsuche läuft noch.',
       },
       refused: {
         adapter_unavailable: 'Der Adapter ist nicht installiert.',
+        model_missing: 'Kein Sprachmodell konfiguriert.',
         no_catalogue: 'Importiere zuerst eine Datei.',
         test_required: 'Führe zuerst eine erfolgreiche Testsuche durch.',
         terms_required: 'Bitte bestätige die Nutzungsbedingungen.',

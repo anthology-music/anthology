@@ -283,10 +283,25 @@ describe('searching publishers for a work', () => {
       'page_unreadable',
       'no_catalogue',
       'not_queried',
+      'model_missing',
+      'model_unavailable',
+      'model_rejected',
+      'model_context',
+      'model_unusable',
+      'model_limit',
+      'model_changed',
+      'mining_reserved',
+      'mining_unreadable',
+      'no_model',
       'error',
     ];
     for (const messages of [de, en]) {
       expect(Object.keys(messages.publishers.workSearch.codes).sort()).toEqual([...codes].sort());
+      // A test search meets the same, and may find no similar title.
+      const tested = [...codes, 'no_similar_title'];
+      for (const code of tested.filter((code) => code.match(/^(model|mining|no_)/))) {
+        expect(messages.publishers.test.codes).toHaveProperty(code);
+      }
     }
   });
 });

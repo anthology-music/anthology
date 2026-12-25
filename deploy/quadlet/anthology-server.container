@@ -19,6 +19,16 @@ Environment=ANTHOLOGY_SOURCE_SERVICES=
 # Publisher hosts that may have internal addresses, host or host:port, comma-separated
 # (docs/install.md, Publishers)
 Environment=ANTHOLOGY_PUBLISHERS_PRIVATE_HOSTS=
+# Optional language model for publisher websites without structured data (user manual,
+# Configuration, Language model). The text of their pages goes to this server. The key:
+#   podman secret create anthology-llm-api-key <file>
+# Secret=anthology-llm-api-key,type=mount,target=/run/secrets/anthology-llm-api-key
+# Environment=ANTHOLOGY_LLM_API=anthropic
+# Environment=ANTHOLOGY_LLM_MODEL=
+# Environment=ANTHOLOGY_LLM_API_KEY_FILE=/run/secrets/anthology-llm-api-key
+# Or a server with an OpenAI-compatible interface, e.g. Ollama (set its context length, too):
+# Environment=ANTHOLOGY_LLM_API=openai
+# Environment=ANTHOLOGY_LLM_URL=http://host.containers.internal:11434/v1
 # Optional sheet-music recognition (anthology-audiveris.container)
 Environment=ANTHOLOGY_OMR_URL=http://localhost:8430
 # Metadata lookups: contact for the MusicBrainz User-Agent (your e-mail or URL), optional

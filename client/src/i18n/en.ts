@@ -445,6 +445,7 @@ const en: typeof de = {
       musicbrainz: 'MusicBrainz',
       import: 'Import',
       quality_analysis: 'Quality analysis',
+      llm: 'Language model',
       publisher: 'Publisher',
     },
     confidences: { high: 'High', medium: 'Medium', low: 'Low' },
@@ -536,7 +537,9 @@ const en: typeof de = {
       subject_gone: 'The work or the publisher no longer exists',
     },
     typeNotes: {
-      work_assignment: { source_changed: 'The edition was linked or unlinked meanwhile' },
+      work_assignment: {
+        source_changed: 'The edition was linked, unlinked or read again meanwhile',
+      },
     },
     publisherFilter: 'Publisher: {name}',
     assignment: {
@@ -550,6 +553,7 @@ const en: typeof de = {
       newWork: 'new work',
       newPerson: 'new person',
       newSeveral: 'new person – several persons have this name',
+      readByModel: 'A language model read the page. Check the values against the passages.',
       excerpts: 'Read from the page',
       allOfPublisher: 'All of {name}',
     },
@@ -1015,6 +1019,20 @@ const en: typeof de = {
         page_unreadable: 'A matching product page cannot be read.',
         no_catalogue: 'No file has been imported yet.',
         not_queried: 'This publisher is never contacted.',
+        model_missing: 'No language model configured.',
+        model_unavailable: 'The language model does not answer.',
+        model_rejected:
+          'The language model refuses the request. Check the key, the model name and the address.',
+        model_context:
+          'The language model did not see the whole text or did not follow the instructions. Check the context length of the model server.',
+        model_unusable: 'The answer of the language model could not be used.',
+        model_limit: 'The requests to the language model for today are used up.',
+        model_changed: 'The language model runs on another host than the one confirmed.',
+        mining_reserved:
+          'The publisher reserves text and data mining; the page was not given to the language model.',
+        mining_unreadable:
+          "The publisher's reservation against text and data mining (tdmrep.json) cannot be read.",
+        no_model: 'This adapter may not use the language model.',
         error: 'Unexpected error',
       },
     },
@@ -1026,6 +1044,7 @@ const en: typeof de = {
     adapters: {
       structured_data: 'Structured data',
       html_selectors: 'HTML selectors',
+      language_model: 'Language model',
       catalogue_file: 'Catalogue file',
     },
     fields: {
@@ -1102,6 +1121,7 @@ const en: typeof de = {
         invalid_profile: 'The profile is not valid. {field}: {reason}',
         invalid_config: '{field}: {reason}',
         invalid_entry: 'The profile is not valid: {reason}',
+        model_missing: 'The profile needs a language model, and none is configured.',
         adapter_missing: 'The profile needs the adapter “{adapter}”, which is not installed.',
         invalid_url: 'Not a valid http or https address.',
         https_required: 'Only https addresses are read, unless the operator allowed the host.',
@@ -1132,6 +1152,16 @@ const en: typeof de = {
         interface_version: 'It was made for another interface version.',
         name_taken: 'Its name is already used.',
       },
+    },
+    model: {
+      missing: 'No language model configured',
+      editor: 'No language model configured. The configuration of this publisher cannot be edited.',
+      readBy: 'Read by {model} at {host}',
+      activation:
+        "The text of this publisher's pages is given to the language model {model} at {host}.",
+      terms:
+        "I have checked that the publisher's terms of use allow querying its pages automatically and giving their text to {model} at {host}.",
+      tag: 'Read by a language model',
     },
     editor: {
       catalogue: 'The products come from a file that you import. The publisher is never contacted.',
@@ -1206,6 +1236,22 @@ const en: typeof de = {
         no_catalogue: 'No file has been imported yet.',
         not_queried: 'This publisher is never contacted.',
         adapter_unavailable: 'The adapter is not installed.',
+        model_missing: 'No language model configured.',
+        model_unavailable: 'The language model does not answer.',
+        model_rejected:
+          'The language model refuses the request. Check the key, the model name and the address.',
+        model_context:
+          'The language model did not see the whole text or did not follow the instructions. Check the context length of the model server.',
+        model_unusable: 'The answer of the language model could not be used.',
+        model_limit: 'The requests to the language model for today are used up.',
+        model_changed: 'The language model runs on another host than the one confirmed.',
+        mining_reserved:
+          'The publisher reserves text and data mining; the page was not given to the language model.',
+        mining_unreadable:
+          "The publisher's reservation against text and data mining (tdmrep.json) cannot be read.",
+        no_model: 'This adapter may not use the language model.',
+        no_similar_title:
+          'No result fits the searched title. Search for a title the publisher has.',
         error: 'Unexpected error',
       },
     },
@@ -1289,12 +1335,14 @@ const en: typeof de = {
         unavailable: 'The adapter is not installed.',
         fileMissing: 'Activating needs an imported file.',
         testRequired: 'Activating needs a successful test search with the saved configuration.',
+        model_missing: 'No language model configured.',
         testRunning: 'The test search is still running.',
       },
       refused: {
         adapter_unavailable: 'The adapter is not installed.',
         test_required: 'Run a successful test search first.',
         terms_required: 'Please confirm the terms of use.',
+        model_missing: 'No language model configured.',
         no_catalogue: 'Import a file first.',
       },
     },

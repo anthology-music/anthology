@@ -51,5 +51,32 @@ class Wait(Exception):
         self.asked = asked
 
 
+class ModelFailed(PublisherError):
+    """The language model cannot be used: ``code`` is ``model_unavailable``, ``model_rejected``
+    or ``model_context``; or ``mining_unreadable``, the publisher's reservation file."""
+
+
+class ModelLimit(PublisherError):
+    """The requests of the day are used up."""
+
+    def __init__(self) -> None:
+        super().__init__("model_limit")
+
+
+class PageNotRead(PublisherError):
+    """This page gave nothing to read: ``mining_reserved`` (spec: publishers, Pages reserved
+    from text and data mining) or ``model_unusable``."""
+
+
+class Outdated(Exception):
+    """What the running search started with no longer holds, so nothing more is sent to the
+    language model: ``reason`` is ``deleted``, ``deactivated``, ``changed`` or
+    ``model_changed``."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
 class PublisherGone(Exception):
     """The publisher was deleted while it was queried."""

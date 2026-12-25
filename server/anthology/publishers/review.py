@@ -127,7 +127,7 @@ async def propose(
                 type=editions.TYPE,
                 subject_type=editions.SUBJECT,
                 subject_id=str(work.id),
-                origin=ReviewOrigin.PUBLISHER,
+                origin=ReviewOrigin.LLM if hit.from_model else ReviewOrigin.PUBLISHER,
                 confidence=match.confidence,
                 proposal=WorkAssignmentProposal(
                     publication_id=str(publication.id),

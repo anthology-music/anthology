@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from anthology.api.deps import AdminSession, require_role
 from anthology.db import get_session
 from anthology.publishers import editions, importing, profiles, searching, service
-from anthology.publishers.adapters.base import ConfigError, reads_catalogue
+from anthology.publishers.adapters.base import ConfigError, reads_catalogue, uses_model
 from anthology.publishers.models import Publisher, PublisherTest
 from anthology.publishers.schemas import (
     ActivateIn,
@@ -24,6 +24,8 @@ from anthology.publishers.schemas import (
     CatalogueUploadOut,
     ConfigFieldOut,
     HitOut,
+    LanguageModelInfoOut,
+    LanguageModelOut,
     PluginOut,
     ProfileChangeOut,
     ProfileCompareIn,
@@ -143,6 +145,19 @@ async def adapters(request: Request) -> list[AdapterOut]:
         )
         for name, adapter in sorted(_access(request).adapters.items())
     ]
+
+
+@router.get("/publishers/language-model")
+async def language_model(request: Request) -> LanguageModelInfoOut:
+    """The configured language model and the adapter types that need one."""
+    access = _access(request)
+    model = access.language_model
+    needing = {name for name, adapter in access.adapters.items() if uses_model(adapter)}
+    needing |= getattr(access.adapters, "modelless", frozenset())
+    return LanguageModelInfoOut(
+        model=None if model is None else LanguageModelOut(name=model.name, host=model.host),
+        adapters=sorted(needing),
+    )
 
 
 @router.get("/publishers/plugins")

@@ -30,10 +30,18 @@
       @click="deactivate"
     />
     <template v-else>
+      <p v-if="reader" class="activation__model" data-testid="publisher-activation-model">
+        <q-icon name="info" aria-hidden="true" />
+        {{ t('publishers.model.activation', { model: reader.name, host: reader.host }) }}
+      </p>
       <q-checkbox
         v-if="needsTerms"
         v-model="confirmed"
-        :label="t('publishers.activation.terms')"
+        :label="
+          reader
+            ? t('publishers.model.terms', { model: reader.name, host: reader.host })
+            : t('publishers.activation.terms')
+        "
         class="activation__terms"
         data-testid="publisher-terms"
       />
@@ -71,6 +79,7 @@ import {
   type TestResult,
 } from '../publishers';
 import type { Catalogue } from '../catalogue';
+import { useLanguageModel } from '../languageModel';
 
 /** Activating after a test search and, for a queried website, the confirmation of its terms
  * of use. */
@@ -86,12 +95,18 @@ const { t, locale } = i18n;
 const confirmed = ref(false);
 const busy = ref(false);
 const error = ref<string | null>(null);
-const why = computed(() => obstacle(props.publisher, props.test, props.catalogue));
+const { model, needsModel, missing } = useLanguageModel();
+/** The model that gets the text of this publisher's pages, else null. */
+const reader = computed(() => (needsModel(props.publisher.adapter_type) ? model.value : null));
+const why = computed(() =>
+  obstacle(props.publisher, props.test, props.catalogue, missing(props.publisher.adapter_type)),
+);
 const needsTerms = computed(() => !props.catalogue && !props.publisher.terms_confirmed_at);
 
-// Another website has other terms: the check mark does not carry over.
+// Another website has other terms, another adapter may use them otherwise: the check mark
+// does not carry over.
 watch(
-  () => props.publisher.website,
+  () => [props.publisher.website, props.publisher.adapter_type].join(' '),
   () => (confirmed.value = false),
 );
 
@@ -138,6 +153,10 @@ const deactivate = () => send('deactivate');
   margin: 0 0 var(--space-2);
   font-size: var(--text-md);
   font-weight: var(--weight-medium);
+}
+
+.activation__model {
+  max-width: 70ch;
 }
 
 .activation__terms {

@@ -98,6 +98,8 @@ Streaming sources (Tidal, Spotify, YouTube) are optional source services from th
 
 Admins register music publishers, whose sites Anthology queries for facts about arrangements (spec `publishers`). The server connects to these sites itself: only to the origin of the website entered, following robots.txt and the configured rate limit, and never to addresses that are not publicly reachable. A catalogue in the intranet has to be allowed by the operator: `ANTHOLOGY_PUBLISHERS_PRIVATE_HOSTS` lists hosts (`host` or `host:port`, comma-separated) that may have internal addresses, e.g. `catalogue.lan:8080`. Link-local addresses stay refused. A server that reaches the internet only through a proxy cannot query publishers. The operator is responsible for following each publisher's terms of use.
 
+A language model, self-hosted or the Claude API, is optional and lets publishers without structured data be read. It is configured with `ANTHOLOGY_LLM_*`; see the [user manual](../manual/administration/configuration.md#language-model) and the commented lines in `deploy/`. The text of the pages is given to the configured server. That server is not reached through the publisher rules above, so it may be internal.
+
 ## Publisher plugins
 
 A publisher whose site needs custom logic can come as a plugin: a Python package that registers a publisher adapter. **A plugin is code that runs in the server with all its rights**, so install only packages you trust; Anthology shows the license a plugin declares and does not check it. Plugins cannot be installed through the interface.

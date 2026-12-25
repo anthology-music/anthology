@@ -46,6 +46,7 @@ jobs:
             docs/design/tokens.css
             deploy/**
             tools/fake-publisher/**
+            tools/fake-language-model/**
             .containerignore
             .github/quadlet-host/**
             .github/workflows/images.yml

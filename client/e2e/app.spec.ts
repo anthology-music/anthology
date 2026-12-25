@@ -645,6 +645,7 @@ test('a medley with an original from the library and a missing one', async ({ pa
 
 const SERVER = `http://localhost:${process.env.ANTHOLOGY_E2E_SERVER_PORT ?? 8490}`;
 const FAKE_PUBLISHER = `http://127.0.0.1:${process.env.ANTHOLOGY_E2E_FAKE_PUBLISHER_PORT ?? 8432}`;
+const FAKE_MODEL_HOST = `127.0.0.1:${process.env.ANTHOLOGY_E2E_FAKE_MODEL_PORT ?? 8433}`;
 
 // @scenario publishers > Publisher registry > Test search
 test('adding a publisher, testing it, confirming its terms and activating it', async ({ page }) => {
@@ -1083,4 +1084,85 @@ test('importing a catalogue file, activating it and accepting a suggestion', asy
   await page.goto(`/works/${work.id}`);
   await expect(page.getByTestId('edition')).toContainText('BA-17');
   await expect(page.getByTestId('edition').getByRole('link')).toHaveCount(0);
+});
+
+// @scenario publishers > Language model of the installation > Self-hosted model
+// @scenario publishers > Products read by a language model > Suggestion accepted
+test('setting up a publisher read by a language model and accepting its suggestion', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto('/settings');
+  await page.getByTestId('publisher-add').click();
+  const editor = page.getByTestId('publisher-editor');
+  await editor.getByLabel('Name', { exact: true }).fill('Plain Winds');
+  await editor.getByLabel('Website').fill(FAKE_PUBLISHER);
+  await editor.getByLabel('Anfragen pro Minute').fill('60');
+  await editor.getByTestId('publisher-adapter').click();
+  await page.getByRole('option', { name: 'Sprachmodell' }).click();
+  await expect(editor.getByTestId('publisher-read-by')).toHaveText(
+    `Gelesen von fake-model auf ${FAKE_MODEL_HOST}`,
+  );
+  // The pages of this kind have no structured data: only a model reads them.
+  await editor.getByLabel('Such-URL').fill(`${FAKE_PUBLISHER}/search?q={query}&kind=labelled`);
+  await page.getByTestId('publisher-save').click();
+
+  await page.getByTestId('publisher-test').getByLabel('Werktitel').fill('Harbor');
+  await page.getByTestId('publisher-test-start').click();
+  await expect(page.getByTestId('publisher-test-state')).toContainText('erfolgreich', {
+    timeout: 30_000,
+  });
+  const first = page.getByTestId('publisher-hit').first();
+  await expect(first).toContainText('Ben Sample');
+  await expect(first.getByTestId('publisher-hit-model')).toHaveText('Vom Sprachmodell gelesen');
+
+  const activate = page.getByTestId('publisher-activate');
+  await expect(activate).toBeDisabled();
+  await expect(page.getByTestId('publisher-activation')).toContainText(
+    `an fake-model auf ${FAKE_MODEL_HOST} zu geben`,
+  );
+  await page.getByTestId('publisher-terms').click();
+  await activate.click();
+  await expect(page.getByTestId('publisher-activation-state')).toContainText('Aktiv');
+
+  const login = await page.request.post(`${SERVER}/api/v1/auth/login`, {
+    data: {
+      username: ADMIN.username,
+      password: ADMIN.password,
+      device: { name: 'e2e', type: 'web' },
+    },
+  });
+  const headers = { Authorization: `Bearer ${(await login.json()).access_token}` };
+  const created = await page.request.post(`${SERVER}/api/v1/works`, {
+    headers,
+    data: {
+      title: 'Harbor Lights Suite',
+      type: 'arrangement',
+      credits: [{ role: 'arranger', name: 'Cleo Testcase' }],
+    },
+  });
+  expect(created.status()).toBe(201);
+  const work = await created.json();
+
+  await page.goto(`/works/${work.id}`);
+  await page.getByTestId('publisher-search-start').click();
+  await expect(page.getByTestId('search-outcome').filter({ hasText: 'Plain Winds' })).toContainText(
+    '1 Treffer',
+    { timeout: 30_000 },
+  );
+
+  await page.goto('/review');
+  await page
+    .getByTestId(`review-row-${work.id}`)
+    .filter({ hasText: 'Plain Winds' })
+    .getByRole('button')
+    .click();
+  await expect(page.getByTestId('assignment-model')).toContainText('Vom Sprachmodell gelesen');
+  await expect(page.getByTestId('assignment-excerpts')).toContainText('Cleo Testcase');
+  await page.getByTestId('review-accept').click();
+  await expect(page.getByTestId('review-message')).toContainText('Angenommen');
+
+  await page.goto(`/works/${work.id}`);
+  await expect(page.getByTestId('edition')).toContainText('FP-004');
+  await expect(page.getByTestId('work-kind')).toContainText('Grad 5');
 });

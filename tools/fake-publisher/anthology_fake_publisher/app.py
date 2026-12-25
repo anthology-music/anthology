@@ -15,7 +15,7 @@ from fastapi.responses import Response
 from anthology_fake_publisher.catalogue import Piece, piece, search
 
 ROBOTS = "User-agent: *\nDisallow: /private/\n"
-KINDS = ("products", "microdata", "plain")
+KINDS = ("products", "microdata", "plain", "labelled")
 HTML = "text/html; charset=utf-8"
 
 
@@ -97,6 +97,21 @@ def _plain(item: Piece) -> str:
     return f'<article class="product"><h1>{escape(item.title)}</h1>{rows}</article>'
 
 
+def labelled_page(item: Piece) -> str:
+    """Plain HTML with a label before every value, as many shops show them: what the fake
+    language model can read."""
+    facts = {
+        "Composer": item.composer,
+        "Arranger": item.arranger,
+        "Instrumentation": item.instrumentation,
+        "Grade": item.grade,
+        "Duration": f"{item.seconds // 60}:{item.seconds % 60:02d}",
+        "Order number": item.order_number,
+    }
+    rows = "".join(f"<p>{label}: {escape(value)}</p>" for label, value in facts.items())
+    return _page(item.title, f"<main><h1>{escape(item.title)}</h1>{rows}</main>")
+
+
 def structured_page(item: Piece) -> str:
     data = {
         "@context": "https://schema.org",
@@ -158,7 +173,8 @@ def search_page(query: str, kind: str) -> str:
             for index, item in enumerate(found, start=1)
         ],
     }
-    return _page("Search", f"<ul>{rows}</ul>", _json_ld(listing))
+    head = "" if kind == "labelled" else _json_ld(listing)
+    return _page("Search", f"<ul>{rows}</ul>", head)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -206,6 +222,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return Response(structured_page(item), media_type=HTML)
             if kind == "microdata":
                 return Response(microdata_page(item), media_type=HTML)
+            if kind == "labelled":
+                return Response(labelled_page(item), media_type=HTML)
             return Response(_page(item.title, _plain(item)), media_type=HTML)
         return Response("not found", 404, media_type="text/plain")
 

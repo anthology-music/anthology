@@ -67,6 +67,9 @@ class Publisher(Base):
         ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
     terms_confirmed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # The host of the language model (with the port) the terms were confirmed for; None for a
+    # publisher whose adapter uses no model, or without a confirmation.
+    confirmed_model_host: Mapped[str | None] = mapped_column(String(255))
 
 
 class PublisherProfile(Base):
@@ -126,8 +129,26 @@ class PublisherPage(Base):
     content_type: Mapped[str | None] = mapped_column(String(255))
     body: Mapped[bytes | None] = mapped_column(LargeBinary)  # zlib
     robots: Mapped[str | None] = mapped_column(String(16))
+    # The answer's header reserves text and data mining (spec: publishers, Pages reserved).
+    mining_reserved: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     fetched_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime, index=True)
+
+
+class PublisherExtraction(Base):
+    """A stored answer of the language model about the text of a page of a publisher."""
+
+    __tablename__ = "publisher_extractions"
+
+    publisher_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("publishers.id", ondelete="CASCADE"), primary_key=True
+    )
+    # Hash of the interface, host, model, kind of page, text and the version of the request.
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    # The checked answer; None: the answer could not be used (kept for a day).
+    answer_json: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    used_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
 
 
 class Publication(Base):
@@ -164,6 +185,8 @@ class Publication(Base):
     iswc: Mapped[str | None] = mapped_column(Text)
     link: Mapped[str | None] = mapped_column(Text)
     fetched_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    # A language model read the values (spec: publishers, Products read by a language model).
+    from_model: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class LinkState(enum.StrEnum):
