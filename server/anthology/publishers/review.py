@@ -138,7 +138,10 @@ async def propose(
                 ).model_dump(),
                 summary=ReviewSummary(subject=work.title, proposed=publication.title).model_dump(),
                 evidence=WorkAssignmentEvidence(
-                    publisher=publisher.name, link=publication.link, excerpts=hit.excerpts
+                    publisher=publisher.name,
+                    publisher_id=publisher.id.hex,
+                    link=publication.link,
+                    excerpts=hit.excerpts,
                 ).model_dump(),
                 suppression=editions.suppression(work.id, publisher.id, publication.product_key),
                 groups={"source": publisher.id.hex},

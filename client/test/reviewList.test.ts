@@ -129,6 +129,43 @@ async function sendRows(
   return sub;
 }
 
+const assignmentRow = (overrides: Record<string, unknown> = {}) => ({
+  ...matchRow('w'),
+  type: 'work_assignment',
+  subject_type: 'work',
+  subject_id: 'work-1',
+  origin: 'publisher',
+  confidence: 'medium',
+  summary: { subject: 'Harbor Lights', current: null, proposed: 'Harbor Lights (Band)' },
+  evidence: {
+    publisher: 'Nordverlag',
+    publisher_id: 'aaaa',
+    link: 'https://publisher.example/products/1',
+    excerpts: { grade: 'Grade 3', arrangers: '<img src=x onerror=alert(1)>' },
+  },
+  proposal: {
+    publication_id: 'pub-1',
+    link: true,
+    fields: { instrumentation: 'Concert Band', grade: '3', duration_sec: 270 },
+    credits: [
+      { role: 'arranger', name: 'Sample, Ben', person_id: 'p9' as string | null, several: false },
+    ],
+    original: {
+      title: 'Lanterns at Sea',
+      work_id: null,
+      composer: { name: 'Ada Example', person_id: null, several: false },
+    },
+  },
+  ...overrides,
+});
+
+async function openAssignment(row = assignmentRow()) {
+  const page = await reviewPage();
+  await sendRows(page.socket, [row], { 'status.open': 1, 'type.work_assignment': 1 });
+  await page.wrapper.find('[data-testid="review-row-work-1"] button').trigger('click');
+  return page;
+}
+
 function navCount(socket: FakeSocket): Subscribe | undefined {
   return socket.sent.find(
     (message): message is Subscribe =>
@@ -232,6 +269,125 @@ describe('review list', () => {
     expect(listSubscriptions(socket)[1]!.data.params).toEqual({
       status: 'open',
       type: 'quality_finding',
+    });
+  });
+
+  it('shows what accepting a work assignment changes, next to the current values', async () => {
+    const { wrapper, socket } = await openAssignment();
+    const work = await vi.waitFor(() => {
+      const found = socket.sent.find(
+        (message): message is Subscribe =>
+          message.type === 'subscribe' && message.data.stream === 'works.work',
+      );
+      expect(found).toBeDefined();
+      return found!;
+    });
+    expect(work.data.params).toEqual({ work_id: 'work-1' });
+    socket.receive({
+      type: 'snapshot_meta',
+      sub: work.sub,
+      seq: 1,
+      data: { total: 1, counters: {} },
+    });
+    socket.receive({
+      type: 'chunk',
+      sub: work.sub,
+      data: {
+        chunk: 0,
+        start: 0,
+        rows: [{ id: 'work-1', key: [], grade: '2', instrumentation: null, duration_sec: null }],
+      },
+    });
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="review-row-work-1"]').text()).toContain('Nordverlag');
+    const text = (testid: string) => wrapper.find(`[data-testid="${testid}"]`).text();
+    expect(text('assignment-edition')).toContain('Harbor Lights (Band) (Nordverlag)');
+    expect(text('assignment-grade')).toMatch(/2\s*3/);
+    expect(text('assignment-instrumentation')).toContain('Concert Band');
+    expect(text('assignment-duration')).toContain('4:30');
+    expect(text('assignment-original')).toContain('Lanterns at Sea');
+    expect(text('assignment-original')).toContain('neues Werk');
+    expect(text('assignment-original')).toContain('Ada Example');
+    expect(text('assignment-original')).toContain('neue Person');
+    // Text of the publisher's page stays text.
+    expect(text('assignment-excerpts')).toContain('<img src=x onerror=alert(1)>');
+    expect(wrapper.find('[data-testid="assignment-excerpts"] img').exists()).toBe(false);
+    // Each excerpt under its field's label.
+    expect(text('assignment-excerpts')).toContain('Arrangeur');
+    const link = wrapper.find('[data-testid="assignment-link"]');
+    expect(link.attributes('href')).toBe('https://publisher.example/products/1');
+    expect(link.attributes('rel')).toBe('noopener noreferrer');
+  });
+
+  it('shows the existing person of a work assignment', async () => {
+    const { wrapper } = await openAssignment();
+
+    const credit = wrapper.find('[data-testid="assignment-credit"]').text();
+    expect(credit).toContain('Sample, Ben');
+    expect(credit).toContain('vorhanden');
+  });
+
+  // @scenario publishers > Publisher suggestions > Several persons with the name
+  it('says that a new person would be created because several have the name', async () => {
+    const row = assignmentRow();
+    const proposal = {
+      ...row.proposal,
+      credits: [{ role: 'arranger', name: 'Ben Sample', person_id: null, several: true }],
+    };
+    const { wrapper } = await openAssignment({ ...row, proposal });
+
+    expect(wrapper.find('[data-testid="assignment-credit"]').text()).toContain(
+      'neue Person – mehrere Personen heißen so',
+    );
+  });
+
+  it('shows no link for an address that is not http(s)', async () => {
+    const row = assignmentRow();
+    const { wrapper } = await openAssignment({
+      ...row,
+      evidence: { ...row.evidence, link: 'javascript:alert(1)' },
+    });
+
+    expect(wrapper.find('[data-testid="assignment-link"]').exists()).toBe(false);
+  });
+
+  it('filters by the publisher of an entry and accepts all of its suggestions', async () => {
+    const { wrapper, socket, bodies } = await openAssignment();
+
+    await wrapper.find('[data-testid="assignment-publisher"]').trigger('click');
+    await vi.waitFor(() => expect(listSubscriptions(socket)).toHaveLength(2));
+    expect(listSubscriptions(socket)[1]!.data.params).toEqual({
+      status: 'open',
+      type: 'work_assignment',
+      source: 'aaaa',
+    });
+    await sendRows(socket, [assignmentRow()], { 'status.open': 1 });
+    expect(wrapper.find('[data-testid="review-publisher-chip"]').text()).toContain('Nordverlag');
+    await wrapper.find('[data-testid="review-accept-all"]').trigger('click');
+    await vi.waitFor(() =>
+      expect(document.body.querySelector('[data-testid="review-rule-confirm"]')).not.toBeNull(),
+    );
+    (document.body.querySelector('[data-testid="review-rule-confirm"]') as HTMLElement).click();
+    await vi.waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toEqual({
+      rule: {
+        status: 'open',
+        type: 'work_assignment',
+        origin: null,
+        confidence: null,
+        source: 'aaaa',
+      },
+      decision: 'accept',
+      choice: null,
+    });
+    await wrapper
+      .find('[data-testid="review-publisher-chip"] .q-chip__icon--remove')
+      .trigger('click');
+    await vi.waitFor(() => expect(listSubscriptions(socket)).toHaveLength(3));
+    expect(listSubscriptions(socket)[2]!.data.params).toEqual({
+      status: 'open',
+      type: 'work_assignment',
     });
   });
 

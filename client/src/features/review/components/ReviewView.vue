@@ -54,6 +54,16 @@
       </label>
     </form>
 
+    <div v-if="filter.source">
+      <q-chip
+        removable
+        icon="filter_alt"
+        data-testid="review-publisher-chip"
+        :label="t('review.publisherFilter', { name: filter.publisher ?? '' })"
+        @remove="emit('update:filter', withoutPublisher(filter))"
+      />
+    </div>
+
     <p class="review__total" data-testid="review-total">
       {{ t('review.count', { n: number(subscription.total) }, subscription.total ?? 0) }}
     </p>
@@ -155,9 +165,12 @@
                 </span>
                 <span class="item-list__main">
                   <span class="review-row__subject">{{ entry(row).summary.subject }}</span>
-                  <span class="text-muted item-list__sub">
+                  <span class="text-muted item-list__sub review-row__sub">
                     {{ t(`review.types.${entry(row).type}`) }} ·
                     {{ t(`review.origins.${entry(row).origin}`) }}
+                    <template v-if="entry(row).type === 'work_assignment'">
+                      · {{ entry(row).summary.proposed }} ({{ entry(row).evidence.publisher }})
+                    </template>
                   </span>
                 </span>
               </button>
@@ -171,6 +184,7 @@
         :busy="busy"
         class="review__detail"
         @decide="decideFocused"
+        @publisher="onlyPublisher"
       />
     </div>
 
@@ -213,6 +227,7 @@ import {
   decide,
   entry,
   filterParams,
+  filterRule,
   ORIGINS,
   type ReviewFilter,
   STATUSES,
@@ -260,7 +275,22 @@ const bulkChoices = computed(() =>
 
 function change(name: keyof ReviewFilter, value: string): void {
   const next = { ...props.filter, [name]: name === 'status' ? value : value || null };
-  emit('update:filter', next);
+  // Only work assignments have a publisher.
+  emit(
+    'update:filter',
+    name === 'type' && value !== 'work_assignment' ? withoutPublisher(next) : next,
+  );
+}
+
+function withoutPublisher(filter: ReviewFilter): ReviewFilter {
+  const rest = { ...filter };
+  delete rest.source;
+  delete rest.publisher;
+  return rest;
+}
+
+function onlyPublisher(source: string, publisher: string): void {
+  emit('update:filter', { ...props.filter, type: 'work_assignment', source, publisher });
 }
 
 function toggle(id: string): void {
@@ -305,7 +335,7 @@ function askRule(decision: 'accept' | 'reject'): void {
 
 async function decideRule(): Promise<void> {
   ruleDialog.value = false;
-  await run(() => decide({ rule: props.filter }, pendingRule.value));
+  await run(() => decide({ rule: filterRule(props.filter) }, pendingRule.value));
 }
 </script>
 
@@ -440,7 +470,8 @@ async function decideRule(): Promise<void> {
   color: var(--color-status-warning);
 }
 
-.review-row__subject {
+.review-row__subject,
+.review-row__sub {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;

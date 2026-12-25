@@ -191,6 +191,21 @@ describe('search', () => {
     );
   });
 
+  it('offers a chip for the publisher of a work', async () => {
+    const { wrapper } = await searchPage('/local/search?q=Mozart');
+
+    await wrapper.find('[data-testid="search-add-filter"]').trigger('click');
+    const field = wrapper.findComponent({ name: 'QSelect' });
+    expect(field.props('options')).toContainEqual({ value: 'publisher', label: 'Verlag' });
+    field.vm.$emit('update:modelValue', 'publisher');
+    await wrapper.find('[data-testid="search-filter-value"]').setValue('Nordverlag');
+    await wrapper.find('.search-page__add').trigger('submit');
+
+    await vi.waitFor(() =>
+      expect(wrapper.router.currentRoute.value.query.q).toBe('Mozart publisher:Nordverlag'),
+    );
+  });
+
   it('searches within an album and removes the context', async () => {
     const { wrapper, socket } = await searchPage(
       '/local/search?q=eis&release_id=polarnacht&in=Polarnacht',

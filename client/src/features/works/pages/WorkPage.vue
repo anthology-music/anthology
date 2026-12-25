@@ -209,6 +209,9 @@
           />
         </section>
 
+        <WorkEditions :work-id="workId" :editable="auth.canEdit" />
+        <WorkPublisherSearch v-if="auth.canEdit && work" :work-id="workId" />
+
         <section v-if="containers.length" class="work-page__section" data-testid="work-containers">
           <h2 class="work-page__heading">{{ t('works.containedIn') }}</h2>
           <ul class="work-page__list">
@@ -284,6 +287,8 @@ import QualityBadge from '@/features/library/components/QualityBadge.vue';
 import FavoriteButton from '@/features/personal-data/components/FavoriteButton.vue';
 import PlayableTrackRow from '@/features/playback/components/PlayableTrackRow.vue';
 import { usePlayerStore } from '@/features/playback/store';
+import WorkEditions from '@/features/publishers/components/WorkEditions.vue';
+import WorkPublisherSearch from '@/features/publishers/components/WorkPublisherSearch.vue';
 import { useAuthStore } from '@/features/users/store';
 import { useSubscription } from '@/sync/useSubscription';
 

@@ -22,6 +22,7 @@ test.describe.configure({ mode: 'serial' });
 
 let release = '';
 let medley = '';
+let harbor = '';
 
 async function shoot(page: Page, language: Language, name: string): Promise<void> {
   mkdirSync(`${OUT}${language}`, { recursive: true });
@@ -189,6 +190,26 @@ test('prepare: setup, imports, an order, a cover, a playlist and plays', async (
   });
   expect(activated.ok()).toBe(true);
 
+  // An arrangement the publisher sells, searched twice: one suggestion is accepted below (the
+  // edition on the work page), one stays open in the review list.
+  const arrangement = {
+    title: 'Harbor Lights',
+    type: 'arrangement',
+    credits: [{ role: 'composer', name: 'Ada Example' }],
+  };
+  harbor = await createWork(arrangement);
+  // No composer: a name alone would create a second person of this name.
+  const waiting = await createWork({ ...arrangement, credits: [] });
+  for (const id of [harbor, waiting]) {
+    await page.request.post(`${SERVER}/api/v1/works/${id}/publisher-search`, { headers });
+  }
+  await page.goto('/review');
+  const entry = (id: string) => page.getByTestId(`review-row-${id}`).getByRole('button');
+  await expect(entry(waiting)).toBeVisible({ timeout: 60_000 });
+  await entry(harbor).click({ timeout: 60_000 });
+  await page.getByTestId('review-accept').click();
+  await expect(page.getByTestId('review-message')).toBeVisible();
+
   await page.goto(`/works/${spring}`);
   await page.getByTestId('recording-link').click();
   await page.getByTestId('pick-track-query').fill('Frühling');
@@ -264,6 +285,14 @@ for (const language of LANGUAGES) {
     await page.goto('/review');
     await page.waitForTimeout(1_000);
     await shoot(page, language, 'review');
+    await page
+      .locator('[data-testid^="review-row-"]', { hasText: 'Example Winds' })
+      .first()
+      .getByRole('button')
+      .click();
+    await expect(page.getByTestId('assignment-changes')).toBeVisible();
+    await page.getByTestId('review-detail').evaluate((element) => element.scrollIntoView());
+    await shoot(page, language, 'review-edition');
     await page.goto('/conflicts');
     await page.waitForTimeout(1_000);
     await shoot(page, language, 'conflicts');
@@ -279,6 +308,11 @@ for (const language of LANGUAGES) {
     await expect(page.getByTestId('work-editor')).toBeVisible();
     await shoot(page, language, 'work-editor');
     await page.keyboard.press('Escape');
+
+    await page.goto(`/works/${harbor}`);
+    await expect(page.getByTestId('edition')).toBeVisible();
+    await page.getByTestId('work-editions').evaluate((element) => element.scrollIntoView());
+    await shoot(page, language, 'work-editions');
 
     // Acquiring
     await page.goto('/streaming');

@@ -24,6 +24,22 @@ Jedes Werk hat seine **Mitwirkenden** – Komposition, Text und Arrangement – 
 - **Enthalten in** listet die Medleys und Arrangements, in denen ein Werk vorkommt.
 - Das Herz markiert das Werk als Favorit; **In diesem Werk suchen** durchsucht seine Aufnahmen.
 
+### Ausgaben der Verlage
+
+Wurde ein Produkt aus einem Verlagskatalog als dieses Werk übernommen oder durch seine ISWC oder ISMN bestätigt, listet die Seite es unter **Ausgaben**: Verlag, Titel, Bestellnummer, ISMN, Besetzung, Schwierigkeitsgrad, Dauer, der Link zur Produktseite des Verlags und wann die Seite gelesen wurde. Ohne Ausgabe wird der Abschnitt nicht gezeigt.
+
+<Screenshot name="work-editions" alt="Ein Werk mit einer Ausgabe und der Verlagssuche" />
+
+Redaktion und Administratoren lösen eine falsche Ausgabe mit dem Lösen-Symbol, und **Rückgängig** holt sie zurück, solange du auf der Seite bist. Eine gelöste Ausgabe wird nicht erneut verknüpft oder vorgeschlagen.
+
+### Verlage durchsuchen
+
+Redaktion und Administratoren finden auf der Werkseite die **Verlagssuche**, sobald mindestens ein Verlag aktiv ist. **Verlage durchsuchen** sucht das Werk bei allen, im Hintergrund und im Tempo jedes Verlags, und zeigt je Verlag das letzte Ergebnis: Treffer, nichts gefunden oder warum es fehlschlug. Gefundenes wartet in der [Prüfliste](./review), außer eine ISWC oder ISMN bestätigt es.
+
+Arrangements, Medleys, Bearbeitungen und Werke mit Arrangeur werden außerdem einmal am Tag von selbst gesucht.
+
+Ein Wert eines Verlags füllt nur ein leeres Feld, das niemand geleert hat. Deine eigenen Werte bleiben.
+
 Das Menü **⋮** eines Titels und der Player zeigen die Werke der laufenden Aufnahme.
 
 ## Werke aus MusicBrainz
@@ -58,4 +74,5 @@ Werke erscheinen in der Suche als eigene Gruppe. Filter für Werke:
 | `work:` | `work:"Nordlicht-Medley"` | das Werk und die Titel seiner Aufnahmen |
 | `arranger:` | `arranger:"de Haan"` | Werke nach Arrangeur |
 | `grade:` | `grade:3` | Werke nach Grad |
+| `publisher:` | `publisher:Nordverlag` | Werke mit einer Ausgabe dieses Verlags |
 | `composer:` | `composer:Nord` | Titel und Werke nach Komponist |

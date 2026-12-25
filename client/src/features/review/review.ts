@@ -23,12 +23,14 @@ export const TYPES: readonly ReviewType[] = [
   'import_title',
   'import_replacement',
   'quality_finding',
+  'work_assignment',
 ];
 export const ORIGINS: readonly ReviewOrigin[] = [
   'fuzzy_match',
   'musicbrainz',
   'import',
   'quality_analysis',
+  'publisher',
 ];
 export const CONFIDENCES: readonly Confidence[] = ['high', 'medium', 'low'];
 
@@ -38,6 +40,10 @@ export interface ReviewFilter {
   type: ReviewType | null;
   origin: ReviewOrigin | null;
   confidence: Confidence | null;
+  /** The publisher of work assignments, chosen in one of its entries. */
+  source?: string | null;
+  /** Its name, for the filter's label. */
+  publisher?: string;
 }
 
 export const DEFAULT_FILTER: ReviewFilter = {
@@ -53,7 +59,15 @@ export function filterParams(filter: ReviewFilter): Record<string, string> {
   if (filter.type) params.type = filter.type;
   if (filter.origin) params.origin = filter.origin;
   if (filter.confidence) params.confidence = filter.confidence;
+  if (filter.source) params.source = filter.source;
   return params;
+}
+
+/** The rule of a bulk decision over everything the filter shows. */
+export function filterRule(filter: ReviewFilter): Schemas['ReviewRule'] {
+  const rule = { ...filter };
+  delete rule.publisher;
+  return rule;
 }
 
 export const entry = (row: Row) => row as unknown as ReviewItemRow;

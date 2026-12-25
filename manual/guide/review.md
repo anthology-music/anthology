@@ -15,8 +15,19 @@ The review list collects uncertain results:
 | Different title | does an imported file belong to a recording despite its title? | same recording, or own recording |
 | Inconclusive quality comparison | should a new file replace the original? | use as original, or keep the original |
 | Quality finding | is a file genuine or upscaled? (with a spectrogram) | genuine, or upscaled |
+| Publisher edition | is this product in a publisher's catalogue this work? | accept, or reject |
 
 Each entry shows the evidence: titles, durations, formats, fingerprints. **Defer** puts an entry aside. Filter the list by status, kind, origin and confidence, and decide many entries at once with **Accept all** or **Reject all**. Rejected suggestions do not come back.
+
+### Publisher editions
+
+<Screenshot name="review-edition" alt="A suggestion from a publisher with what accepting changes" />
+
+The entry of a publisher shows what **Accept** changes, next to what the work has now: the edition, empty fields, missing persons and the original named on the page. It says whether each person and the original exist already or would be created, and why a new person is created when several have the same name. Below are the texts read from the page and the link to it. Accepting takes everything or nothing; correct single values on the work page afterwards.
+
+**Reject** holds for this product and this work: it does not come back, and other products are still suggested. If the product was confirmed by its ISWC or ISMN and is an edition already, rejecting keeps the edition and only leaves out the additions.
+
+**All of** followed by the publisher's name shows only that publisher's suggestions, so that you can decide them together.
 
 ## Conflicts
 

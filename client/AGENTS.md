@@ -59,7 +59,9 @@ Works live in `features/works/` (spec: works): the list (`works.list` with its c
 
 ## Publishers
 
-The publisher administration lives in `features/publishers/` (spec: publishers), a settings section for admins: the list (`publishers.list`) and, for the chosen publisher, the editor, the test search and the activation. The editor's inputs come from `GET /publishers/adapters`; a field the client knows gets a translated label (`publishers.fields.<name>`), any other shows its name, so an adapter plugin needs no client change. A PATCH sends `website` and `adapter_config` together and replaces the whole configuration. Addresses from publisher pages become links only if they are http(s) (`webLink`), with `rel="noopener noreferrer"`.
+The publisher administration lives in `features/publishers/` (spec: publishers), a settings section for admins: the list (`publishers.list`) and, for the chosen publisher, the editor, the test search and the activation. The editor's inputs come from `GET /publishers/adapters`; a field the client knows gets a translated label (`publishers.fields.<name>`), any other shows its name, so an adapter plugin needs no client change. A PATCH sends `website` and `adapter_config` together and replaces the whole configuration. Addresses from publisher pages become links only if they are http(s) (`webLink`), with `rel="noopener noreferrer"`; their texts are only interpolated, never bound as HTML.
+
+The work page also belongs partly to publishers: `WorkEditions` (`publishers.editions`, everyone; hidden while empty, unlinking with undo) and `WorkPublisherSearch` (`publishers.searches`, mounted for editors and admins only; empty without an active publisher, then nothing is offered). The review list shows a `work_assignment` with `WorkAssignmentDetail`, which subscribes `works.work` for the current values; its "All of …" button sets the filter `source` to the publisher's ID from the entry's evidence.
 
 ## Data loading
 
