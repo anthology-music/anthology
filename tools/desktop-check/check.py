@@ -178,9 +178,9 @@ def trusted(authority: Path, name: str) -> Iterator[None]:
         remove = [["certutil", "-delstore", "Root", name]]
     elif sys.platform == "darwin":
         keychain = "/Library/Keychains/System.keychain"
-        add = [["sudo", "security", "add-trusted-cert", "-d", "-r", "trustRoot",
+        add = [["sudo", "-n", "security", "add-trusted-cert", "-d", "-r", "trustRoot",
                 "-k", keychain, str(authority)]]  # fmt: skip
-        remove = [["sudo", "security", "delete-certificate", "-c", name, keychain]]
+        remove = [["sudo", "-n", "security", "delete-certificate", "-c", name, keychain]]
     else:
         sudo = [] if os.geteuid() == 0 else ["sudo"]
         target = "/usr/local/share/ca-certificates/anthology-desktop-check.crt"
@@ -334,17 +334,18 @@ def main(argv: list[str] | None = None) -> int:
     if not options.app.is_file():
         print(f"no app at {options.app}", file=sys.stderr)
         return FAILED
-    try:
-        address = lan_address()
-        for scheme in schemes:
+    result = PASSED
+    # Every scheme is tried, also after a failure: one run says what works and what does not.
+    for scheme in schemes:
+        try:
+            address = lan_address()
             with tempfile.TemporaryDirectory() as folder:
                 code = check(scheme, options, address, Path(folder))
-            if code != PASSED:
-                return code
-    except Failure as error:
-        print(f"FAILED: {error}", file=sys.stderr)
-        return FAILED
-    return PASSED
+        except Failure as error:
+            print(f"{scheme}: FAILED: {error}", file=sys.stderr)
+            code = FAILED
+        result = result or code
+    return result
 
 
 if __name__ == "__main__":

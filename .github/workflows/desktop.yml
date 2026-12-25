@@ -156,11 +156,6 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
 
-      # Adding the test authority would otherwise ask for a password; the runner is thrown away.
-      - name: Allow changing trust settings (macOS)
-        if: matrix.system == 'macos'
-        run: sudo security authorizationdb write com.apple.trust-settings.admin allow
-
       - name: Check the app over HTTPS and HTTP, and against a server that refuses it
         if: matrix.system != 'linux'
         shell: bash
