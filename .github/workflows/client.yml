@@ -9,6 +9,7 @@ on:
       - "package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
+      - "patches/**"
       - "docs/design/tokens.css"
       - "server/**"
       - "tools/fake-source-service/**"
@@ -45,6 +46,7 @@ jobs:
             package.json
             pnpm-lock.yaml
             pnpm-workspace.yaml
+            patches/**
             docs/design/tokens.css
             server/**
             tools/fake-source-service/**

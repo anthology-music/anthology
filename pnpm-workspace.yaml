@@ -19,3 +19,8 @@ overrides:
   # js-beautify (Vue Test Utils) and typescript-eslint.
   glob@13: ^14.0.6
   minimatch@10: ^11.0.10
+
+# Vitest looks for a file that jsdom 31 renamed (tests that upload files need it). With a Vitest that
+# finds `webidl2js-internals.js` itself, remove the patch; otherwise renew it (`pnpm patch`).
+patchedDependencies:
+  vitest@5.1.2: patches/vitest@5.1.2.patch
