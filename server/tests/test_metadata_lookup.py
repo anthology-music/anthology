@@ -14,8 +14,9 @@ from sqlalchemy import delete, update
 
 from anthology import __version__
 from anthology.core.config import Settings
+from anthology.core.request_slots import RequestSlot
 from anthology.core.services import ServiceState
-from anthology.metadata_lookup.models import LookupCache, LookupSchedule
+from anthology.metadata_lookup.models import LookupCache
 from anthology.metadata_lookup.service import (
     LookupFailed,
     LookupNotConfigured,
@@ -70,7 +71,7 @@ async def reset_schedule(app: FastAPI) -> None:
     async with app.state.sessionmaker() as session, session.begin():
         await session.execute(delete(LookupCache))
         await session.execute(
-            update(LookupSchedule).values(next_slot_at=datetime(2000, 1, 1, tzinfo=UTC))
+            update(RequestSlot).values(next_slot_at=datetime(2000, 1, 1, tzinfo=UTC))
         )
 
 
@@ -183,7 +184,7 @@ async def test_overload_waits_and_retries_instead_of_failing(
     # 1st try at 0 s; back-off 2 s -> 2nd try at 2 s; Retry-After 10 s -> 3rd try at 12 s.
     assert [at for at, _ in web.requests] == [0.0, 2.0, 12.0]
     async with app.state.sessionmaker() as session:
-        schedule = await session.get_one(LookupSchedule, "musicbrainz")
+        schedule = await session.get_one(RequestSlot, "musicbrainz")
     assert schedule.next_slot_at == START + timedelta(seconds=13)  # shared with all processes
     await service.aclose()
 
@@ -250,7 +251,7 @@ class _GatedSchedule:
         self.gate = asyncio.Event()
         self.calls = 0
 
-    async def wait_for_slot(self, target: str) -> None:
+    async def wait_for_slot(self, target: str, interval: float) -> None:
         self.calls += 1
         if self.calls == 1:
             await self.gate.wait()

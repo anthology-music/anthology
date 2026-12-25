@@ -93,6 +93,10 @@ The password is a secret, never part of a unit file or environment variable: Pos
 
 Streaming sources (Tidal, Spotify, YouTube) are optional source services from the GitHub organisation `anthology-sources` (ADR 0017), each its own container in the pod with the imports volume mounted at `/data/imports`. List their URLs in `ANTHOLOGY_SOURCE_SERVICES`, comma-separated (Quadlet pod: `http://localhost:8420,http://localhost:8421`; Compose: `http://anthology-source-streamrip:8420`). The server checks them every minute; unavailable ones are left out of the Streaming view, and its "Source status" says why. Services that need a login ask for it in Settings › Sources (admins); the values are stored encrypted with the key `sources.key` in the keys volume and are never shown again.
 
+## Publishers
+
+Admins register music publishers, whose sites Anthology queries for facts about arrangements (spec `publishers`). The server connects to these sites itself: only to the origin of the website entered, following robots.txt and the configured rate limit, and never to addresses that are not publicly reachable. A catalogue in the intranet has to be allowed by the operator: `ANTHOLOGY_PUBLISHERS_PRIVATE_HOSTS` lists hosts (`host` or `host:port`, comma-separated) that may have internal addresses, e.g. `catalogue.lan:8080`. Link-local addresses stay refused. A server that reaches the internet only through a proxy cannot query publishers. The operator is responsible for following each publisher's terms of use.
+
 ## Raumfeld speakers
 
 Anthology plays on Teufel Raumfeld zones (output picker in the player bar). It needs two things:

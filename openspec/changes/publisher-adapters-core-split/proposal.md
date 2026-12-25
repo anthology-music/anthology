@@ -6,7 +6,7 @@ ADR 0001 puts publisher adapters into the separate `anthology-publishers` reposi
 
 ## What Changes
 
-- The core SHALL contain the publisher registry, the publisher adapter interface and the generic adapter types: structured data (JSON-LD/microdata), configurable HTML selectors, CSV/Excel catalogue import and the LLM extractor.
+- The core SHALL contain the publisher registry, the publisher adapter interface and the generic adapter types: structured data (JSON-LD/microdata), configurable HTML selectors, CSV/Excel catalogue import and the LLM extractor. The registry, the interface and the first two adapter types came with `publisher-registry`.
 - The LLM extractor SHALL be disabled until an LLM provider is configured (provider choice is a separate decision).
 - `anthology-publishers` SHALL contain only publisher-specific parts: code plugins and ready-made **publisher profiles** (configurations for the generic adapters).
 - Without `anthology-publishers`, publishers set up with generic adapters keep working; only publisher-specific plugins and profiles are missing.

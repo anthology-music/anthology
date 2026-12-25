@@ -13,6 +13,7 @@ from httpx import AsyncClient
 from sqlalchemy import delete, func, select, update
 
 from anthology.core.config import Settings
+from anthology.core.request_slots import RequestSlot
 from anthology.db.types import utcnow
 from anthology.jobs.handlers import ItemContext
 from anthology.library import identification, service
@@ -28,7 +29,7 @@ from anthology.library.models import (
     Track,
 )
 from anthology.library.seed import seed_library
-from anthology.metadata_lookup.models import ExternalRef, LookupCache, LookupSchedule
+from anthology.metadata_lookup.models import ExternalRef, LookupCache
 from anthology.metadata_lookup.service import LookupService
 from anthology.quality_analysis.models import Confidence
 from anthology.review.models import ReviewItem, ReviewOrigin, ReviewStatus, ReviewType
@@ -81,7 +82,7 @@ def web() -> FakeWeb:
 async def lookups(app: FastAPI, settings: Settings, web: FakeWeb):
     async with app.state.sessionmaker() as session, session.begin():
         await session.execute(delete(LookupCache))
-        await session.execute(update(LookupSchedule).values(next_slot_at=web.clock()))
+        await session.execute(update(RequestSlot).values(next_slot_at=web.clock()))
     service_ = LookupService(
         settings.model_copy(update={"acoustid_api_key": "app-key"}),
         app.state.sessionmaker,

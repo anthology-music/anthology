@@ -16,7 +16,7 @@
 
 ## Für Redaktion und Administratoren
 
-Die Redaktion sieht die **Erkennung (MusicBrainz)**, die **Qualitätsanalyse** und den **Änderungsverlauf**. Administratoren verwalten zudem die **Konten**, die **Quellen**, die Lautsprecher-Adressen, die **Referenzierten Originale**, die **Ersetzten Originale**, die **Systempflege** und die **Dienste** – siehe [Installation und Administration](/de/administration/).
+Die Redaktion sieht die **Erkennung (MusicBrainz)**, die **Qualitätsanalyse** und den **Änderungsverlauf**. Administratoren verwalten zudem die **Konten**, die **Quellen**, die [**Verlage**](/de/administration/publishers), die Lautsprecher-Adressen, die **Referenzierten Originale**, die **Ersetzten Originale**, die **Systempflege** und die **Dienste** – siehe [Installation und Administration](/de/administration/).
 
 ## Über Anthology
 

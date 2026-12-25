@@ -17,7 +17,7 @@ across sessions goes here, so every agent and every maintainer sees the same sta
 
 ## Current state
 
-_Last updated: 2026-12-24_
+_Last updated: 2026-12-25_
 
 - **Milestone 1 (Foundation)** is implemented: server skeleton, sync protocol with progressive
   loading, users and devices, jobs (core and view), client foundation with sign-in, sync layer and
@@ -105,16 +105,29 @@ _Last updated: 2026-12-24_
   which implements it. Decided with the
   maintainer: tokens stay in the service, in a state volume of its own; an order of a
   logged-out source waits instead of failing; a cancelled order imports its downloaded tracks
-  and its incomplete files are always deleted. It uses migration `0026`; `publishers-core` has
-  to take the next one.
+  and its incomplete files are always deleted.
 - **Archived:** `test-traceability`: tests name the
   scenarios they prove (`docs/testing.md`), `tools/traceability/` checks it in CI, and
   `tools/traceability/gaps.txt` lists the scenarios without a test (it only gets shorter; the
   first references are in `sources` and `jobs`). Decided with the maintainer: a corrected heading
   moves its entry without a test, a failed acceptance entry before the tag blocks a release, and
   the maintainer makes the checks listed in `docs/testing.md` (CI) required on `main`. Cover all
-  scenarios of a requirement that a change touches. Open changes planned without references (such
-  as `publishers-core`) add them with their implementation.
+  scenarios of a requirement that a change touches. Open changes planned without references
+  add them with their implementation.
+- **Publisher registry** is implemented (change `publisher-registry`: registry, generic adapters,
+  safe requests, test search, settings section for admins, manual). **Next:** `publisher-editions`,
+  the search for works with the registered publishers.
+  Decided for `publisher-registry`: a `link` selector reads `href` by itself, and a failed test
+  search after deactivating needs a new successful one. Decided with the maintainer for
+  `publisher-editions`:
+  - a search for an original ignores hits that are arrangements of it (suggesting a new work: issue #72);
+  - a hit confirmed by ISWC or ISMN is linked and fills empty fields without review; credits and
+    the original go to the review list;
+  - a name on a page is matched to the existing person if exactly one has that name, and the
+    suggestion shows it;
+  - accepting may create a missing original as a new work if the suggestion shows it;
+  - a rejection holds for that publisher's product only;
+  - a product can belong to several works, and has one composer and any number of arrangers.
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).
   `effective-quality-duplicate-checks` covers CD import and sources only; it waits for them.
 

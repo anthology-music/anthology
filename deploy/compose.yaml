@@ -19,6 +19,7 @@ services:
       ANTHOLOGY_DATABASE_PASSWORD_FILE: /run/secrets/db_password
       ANTHOLOGY_TAGGER_URL: http://anthology-tagger:8410
       ANTHOLOGY_SOURCE_SERVICES: ""                              # optional source services (ADR 0017), comma-separated URLs
+      ANTHOLOGY_PUBLISHERS_PRIVATE_HOSTS: ""                     # publisher hosts that may have internal addresses (docs/install.md)
       ANTHOLOGY_OMR_URL: http://audiveris:8430                   # optional
       ANTHOLOGY_MUSICBRAINZ_CONTACT: ""                          # your e-mail or URL for the MusicBrainz User-Agent
       ANTHOLOGY_ACOUSTID_API_KEY: ""                             # optional, enables fingerprint lookups

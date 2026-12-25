@@ -27,7 +27,7 @@ Without screenshots, pages show a placeholder.
 
 ## Screenshots
 
-The walkthrough runs the end-to-end server (`client/e2e/start-server.sh`: fresh database, generated library, fake source service and fake Raumfeld host) and the client, prepares some data and takes every screenshot in English and German into `public/screenshots/<language>/<name>.png` (git-ignored). It needs the same setup as the end-to-end tests: uv, FFmpeg and an empty PostgreSQL database.
+The walkthrough runs the end-to-end server (`client/e2e/start-server.sh`: fresh database, generated library, fake source service, fake publisher site and fake Raumfeld host) and the client, prepares some data and takes every screenshot in English and German into `public/screenshots/<language>/<name>.png` (git-ignored). It needs the same setup as the end-to-end tests: uv, FFmpeg and an empty PostgreSQL database.
 
 ```sh
 ANTHOLOGY_E2E_DATABASE_URL=postgresql+asyncpg://anthology:anthology@localhost:5432/anthology-e2e \

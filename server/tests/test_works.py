@@ -12,11 +12,12 @@ from httpx import AsyncClient
 from sqlalchemy import delete, func, select, update
 
 from anthology.core.config import Settings
+from anthology.core.request_slots import RequestSlot
 from anthology.db.types import utcnow
 from anthology.jobs.models import Job
 from anthology.library import service as library
 from anthology.library.models import Recording
-from anthology.metadata_lookup.models import LookupCache, LookupSchedule
+from anthology.metadata_lookup.models import LookupCache
 from anthology.metadata_lookup.service import LookupService
 from anthology.search import service as search
 from anthology.works import jobs as works_jobs
@@ -320,7 +321,7 @@ def web() -> FakeWeb:
 async def fetcher(app: FastAPI, settings: Settings, web: FakeWeb):
     async with app.state.sessionmaker() as session, session.begin():
         await session.execute(delete(LookupCache))
-        await session.execute(update(LookupSchedule).values(next_slot_at=web.clock()))
+        await session.execute(update(RequestSlot).values(next_slot_at=web.clock()))
     lookups = LookupService(
         settings,
         app.state.sessionmaker,

@@ -2,7 +2,7 @@
 
 ## Context
 
-ADR 0001 names `anthology-publishers` as an exception to the monorepo; ADR 0011 discovers publisher adapters via the `anthology.publishers` entry point. The data model has `Publisher.adapterType` (`STRUCTURED_DATA`, `HTML_SELECTORS`, `PLUGIN`, `LLM`, `CSV_IMPORT`) and `adapterConfigJson`. See proposal.md for the motivation.
+ADR 0001 names `anthology-publishers` as an exception to the monorepo; ADR 0011 discovers publisher adapters via the `anthology.publishers` entry point. Since the change `publisher-registry`, the core has the registry, the adapter interface and the adapters for structured data and HTML selectors; `Publisher.adapterType` is the name of an entry point, not an enumeration. See proposal.md for the motivation.
 
 ## Goals / Non-Goals
 

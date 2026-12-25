@@ -1164,6 +1164,117 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/publishers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create */
+        post: operations["create_api_v1_publishers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/publishers/adapters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Adapters
+         * @description The installed adapter types and the inputs of their configuration.
+         */
+        get: operations["adapters_api_v1_publishers_adapters_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/publishers/{publisher_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read */
+        get: operations["read_api_v1_publishers__publisher_id__get"];
+        put?: never;
+        post?: never;
+        /** Remove */
+        delete: operations["remove_api_v1_publishers__publisher_id__delete"];
+        options?: never;
+        head?: never;
+        /** Change */
+        patch: operations["change_api_v1_publishers__publisher_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/publishers/{publisher_id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Activate */
+        post: operations["activate_api_v1_publishers__publisher_id__activate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/publishers/{publisher_id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deactivate */
+        post: operations["deactivate_api_v1_publishers__publisher_id__deactivate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/publishers/{publisher_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Last Test */
+        get: operations["last_test_api_v1_publishers__publisher_id__test_get"];
+        put?: never;
+        /**
+         * Test Search
+         * @description Start a test search as a job, or return the running one.
+         */
+        post: operations["test_search_api_v1_publishers__publisher_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/quality-analysis": {
         parameters: {
             query?: never;
@@ -1791,6 +1902,24 @@ export interface components {
          * @enum {string}
          */
         AccountOrigin: "local" | "oidc";
+        /** ActivateIn */
+        ActivateIn: {
+            /**
+             * Terms Confirmed
+             * @default false
+             */
+            terms_confirmed: boolean;
+        };
+        /**
+         * AdapterOut
+         * @description An installed adapter type with the inputs of its configuration.
+         */
+        AdapterOut: {
+            /** Fields */
+            fields: components["schemas"]["ConfigFieldOut"][];
+            /** Type */
+            type: string;
+        };
         /** AddedOut */
         AddedOut: {
             /** Edit Id */
@@ -1843,6 +1972,16 @@ export interface components {
          * @enum {string}
          */
         Confidence: "high" | "medium" | "low";
+        /** ConfigFieldOut */
+        ConfigFieldOut: {
+            /** Default */
+            default: string | number | null;
+            kind: components["schemas"]["FieldKind"];
+            /** Name */
+            name: string;
+            /** Required */
+            required: boolean;
+        };
         /**
          * ConflictGroup
          * @description A group of open tag conflicts: the field, release, artist or source and its count.
@@ -2104,6 +2243,11 @@ export interface components {
             job_id: string | null;
         };
         /**
+         * FieldKind
+         * @enum {string}
+         */
+        FieldKind: "url_template" | "selector" | "integer";
+        /**
          * FieldValue
          * @description One field of a selection: its value if all items share it, otherwise ``mixed``.
          */
@@ -2166,6 +2310,35 @@ export interface components {
             status: string;
             /** Version */
             version: string;
+        };
+        /** HitOut */
+        HitOut: {
+            /** Arrangers */
+            arrangers: string[];
+            /** Composers */
+            composers: string[];
+            /** Duration Sec */
+            duration_sec: number | null;
+            /** Excerpts */
+            excerpts: {
+                [key: string]: string;
+            };
+            /** Grade */
+            grade: string | null;
+            /** Instrumentation */
+            instrumentation: string | null;
+            /** Ismn */
+            ismn: string | null;
+            /** Iswc */
+            iswc: string | null;
+            /** Link */
+            link: string | null;
+            /** Order Number */
+            order_number: string | null;
+            /** Original Title */
+            original_title: string | null;
+            /** Title */
+            title: string | null;
         };
         /** IdentificationStart */
         IdentificationStart: {
@@ -2573,6 +2746,80 @@ export interface components {
          * @enum {string}
          */
         PriorityClass: "interactive" | "background";
+        /** PublisherIn */
+        PublisherIn: {
+            /** Adapter Config */
+            adapter_config?: {
+                [key: string]: unknown;
+            };
+            /** Adapter Type */
+            adapter_type: string;
+            /** Country */
+            country?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Rate Limit Per Min
+             * @default 6
+             */
+            rate_limit_per_min: number;
+            /** Website */
+            website: string;
+        };
+        /** PublisherOut */
+        PublisherOut: {
+            /** Active */
+            active: boolean;
+            /** Adapter Config */
+            adapter_config: {
+                [key: string]: unknown;
+            };
+            /** Adapter Type */
+            adapter_type: string;
+            /** Config Version */
+            config_version: number;
+            /** Country */
+            country: string | null;
+            /** Id */
+            id: string;
+            /** Last Queried At */
+            last_queried_at: string | null;
+            /** Name */
+            name: string;
+            /** Rate Limit Per Min */
+            rate_limit_per_min: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "inactive" | "unavailable";
+            /** Terms Confirmed At */
+            terms_confirmed_at: string | null;
+            /** Terms Confirmed By */
+            terms_confirmed_by: string | null;
+            /** Website */
+            website: string;
+        };
+        /**
+         * PublisherPatch
+         * @description Fields left out stay as they are.
+         */
+        PublisherPatch: {
+            /** Adapter Config */
+            adapter_config?: {
+                [key: string]: unknown;
+            } | null;
+            /** Adapter Type */
+            adapter_type?: string | null;
+            /** Country */
+            country?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Rate Limit Per Min */
+            rate_limit_per_min?: number | null;
+            /** Website */
+            website?: string | null;
+        };
         /**
          * QualityTier
          * @enum {string}
@@ -2618,6 +2865,25 @@ export interface components {
          * @enum {string}
          */
         RelationType: "arrangement_of" | "medley_contains" | "part_of";
+        /**
+         * RequestOut
+         * @description One address of a test search; values of query parameters other than the search term
+         *     are masked.
+         */
+        RequestOut: {
+            /** Cached */
+            cached: boolean;
+            /** Outcome */
+            outcome: string;
+            /** Reason */
+            reason: string | null;
+            /** Robots */
+            robots: ("allowed" | "disallowed") | null;
+            /** Status */
+            status: number | null;
+            /** Url */
+            url: string;
+        };
         /** ResolveIn */
         ResolveIn: {
             /** Ref */
@@ -2917,6 +3183,47 @@ export interface components {
             /** Id */
             id: string;
         };
+        /** TestIn */
+        TestIn: {
+            /** Person */
+            person?: string | null;
+            /** Title */
+            title: string;
+        };
+        /**
+         * TestOut
+         * @description The last test search. ``code`` says why it failed; ``detail`` is the refused host or
+         *     the HTTP status.
+         */
+        TestOut: {
+            /** Code */
+            code: string | null;
+            /** Config Version */
+            config_version: number;
+            /** Detail */
+            detail: string | null;
+            /** Hits */
+            hits: components["schemas"]["HitOut"][];
+            /** Job Id */
+            job_id: string | null;
+            /** Person */
+            person: string | null;
+            /** Requests */
+            requests: components["schemas"]["RequestOut"][];
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            state: components["schemas"]["TestState"];
+            /** Title */
+            title: string;
+        };
+        /**
+         * TestState
+         * @enum {string}
+         */
+        TestState: "running" | "ok" | "nothing_found" | "failed";
         /**
          * Theme
          * @enum {string}
@@ -5232,6 +5539,286 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_api_v1_publishers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublisherIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublisherOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    adapters_api_v1_publishers_adapters_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdapterOut"][];
+                };
+            };
+        };
+    };
+    read_api_v1_publishers__publisher_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publisher_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublisherOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_api_v1_publishers__publisher_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publisher_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_api_v1_publishers__publisher_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publisher_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublisherPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublisherOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    activate_api_v1_publishers__publisher_id__activate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publisher_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublisherOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deactivate_api_v1_publishers__publisher_id__deactivate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publisher_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublisherOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    last_test_api_v1_publishers__publisher_id__test_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publisher_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_search_api_v1_publishers__publisher_id__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                publisher_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
                 };
             };
             /** @description Validation Error */

@@ -25,6 +25,7 @@ Production dependencies of `server/uv.lock` (generated).
 | `argon2-cffi` | 25.1.0 | MIT |  |
 | `argon2-cffi-bindings` | 26.1.0 | MIT |  |
 | `asyncpg` | 0.32.0 | Apache-2.0 |  |
+| `beautifulsoup4` | 4.15.0 | MIT | <https://www.crummy.com/software/BeautifulSoup/bs4/> |
 | `certifi` | 2026.11.20 | MPL-2.0 | <https://github.com/certifi/python-certifi> |
 | `cffi` | 2.1.1 | MIT-0 | <https://github.com/python-cffi/cffi> |
 | `click` | 8.5.0 | BSD-3-Clause | <https://github.com/pallets/click/> |
@@ -41,6 +42,7 @@ Production dependencies of `server/uv.lock` (generated).
 | `numpy` | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | <https://numpy.org> |
 | `opentelemetry-api` | 1.46.2 | Apache-2.0 | <https://github.com/open-telemetry/opentelemetry-python/tree/main/opentelemetry-api> |
 | `pillow` | 13.0.0 | MIT-CMU | <https://python-pillow.org> |
+| `Protego` | 0.7.0 | BSD-3-Clause | <https://github.com/scrapy/protego> |
 | `pycparser` | 3.11 | BSD-3-Clause | <https://github.com/eliben/pycparser> |
 | `pydantic` | 2.14.1 | MIT | <https://github.com/pydantic/pydantic> |
 | `pydantic-settings` | 2.16.4 | MIT | <https://github.com/pydantic/pydantic-settings> |
@@ -48,6 +50,7 @@ Production dependencies of `server/uv.lock` (generated).
 | `PyJWT` | 2.15.1 | MIT | <https://github.com/jpadilla/pyjwt> |
 | `python-dotenv` | 1.2.4 | BSD-3-Clause | <https://github.com/theskumar/python-dotenv> |
 | `PyYAML` | 6.0.3 | MIT | <https://github.com/yaml/pyyaml> |
+| `soupsieve` | 4.1.6 | MIT | <https://github.com/facelessuser/soupsieve> |
 | `SQLAlchemy` | 2.1.10 | MIT | <https://www.sqlalchemy.org> |
 | `starlette` | 1.7.0 | BSD-3-Clause | <https://github.com/Kludex/starlette> |
 | `tinytag` | 2.3.3 | MIT | <https://github.com/tinytag/tinytag> |

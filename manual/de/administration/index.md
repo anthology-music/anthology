@@ -8,8 +8,9 @@ Dieser Teil richtet sich an die Person, die Anthology betreibt: es installieren 
 4. [Benutzer und Geräte](./users) – Konten, Rollen und angemeldete Geräte.
 5. [Eine Sammlung importieren](./import) – einen bestehenden Musikordner in die Bibliothek holen.
 6. [Quelldienste](./sources) – optionale Dienste, die Musik aus anderen Quellen anbieten.
-7. [Raumfeld-Lautsprecher](./speakers) – Lautsprecher und Server finden einander.
-8. [Wartung](./maintenance) – Systempflege, Qualitätsanalyse und Erkennung.
-9. [Sicherung und Updates](./backup-and-updates) – was zu sichern ist und wie man aktualisiert.
+7. [Verlage](./publishers) – die Websites der Musikverlage, die Anthology abfragen darf.
+8. [Raumfeld-Lautsprecher](./speakers) – Lautsprecher und Server finden einander.
+9. [Wartung](./maintenance) – Systempflege, Qualitätsanalyse und Erkennung.
+10. [Sicherung und Updates](./backup-and-updates) – was zu sichern ist und wie man aktualisiert.
 
 <Screenshot name="settings" alt="Die Einstellungen eines Administrators" />

@@ -3,7 +3,7 @@
 Add the ``models`` module of every new domain here.
 """
 
-from anthology.core import changes, services
+from anthology.core import changes, request_slots, services
 from anthology.covers import models as covers
 from anthology.jobs import models as jobs
 from anthology.library import models as library
@@ -11,6 +11,7 @@ from anthology.library_import import models as library_import
 from anthology.metadata_lookup import models as metadata_lookup
 from anthology.personal_data import models as personal_data
 from anthology.playback import models as playback
+from anthology.publishers import models as publishers
 from anthology.quality_analysis import models as quality_analysis
 from anthology.review import models as review
 from anthology.search import index as search_index  # installs the document maintenance
@@ -31,7 +32,9 @@ __all__ = [
     "metadata_lookup",
     "personal_data",
     "playback",
+    "publishers",
     "quality_analysis",
+    "request_slots",
     "review",
     "search",
     "search_index",

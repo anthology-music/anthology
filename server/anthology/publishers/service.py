@@ -1,0 +1,443 @@
+"""The publisher registry, the activation gate and the test search (spec: publishers).
+
+Functions work in the caller's transaction. ``PublisherAccess`` (``app.state.publishers``)
+holds what the requests to publishers of one server process share.
+"""
+
+import json
+import uuid
+from datetime import datetime, timedelta
+from typing import Any
+
+from sqlalchemy import delete, or_, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from anthology.core.changes import ChangeOperation, ChangeScope, record_audit, record_change
+from anthology.core.config import Settings
+from anthology.core.request_slots import Clock, Schedule
+from anthology.db.types import utcnow
+from anthology.jobs import service as jobs
+from anthology.jobs.models import PriorityClass
+from anthology.publishers.adapters.base import ConfigError, PublisherAdapter
+from anthology.publishers.client import PublisherClient, slot_target
+from anthology.publishers.errors import Refused
+from anthology.publishers.models import Publisher, PublisherPage, PublisherTest, TestState
+from anthology.publishers.network import Network, Origin, PrivateHosts, parse_url
+from anthology.publishers.schemas import PublisherIn, PublisherPatch
+from anthology.search.normalize import fold
+
+ENTITY = "publisher"
+JOB_TYPE = "publisher_test"
+TEST_LIMIT = timedelta(minutes=10)
+
+
+class PublisherServiceError(Exception):
+    """``code``: ``not_found``, ``duplicate_name``, ``adapter_unavailable``,
+    ``test_required`` or ``terms_required``."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+class PublisherAccess:
+    def __init__(
+        self,
+        sessionmaker: async_sessionmaker,
+        settings: Settings,
+        adapters: dict[str, PublisherAdapter],
+        *,
+        clock: Clock = utcnow,
+        network: Network | None = None,
+    ) -> None:
+        self.sessionmaker = sessionmaker
+        self.adapters = adapters
+        self.clock = clock
+        self.slots = Schedule(sessionmaker, clock)
+        self.network = network or Network(PrivateHosts.parse(settings.publishers_private_hosts))
+
+    def client(self, publisher_id: uuid.UUID, website: str, rate: int, **options):
+        return PublisherClient(
+            sessionmaker=self.sessionmaker,
+            slots=self.slots,
+            network=self.network,
+            publisher_id=publisher_id,
+            website=website,
+            rate_limit_per_min=rate,
+            clock=self.clock,
+            **options,
+        )
+
+    async def forget(self, publisher_id: uuid.UUID) -> None:
+        """Remove the request slot of a deleted publisher."""
+        await self.slots.forget(slot_target(publisher_id))
+
+    async def aclose(self) -> None:
+        await self.network.aclose()
+
+
+async def changed(
+    session: AsyncSession,
+    publisher_id: uuid.UUID,
+    operation: ChangeOperation = ChangeOperation.UPDATE,
+) -> None:
+    await record_change(
+        session,
+        entity_type=ENTITY,
+        entity_id=publisher_id,
+        operation=operation,
+        scope=ChangeScope.SHARED,
+    )
+
+
+async def _audit(
+    session: AsyncSession,
+    publisher_id: uuid.UUID,
+    action: str,
+    user_id: uuid.UUID,
+    diff: dict | None = None,
+) -> None:
+    await record_audit(
+        session,
+        entity_type=ENTITY,
+        entity_id=publisher_id,
+        action=action,
+        user_id=user_id,
+        diff=diff,
+    )
+
+
+def config_of(publisher: Publisher) -> dict[str, Any]:
+    return json.loads(publisher.adapter_config_json)
+
+
+def status_of(publisher: Publisher, adapters: dict[str, PublisherAdapter]) -> str:
+    if publisher.adapter_type not in adapters:
+        return "unavailable"
+    return "active" if publisher.active else "inactive"
+
+
+async def get(session: AsyncSession, publisher_id: uuid.UUID, *, lock: bool = False) -> Publisher:
+    publisher = await session.get(
+        Publisher, publisher_id, with_for_update=lock, populate_existing=True
+    )
+    if publisher is None:
+        raise PublisherServiceError("not_found")
+    return publisher
+
+
+# --- registry -------------------------------------------------------------------------------
+
+
+def _website(value: str) -> str:
+    try:
+        return str(parse_url(value))
+    except Refused as error:
+        raise ConfigError("website", "invalid_url") from error
+
+
+def _name(value: str) -> str:
+    name = " ".join(value.split())
+    if not name:
+        raise ConfigError("name", "required")
+    return name
+
+
+async def _sort_name(session: AsyncSession, name: str, own: uuid.UUID | None = None) -> str:
+    """The folded name, unique among publishers; names without latin letters or digits fold to
+    nothing and are compared as written."""
+    folded = (fold(name) or name.casefold())[:1024]
+    other = await session.scalar(select(Publisher.id).where(Publisher.sort_name == folded))
+    if other is not None and other != own:
+        raise PublisherServiceError("duplicate_name")
+    return folded
+
+
+def _validated(
+    adapters: dict[str, PublisherAdapter], adapter_type: str, config: dict, website: str
+) -> dict:
+    adapter = adapters.get(adapter_type)
+    if adapter is None:
+        raise ConfigError("adapter_type", "unknown_adapter")
+    return adapter.validate(config, Origin.of(parse_url(website)))
+
+
+async def create(
+    session: AsyncSession,
+    adapters: dict[str, PublisherAdapter],
+    data: PublisherIn,
+    user_id: uuid.UUID,
+) -> Publisher:
+    name = _name(data.name)
+    website = _website(data.website)
+    config = _validated(adapters, data.adapter_type, data.adapter_config, website)
+    publisher = Publisher(
+        id=uuid.uuid4(),
+        name=name,
+        sort_name=await _sort_name(session, name),
+        country=(data.country or "").strip() or None,
+        website=website,
+        adapter_type=data.adapter_type,
+        adapter_config_json=json.dumps(config, sort_keys=True),
+        rate_limit_per_min=data.rate_limit_per_min,
+        active=False,
+        config_version=1,
+    )
+    session.add(publisher)
+    await session.flush()
+    await changed(session, publisher.id, ChangeOperation.INSERT)
+    await _audit(
+        session,
+        publisher.id,
+        "create",
+        user_id,
+        {
+            "name": name,
+            "website": website,
+            "adapter_type": data.adapter_type,
+            "adapter_config": sorted(config),  # names only: a value may contain a key
+        },
+    )
+    return publisher
+
+
+async def update_publisher(
+    session: AsyncSession,
+    adapters: dict[str, PublisherAdapter],
+    publisher_id: uuid.UUID,
+    data: PublisherPatch,
+    user_id: uuid.UUID,
+) -> Publisher:
+    """Change a publisher. Another website, adapter type or configuration deactivates it until
+    a new test search succeeds; another origin also needs a new confirmation of the terms."""
+    publisher = await get(session, publisher_id, lock=True)
+    given = data.model_dump(exclude_unset=True)
+    diff: dict[str, Any] = {}
+
+    def put(attribute: str, value: Any) -> None:
+        if getattr(publisher, attribute) != value:
+            diff[attribute] = [getattr(publisher, attribute), value]
+            setattr(publisher, attribute, value)
+
+    if given.get("name") is not None:
+        name = _name(given["name"])
+        publisher.sort_name = await _sort_name(session, name, publisher.id)
+        put("name", name)
+    if "country" in given:
+        put("country", (given["country"] or "").strip() or None)
+    if given.get("rate_limit_per_min") is not None:
+        put("rate_limit_per_min", given["rate_limit_per_min"])
+
+    old = (publisher.website, publisher.adapter_type, config_of(publisher))
+    old_website, _old_type, old_config = old
+    website = _website(given["website"]) if given.get("website") else old_website
+    adapter_type = given.get("adapter_type") or publisher.adapter_type
+    config = old_config
+    if (new := given.get("adapter_config")) is not None:
+        config = {key: value for key, value in new.items() if value not in ("", None)}
+    # An unchanged configuration is not validated: the adapter may not be installed any more.
+    if (website, adapter_type, config) != old:
+        config = _validated(adapters, adapter_type, config, website)
+    if (website, adapter_type, config) != old:
+        put("website", website)
+        put("adapter_type", adapter_type)
+        if config != old_config:
+            diff["adapter_config"] = sorted(
+                key for key in {*config, *old_config} if config.get(key) != old_config.get(key)
+            )
+            publisher.adapter_config_json = json.dumps(config, sort_keys=True)
+        publisher.config_version += 1
+        publisher.active = False
+        if Origin.of(parse_url(website)) != Origin.of(parse_url(old_website)):
+            publisher.terms_confirmed_by = None
+            publisher.terms_confirmed_at = None
+        await session.execute(
+            delete(PublisherPage).where(PublisherPage.publisher_id == publisher.id)
+        )
+    if diff:
+        await changed(session, publisher.id)
+        await _audit(session, publisher.id, "update", user_id, diff)
+    return publisher
+
+
+async def delete_publisher(
+    session: AsyncSession, publisher_id: uuid.UUID, user_id: uuid.UUID
+) -> None:
+    """With its test search and stored pages; the caller forgets the request slot after the
+    commit."""
+    publisher = await get(session, publisher_id, lock=True)
+    test = await session.get(PublisherTest, publisher_id, populate_existing=True)
+    if test is not None and test.state == TestState.RUNNING and test.job_id is not None:
+        await jobs.stop_job(session, test.job_id)
+    await changed(session, publisher_id, ChangeOperation.DELETE)
+    await _audit(session, publisher_id, "delete", user_id, {"name": publisher.name})
+    await session.execute(delete(Publisher).where(Publisher.id == publisher_id))
+
+
+# --- activation -----------------------------------------------------------------------------
+
+
+async def activate(
+    session: AsyncSession,
+    access: PublisherAccess,
+    publisher_id: uuid.UUID,
+    terms_confirmed: bool,
+    user_id: uuid.UUID,
+) -> Publisher:
+    """Needs a successful test search of the current configuration and the confirmation of
+    the publisher's terms of use."""
+    publisher = await get(session, publisher_id, lock=True)
+    if publisher.adapter_type not in access.adapters:
+        raise PublisherServiceError("adapter_unavailable")
+    test = await session.get(PublisherTest, publisher_id, populate_existing=True)
+    if (
+        test is None
+        or test.state != TestState.OK
+        or test.config_version != publisher.config_version
+    ):
+        raise PublisherServiceError("test_required")
+    values: dict[str, Any] = {"active": True}
+    if publisher.terms_confirmed_at is None:
+        if not terms_confirmed:
+            raise PublisherServiceError("terms_required")
+        values |= {"terms_confirmed_by": user_id, "terms_confirmed_at": access.clock()}
+    elif publisher.active:
+        return publisher
+    # Only if the configuration is still the tested one (SQLite has no row locks).
+    result = await session.execute(
+        update(Publisher)
+        .where(Publisher.id == publisher_id, Publisher.config_version == publisher.config_version)
+        .values(values)
+    )
+    if not result.rowcount:
+        raise PublisherServiceError("test_required")
+    await changed(session, publisher_id)
+    await _audit(
+        session,
+        publisher_id,
+        "activate",
+        user_id,
+        {"terms_confirmed": "terms_confirmed_at" in values},
+    )
+    return await get(session, publisher_id)
+
+
+async def deactivate(
+    session: AsyncSession, publisher_id: uuid.UUID, user_id: uuid.UUID
+) -> Publisher:
+    publisher = await get(session, publisher_id, lock=True)
+    if publisher.active:
+        publisher.active = False
+        await changed(session, publisher_id)
+        await _audit(session, publisher_id, "deactivate", user_id)
+    return publisher
+
+
+# --- test search ----------------------------------------------------------------------------
+
+
+def overdue(test: PublisherTest, now: datetime) -> bool:
+    return test.state == TestState.RUNNING and test.started_at + TEST_LIMIT < now
+
+
+async def current_test(
+    session: AsyncSession, access: PublisherAccess, publisher_id: uuid.UUID
+) -> PublisherTest | None:
+    """The last test search; one still running after its time limit (e.g. its job is paused)
+    ends here as ``timeout``."""
+    await get(session, publisher_id)
+    test = await session.get(PublisherTest, publisher_id, populate_existing=True)
+    if test is None or not overdue(test, access.clock()):
+        return test
+    result = await session.execute(
+        update(PublisherTest)
+        .where(
+            PublisherTest.publisher_id == publisher_id,
+            PublisherTest.state == TestState.RUNNING,
+            PublisherTest.job_id == test.job_id,
+        )
+        .values(state=TestState.FAILED, code="timeout")
+    )
+    if result.rowcount:
+        if test.job_id is not None:
+            await jobs.stop_job(session, test.job_id)
+        await changed(session, publisher_id)
+    return await session.get(PublisherTest, publisher_id, populate_existing=True)
+
+
+async def start_test(
+    session: AsyncSession,
+    access: PublisherAccess,
+    publisher_id: uuid.UUID,
+    title: str,
+    person: str | None,
+    user_id: uuid.UUID,
+) -> PublisherTest:
+    """Start a test search, or return the running one. The start is a conditional write, so
+    two processes cannot start two."""
+    publisher = await get(session, publisher_id, lock=True)
+    if publisher.adapter_type not in access.adapters:
+        raise PublisherServiceError("adapter_unavailable")
+    _validated(access.adapters, publisher.adapter_type, config_of(publisher), publisher.website)
+    title = " ".join(title.split())
+    if not title:
+        raise ConfigError("title", "required")
+    now = access.clock()
+    previous = await session.get(PublisherTest, publisher_id, populate_existing=True)
+    stale_job = previous.job_id if previous is not None and overdue(previous, now) else None
+    values = {
+        "job_id": None,
+        "query_title": title,
+        "query_person": " ".join((person or "").split()) or None,
+        "config_version": publisher.config_version,
+        "website": publisher.website,
+        "adapter_type": publisher.adapter_type,
+        "adapter_config_json": publisher.adapter_config_json,
+        "started_at": now,
+        "state": TestState.RUNNING,
+        "code": None,
+        "detail": None,
+        "hits_json": "[]",
+        "requests_json": "[]",
+    }
+    claimed = await session.execute(
+        update(PublisherTest)
+        .where(
+            PublisherTest.publisher_id == publisher_id,
+            or_(
+                PublisherTest.state != TestState.RUNNING,
+                PublisherTest.started_at < now - TEST_LIMIT,
+            ),
+        )
+        .values(values)
+        .execution_options(synchronize_session=False)
+    )
+    if not claimed.rowcount:
+        insert = pg_insert if session.bind.dialect.name == "postgresql" else sqlite_insert
+        claimed = await session.execute(
+            insert(PublisherTest)
+            .values(publisher_id=publisher_id, **values)
+            .on_conflict_do_nothing(index_elements=["publisher_id"])
+        )
+    if claimed.rowcount:
+        if stale_job is not None:
+            await jobs.stop_job(session, stale_job)
+        job = await jobs.create_job(
+            session,
+            type_=JOB_TYPE,
+            title=f"Test search: {publisher.name}",
+            items=[publisher.name],
+            created_by=user_id,
+            params={"publisher_id": str(publisher_id)},
+            priority_class=PriorityClass.INTERACTIVE,
+        )
+        await session.execute(
+            update(PublisherTest)
+            .where(PublisherTest.publisher_id == publisher_id)
+            .values(job_id=job.id)
+        )
+        await changed(session, publisher_id)
+        await _audit(session, publisher_id, "test", user_id)
+    return await session.get_one(PublisherTest, publisher_id, populate_existing=True)

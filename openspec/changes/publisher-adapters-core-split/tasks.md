@@ -8,7 +8,7 @@
 
 ## 2. Core adapters
 
-- [ ] 2.1 Implement the generic adapters (structured data, HTML selectors, CSV/Excel import) as built-in entry points in `server/anthology/publishers/`; verify with tests against generated fixture pages and catalogues
+- [ ] 2.1 Implement the CSV/Excel catalogue import as a built-in entry point in `server/anthology/publishers/` (structured data and HTML selectors came with `publisher-registry`); verify with tests against generated catalogues
 - [ ] 2.2 Hide and skip the LLM extractor when no provider is configured; verify with a test that it is neither selectable nor called
 
 ## 3. Profiles and plugins

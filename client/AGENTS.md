@@ -57,6 +57,10 @@ Playlists, favorites and history live in `features/personal-data/` (spec: person
 
 Works live in `features/works/` (spec: works): the list (`works.list` with its counters per type), the work page (`works.work`, `.contents`, `.recordings`, `.containers`), persons (`works.persons`, `works.person`, `works.person.works`) and `RecordingWorks`/`PlayerWorks` for track menus and the player (`works.recording`, subscribed only while shown). REST helpers are in `api.ts`. `SearchPicker` finds works or tracks through the search streams. The routes under `/works` share a view keyed by the address, so a link from one work to another mounts the page afresh. "Acquire" links to Streaming with `?source_q=`, which fills the source search.
 
+## Publishers
+
+The publisher administration lives in `features/publishers/` (spec: publishers), a settings section for admins: the list (`publishers.list`) and, for the chosen publisher, the editor, the test search and the activation. The editor's inputs come from `GET /publishers/adapters`; a field the client knows gets a translated label (`publishers.fields.<name>`), any other shows its name, so an adapter plugin needs no client change. A PATCH sends `website` and `adapter_config` together and replaces the whole configuration. Addresses from publisher pages become links only if they are http(s) (`webLink`), with `rel="noopener noreferrer"`.
+
 ## Data loading
 
 - Every list is a subscription (`useSubscription`) shown with `VirtualList`: counts immediately, skeleton rows for unloaded ranges, only the visible window (+ buffer) requested, rows far outside the window dropped.

@@ -14,6 +14,7 @@ const ADMIN = { name: 'Lukas', username: 'lukas', password: 'correct horse batte
 const OUT = fileURLToPath(new URL('../public/screenshots/', import.meta.url));
 const FAKE_RAUMFELD = `http://127.0.0.1:${process.env.ANTHOLOGY_E2E_FAKE_RAUMFELD_PORT ?? 8431}`;
 const SERVER = `http://localhost:${process.env.ANTHOLOGY_E2E_SERVER_PORT ?? 8490}`;
+const FAKE_PUBLISHER = `http://127.0.0.1:${process.env.ANTHOLOGY_E2E_FAKE_PUBLISHER_PORT ?? 8432}`;
 const LANGUAGES = ['en', 'de'] as const;
 type Language = (typeof LANGUAGES)[number];
 
@@ -158,6 +159,36 @@ test('prepare: setup, imports, an order, a cover, a playlist and plays', async (
       data: { target_id: target, type: 'medley_contains' },
     });
   }
+  // A publisher: the fake publisher site, tested and activated.
+  const publisher = (await (
+    await page.request.post(`${SERVER}/api/v1/publishers`, {
+      headers,
+      data: {
+        name: 'Example Winds',
+        country: 'CH',
+        website: FAKE_PUBLISHER,
+        adapter_type: 'structured_data',
+        adapter_config: { search_url: `${FAKE_PUBLISHER}/search?q={query}` },
+        rate_limit_per_min: 60,
+      },
+    })
+  ).json()) as { id: string };
+  const registry = `${SERVER}/api/v1/publishers/${publisher.id}`;
+  await page.request.post(`${registry}/test`, { headers, data: { title: 'Harbor' } });
+  await expect
+    .poll(
+      async () => (await (await page.request.get(`${registry}/test`, { headers })).json()).state,
+      {
+        timeout: 30_000,
+      },
+    )
+    .toBe('ok');
+  const activated = await page.request.post(`${registry}/activate`, {
+    headers,
+    data: { terms_confirmed: true },
+  });
+  expect(activated.ok()).toBe(true);
+
   await page.goto(`/works/${spring}`);
   await page.getByTestId('recording-link').click();
   await page.getByTestId('pick-track-query').fill('Frühling');
@@ -266,6 +297,13 @@ for (const language of LANGUAGES) {
     await shoot(page, language, 'settings');
     await page.getByTestId('about-licenses').scrollIntoViewIfNeeded();
     await shoot(page, language, 'about');
+    await page.getByTestId('publisher-Example Winds').click();
+    await expect(page.getByTestId('publisher-config-search_url')).toBeVisible();
+    await page.getByTestId('publisher-editor').evaluate((element) => element.scrollIntoView());
+    await shoot(page, language, 'publisher');
+    await expect(page.getByTestId('publisher-hit').first()).toBeVisible();
+    await page.getByTestId('publisher-test').evaluate((element) => element.scrollIntoView());
+    await shoot(page, language, 'publisher-test');
 
     await page.context().close();
   });

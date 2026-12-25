@@ -38,6 +38,7 @@ export const parts: Part[] = [
       { path: 'users', title: { en: 'Users and devices', de: 'Benutzer und Geräte' } },
       { path: 'import', title: { en: 'Importing a collection', de: 'Eine Sammlung importieren' } },
       { path: 'sources', title: { en: 'Source services', de: 'Quelldienste' } },
+      { path: 'publishers', title: { en: 'Publishers', de: 'Verlage' } },
       { path: 'speakers', title: { en: 'Raumfeld speakers', de: 'Raumfeld-Lautsprecher' } },
       { path: 'maintenance', title: { en: 'Maintenance', de: 'Wartung' } },
       {

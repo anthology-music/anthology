@@ -16,7 +16,7 @@
 
 ## For editors and admins
 
-Editors see the **Identification (MusicBrainz)**, the **Quality analysis** and the **Change history**. Admins also manage the **Accounts**, the **Sources**, the speaker addresses, the **Referenced originals**, the **Replaced originals**, the **System maintenance** and the **Services** – see [Installation and administration](/administration/).
+Editors see the **Identification (MusicBrainz)**, the **Quality analysis** and the **Change history**. Admins also manage the **Accounts**, the **Sources**, the [**Publishers**](/administration/publishers), the speaker addresses, the **Referenced originals**, the **Replaced originals**, the **System maintenance** and the **Services** – see [Installation and administration](/administration/).
 
 ## About Anthology
 

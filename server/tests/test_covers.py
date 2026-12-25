@@ -19,13 +19,14 @@ from httpx import AsyncClient
 from PIL import Image as PillowImage
 from sqlalchemy import delete, func, select, update
 
+from anthology.core.request_slots import RequestSlot
 from anthology.covers import jobs as covers_jobs
 from anthology.covers import service as covers
 from anthology.covers.models import Image, ReleaseImage
 from anthology.jobs.models import Job, JobStatus
 from anthology.library import service as library
 from anthology.library.models import Recording, Release
-from anthology.metadata_lookup.models import LookupCache, LookupSchedule
+from anthology.metadata_lookup.models import LookupCache
 from anthology.metadata_lookup.service import LookupService
 from anthology.review.models import ReviewItem, ReviewType
 from anthology.tagging.fields import Level
@@ -322,7 +323,7 @@ async def archive(app: FastAPI):
     async with app.state.sessionmaker() as session, session.begin():
         await session.execute(delete(LookupCache))
         await session.execute(
-            update(LookupSchedule).values(next_slot_at=datetime(2000, 1, 1, tzinfo=UTC))
+            update(RequestSlot).values(next_slot_at=datetime(2000, 1, 1, tzinfo=UTC))
         )
     clock = FakeClock()
     web = FakeWeb(clock)

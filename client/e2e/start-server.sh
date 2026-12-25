@@ -38,7 +38,13 @@ export ANTHOLOGY_SOURCE_SERVICES="http://127.0.0.1:$FAKE_SOURCE_PORT,http://127.
 FAKE_RAUMFELD_PORT="${ANTHOLOGY_E2E_FAKE_RAUMFELD_PORT:-8431}"
 uv run anthology-fake-raumfeld --port "$FAKE_RAUMFELD_PORT" --setup ../client/e2e/raumfeld.json &
 FAKE_RAUMFELD_PID=$!
-trap 'kill "$FAKE_SOURCE_PID" "$FAKE_DEVICE_PID" "$FAKE_RAUMFELD_PID" 2>/dev/null' EXIT INT TERM
+# The fake publisher site (tools/fake-publisher): no real publisher is ever queried. Its local
+# address has to be allowed, as for a catalogue in the intranet.
+FAKE_PUBLISHER_PORT="${ANTHOLOGY_E2E_FAKE_PUBLISHER_PORT:-8432}"
+uv run anthology-fake-publisher --port "$FAKE_PUBLISHER_PORT" &
+FAKE_PUBLISHER_PID=$!
+export ANTHOLOGY_PUBLISHERS_PRIVATE_HOSTS="127.0.0.1:$FAKE_PUBLISHER_PORT"
+trap 'kill "$FAKE_SOURCE_PID" "$FAKE_DEVICE_PID" "$FAKE_RAUMFELD_PID" "$FAKE_PUBLISHER_PID" 2>/dev/null' EXIT INT TERM
 export ANTHOLOGY_RAUMFELD_HOSTS="127.0.0.1:$FAKE_RAUMFELD_PORT"
 SERVER_PORT="${ANTHOLOGY_E2E_SERVER_PORT:-8490}"
 export ANTHOLOGY_OUTPUT_MEDIA_URL="http://127.0.0.1:$SERVER_PORT"
