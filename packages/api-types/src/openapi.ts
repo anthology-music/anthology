@@ -1819,6 +1819,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/works/{work_id}/editions/{publication_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Restore Edition
+         * @description Undo an unlink.
+         */
+        put: operations["restore_edition_api_v1_works__work_id__editions__publication_id__put"];
+        post?: never;
+        /** Unlink Edition */
+        delete: operations["unlink_edition_api_v1_works__work_id__editions__publication_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/works/{work_id}/publisher-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search Work
+         * @description Search the work at all active publishers, or return the running search.
+         */
+        post: operations["search_work_api_v1_works__work_id__publisher_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/works/{work_id}/recordings/{recording_id}": {
         parameters: {
             query?: never;
@@ -2955,7 +2996,7 @@ export interface components {
          * ReviewOrigin
          * @enum {string}
          */
-        ReviewOrigin: "fuzzy_match" | "musicbrainz" | "import" | "quality_analysis";
+        ReviewOrigin: "fuzzy_match" | "musicbrainz" | "import" | "quality_analysis" | "publisher";
         /**
          * ReviewRule
          * @description A selection rule: all entries matching the filter (spec: sync-protocol, Rule-based
@@ -2985,7 +3026,7 @@ export interface components {
          * ReviewType
          * @enum {string}
          */
-        ReviewType: "recording_match" | "musicbrainz_suggestion" | "import_title" | "import_replacement" | "quality_finding" | "tag_conflict";
+        ReviewType: "recording_match" | "musicbrainz_suggestion" | "import_title" | "import_replacement" | "quality_finding" | "tag_conflict" | "work_assignment";
         /**
          * Role
          * @enum {string}
@@ -3049,6 +3090,11 @@ export interface components {
             url?: string | null;
             /** Year */
             year?: number | null;
+        };
+        /** SearchStartedOut */
+        SearchStartedOut: {
+            /** Job Id */
+            job_id: string;
         };
         /**
          * SearchToken
@@ -6985,6 +7031,97 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_edition_api_v1_works__work_id__editions__publication_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_id: string;
+                publication_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unlink_edition_api_v1_works__work_id__editions__publication_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_id: string;
+                publication_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_work_api_v1_works__work_id__publisher_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchStartedOut"];
+                };
             };
             /** @description Validation Error */
             422: {

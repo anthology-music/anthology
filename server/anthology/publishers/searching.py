@@ -1,0 +1,476 @@
+"""Searching works at publishers (spec: publishers, Searching a work at publishers, Automatic
+publisher search): one search of one work at one publisher, storing what matches, the outcome,
+and which works are due.
+
+``search_work`` lets ``Wait`` and ``Overloaded`` through: the job item then waits and starts
+again, and the stored pages make the repetition cheap.
+"""
+
+import logging
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from sqlalchemy import and_, or_, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from anthology.core.changes import ChangeOperation, ChangeScope, record_audit, record_changes
+from anthology.jobs import service as jobs
+from anthology.jobs.models import PriorityClass
+from anthology.publishers import editions, matching, review
+from anthology.publishers.adapters.base import Hit
+from anthology.publishers.client import PublisherClient
+from anthology.publishers.errors import (
+    Failed,
+    Overloaded,
+    PublisherError,
+    PublisherGone,
+    Wait,
+)
+from anthology.publishers.matching import WorkFacts
+from anthology.publishers.models import (
+    LinkOrigin,
+    Publisher,
+    PublisherSearch,
+    SearchOutcome,
+)
+from anthology.publishers.service import PublisherAccess, config_of
+from anthology.publishers.service import changed as publisher_changed
+from anthology.review import service as review_list
+from anthology.tagging.models import ProvenanceSource
+from anthology.works import service as works
+
+logger = logging.getLogger(__name__)
+
+# Change entries of the searches of a work (stream publishers.searches), named by the work.
+SEARCHES = "publisher_search"
+# The job of a manual search, the job of the daily search of one publisher, and its schedule
+# (another type: the scheduler skips an occurrence while a job of its type is unfinished).
+SEARCH_JOB = "publisher_search"
+CATALOGUE_JOB = "publisher_catalogue"
+SCHEDULE_TYPE = "publisher_catalogue_daily"
+# Works of one daily job.
+DUE_LIMIT = 200
+# Results read per query.
+LIMIT = 5
+AGAIN_AFTER = timedelta(days=90)
+RETRY_AFTER = timedelta(days=1)
+# Codes that are failures of the publisher, not of one search.
+PUBLISHER_FAILURES = frozenset(
+    {"unreachable", "server_error", "overloaded", "robots_disallowed", "robots_unreadable"}
+)
+
+
+class Stopped(Exception):
+    """Nothing of this search is stored: ``deleted``, ``deactivated``, ``changed``,
+    ``adapter_unavailable`` (the publisher) or ``work_deleted``."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+@dataclass(frozen=True)
+class Outcome:
+    outcome: SearchOutcome
+    code: str | None = None
+    matches: int = 0
+
+
+async def search_changed(session: AsyncSession, work_ids: Sequence[uuid.UUID]) -> None:
+    await record_changes(
+        session,
+        entity_type=SEARCHES,
+        entity_ids=list(work_ids),
+        operation=ChangeOperation.UPDATE,
+        scope=ChangeScope.SHARED,
+    )
+
+
+def _check(publisher: Publisher | None, config_version: int) -> Publisher:
+    if publisher is None:
+        raise Stopped("deleted")
+    if not publisher.active:
+        raise Stopped("deactivated")
+    if publisher.config_version != config_version:
+        raise Stopped("changed")
+    return publisher
+
+
+async def _locked(
+    session: AsyncSession, publisher_id: uuid.UUID, config_version: int, work_id: uuid.UUID
+):
+    """The publisher and the work, locked and read again (design: Lock order)."""
+    publisher = _check(
+        await session.get(Publisher, publisher_id, with_for_update=True, populate_existing=True),
+        config_version,
+    )
+    await review_list.lock_subject(session, editions.SUBJECT, work_id)
+    work = await works.lock_work(session, work_id)
+    if work is None:
+        raise Stopped("work_deleted")
+    return publisher, work
+
+
+async def _gone(access: PublisherAccess, work_id: uuid.UUID) -> Stopped:
+    """Why a foreign key failed (SQLite has no row locks): the work or the publisher."""
+    async with access.sessionmaker() as session:
+        exists = await works.exists(session, work_id)
+    return Stopped("deleted" if exists else "work_deleted")
+
+
+async def store_match(
+    access: PublisherAccess,
+    publisher_id: uuid.UUID,
+    config_version: int,
+    work_id: uuid.UUID,
+    hit: Hit,
+    fetched_at: datetime,
+) -> bool:
+    """What follows one hit, in one transaction (design: After a match); returns whether it
+    matched the work."""
+    try:
+        async with access.sessionmaker() as session, session.begin():
+            publisher, work = await _locked(session, publisher_id, config_version, work_id)
+            match = matching.match(await editions.facts(session, work), hit)
+            if match is None:
+                return False
+            stored = await editions.store(session, publisher, hit, fetched_at)
+            if stored is None:
+                return False
+            publication, previous = stored
+            # Linked: only the publication's data changed. Unlinked or rejected: nothing.
+            if await editions.link_of(session, publication.id, work.id) is not None:
+                return True
+            if previous is not None:
+                await review_list.close_suggestion(
+                    session,
+                    editions.TYPE,
+                    editions.suppression(work.id, publisher.id, previous),
+                    "source_changed",
+                )
+            if match.confirmed:
+                # Its key would suppress the entry with the additions.
+                await review_list.close_suggestion(
+                    session,
+                    editions.TYPE,
+                    editions.suppression(work.id, publisher.id, publication.product_key),
+                    "source_changed",
+                )
+                await editions.add_link(
+                    session, publication.id, work.id, LinkOrigin.IDENTIFIER, user_id=None
+                )
+                await works.fill_empty(
+                    session,
+                    work.id,
+                    review.values_of(hit),
+                    user_id=None,
+                    source=ProvenanceSource.PUBLISHER,
+                )
+            await review.propose(
+                session, work, publisher, publication, hit, match, link=not match.confirmed
+            )
+            return True
+    except IntegrityError as error:  # deleted meanwhile
+        raise await _gone(access, work_id) from error
+
+
+def _client(access: PublisherAccess, publisher: Publisher) -> PublisherClient:
+    return access.client(publisher.id, publisher.website, publisher.rate_limit_per_min)
+
+
+async def search_work(
+    access: PublisherAccess, publisher_id: uuid.UUID, config_version: int, work_id: uuid.UUID
+) -> Outcome:
+    """Search one work at one publisher and store what matches."""
+    async with access.sessionmaker() as session:
+        publisher = _check(await session.get(Publisher, publisher_id), config_version)
+        if not await works.exists(session, work_id):
+            raise Stopped("work_deleted")
+        facts: WorkFacts = await editions.facts(session, await works.get_work(session, work_id))
+    adapter = access.adapters.get(publisher.adapter_type)
+    if adapter is None:
+        raise Stopped("adapter_unavailable")
+    client = _client(access, publisher)
+    config = config_of(publisher)
+    try:
+        hits: list[Hit] = []
+        for query in matching.queries(facts):
+            hits = await adapter.search(client, config, query, LIMIT)
+            if hits:
+                break
+        matched = 0
+        for hit in hits:
+            if matching.match(facts, hit) is None:
+                continue
+            fetched_at = client.read.get(hit.link or "") or min(
+                client.read.values(), default=access.clock()
+            )
+            matched += await store_match(
+                access, publisher_id, config_version, work_id, hit, fetched_at
+            )
+    except (Wait, Overloaded, Stopped):
+        raise
+    except PublisherGone as error:
+        raise Stopped("deleted") from error
+    except PublisherError as error:
+        code = error.code
+        if isinstance(error, Failed) and code == "http_error" and (error.detail or "") >= "500":
+            code = "server_error"
+        return Outcome(SearchOutcome.FAILED, code)
+    except Exception as error:
+        # Neither the message nor the log: the text of an error may contain an address.
+        logger.warning("publisher search failed: %s", type(error).__name__)
+        return Outcome(SearchOutcome.FAILED, "error")
+    finally:
+        if client.requested:
+            await _queried(access, publisher_id)
+    if any(matching.unreadable(facts, hit) for hit in hits):
+        return Outcome(SearchOutcome.FAILED, "page_unreadable", matched)
+    state = SearchOutcome.FOUND if matched else SearchOutcome.NOTHING_FOUND
+    return Outcome(state, None, matched)
+
+
+async def _queried(access: PublisherAccess, publisher_id: uuid.UUID) -> None:
+    async with access.sessionmaker() as session, session.begin():
+        await session.execute(
+            update(Publisher)
+            .where(Publisher.id == publisher_id)
+            .values(last_queried_at=access.clock())
+        )
+        await publisher_changed(session, publisher_id)
+
+
+async def _upsert(
+    session: AsyncSession, publisher_id: uuid.UUID, work_id: uuid.UUID, values: dict
+) -> None:
+    insert = pg_insert if session.bind.dialect.name == "postgresql" else sqlite_insert
+    statement = insert(PublisherSearch).values(publisher_id=publisher_id, work_id=work_id, **values)
+    await session.execute(
+        statement.on_conflict_do_update(index_elements=["publisher_id", "work_id"], set_=values)
+    )
+
+
+async def record(
+    access: PublisherAccess,
+    publisher_id: uuid.UUID,
+    config_version: int,
+    work_id: uuid.UUID,
+    outcome: Outcome,
+) -> None:
+    """Store the outcome, unless the publisher or the work changed meanwhile."""
+    now = access.clock()
+    failed = outcome.outcome == SearchOutcome.FAILED
+    try:
+        async with access.sessionmaker() as session, session.begin():
+            await _locked(session, publisher_id, config_version, work_id)
+            await _upsert(
+                session,
+                publisher_id,
+                work_id,
+                {
+                    "searched_at": now,
+                    "config_version": config_version,
+                    "outcome": outcome.outcome,
+                    "code": outcome.code,
+                    "matches": outcome.matches,
+                    "next_at": now + (RETRY_AFTER if failed else AGAIN_AFTER),
+                    "started_at": None,
+                },
+            )
+            await search_changed(session, [work_id])
+    except IntegrityError as error:
+        raise await _gone(access, work_id) from error
+
+
+async def started_at(
+    access: PublisherAccess, publisher_id: uuid.UUID, work_id: uuid.UUID
+) -> datetime:
+    """When the running search first tried; now on its first attempt."""
+    now = access.clock()
+    try:
+        async with access.sessionmaker() as session, session.begin():
+            row = await session.get(PublisherSearch, (publisher_id, work_id))
+            if row is not None and row.started_at is not None:
+                return row.started_at
+            await _upsert(session, publisher_id, work_id, {"started_at": now})
+    except IntegrityError as error:  # the publisher or the work is gone
+        raise await _gone(access, work_id) from error
+    return now
+
+
+# --- starting searches ------------------------------------------------------------------------
+
+
+class SearchError(Exception):
+    """``code``: ``not_found`` or ``no_active_publisher``."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+async def active_publishers(
+    session: AsyncSession, access: PublisherAccess, *, lock: bool = False
+) -> list[Publisher]:
+    """The publishers that are queried: active, with an installed adapter."""
+    query = (
+        select(Publisher)
+        .where(Publisher.active.is_(True), Publisher.adapter_type.in_(list(access.adapters)))
+        .order_by(Publisher.id)
+        .execution_options(populate_existing=True)
+    )
+    if lock:
+        query = query.with_for_update()
+    return list(await session.scalars(query))
+
+
+async def start_search(
+    session: AsyncSession, access: PublisherAccess, work_id: uuid.UUID, user_id: uuid.UUID
+) -> uuid.UUID:
+    """Search a work at all active publishers, or return the job that already does."""
+    publishers = await active_publishers(session, access, lock=True)
+    work = await works.lock_work(session, work_id)
+    if work is None:
+        raise SearchError("not_found")
+    job_ids = await session.scalars(
+        select(PublisherSearch.job_id)
+        .where(PublisherSearch.work_id == work_id, PublisherSearch.job_id.is_not(None))
+        .distinct()
+    )
+    for job_id in list(job_ids):
+        if await jobs.is_unfinished(session, job_id):
+            return job_id
+    if not publishers:
+        raise SearchError("no_active_publisher")
+    publishers.sort(key=lambda publisher: publisher.sort_name)
+    job = await jobs.create_job(
+        session,
+        type_=SEARCH_JOB,
+        title=f"Publisher search: {work.title}"[:256],
+        items=[publisher.name for publisher in publishers],
+        created_by=user_id,
+        params={
+            "work_id": str(work_id),
+            "publishers": [[str(p.id), p.config_version] for p in publishers],
+        },
+        priority_class=PriorityClass.INTERACTIVE,
+        parallel_items=len(publishers),
+    )
+    for publisher in publishers:
+        await _upsert(session, publisher.id, work_id, {"job_id": job.id, "started_at": None})
+    await record_audit(
+        session,
+        entity_type=editions.SUBJECT,
+        entity_id=work_id,
+        action="publisher_search",
+        user_id=user_id,
+    )
+    await search_changed(session, [work_id])
+    return job.id
+
+
+async def due_works(
+    session: AsyncSession, publisher: Publisher, now: datetime, limit: int = DUE_LIMIT
+) -> list[uuid.UUID]:
+    """The works the daily search asks this publisher about: first those never searched there
+    with its current configuration, then those searched long ago, then failed ones."""
+    arranged = works.arranged_works()
+    work_id = arranged.selected_columns[0]
+    search = PublisherSearch
+    own = search.publisher_id == publisher.id
+    never = arranged.outerjoin(search, and_(search.work_id == work_id, own)).where(
+        or_(
+            search.work_id.is_(None),
+            search.searched_at.is_(None),
+            search.config_version < publisher.config_version,
+        )
+    )
+    due = list(await session.scalars(never.order_by(work_id).limit(limit)))
+    for failed in (False, True):
+        if len(due) >= limit:
+            break
+        outcome = search.outcome == SearchOutcome.FAILED
+        query = (
+            select(search.work_id)
+            .where(
+                own,
+                search.next_at <= now,
+                search.searched_at.is_not(None),
+                search.config_version == publisher.config_version,
+                outcome if failed else ~outcome,
+                search.work_id.in_(arranged),
+            )
+            .order_by(search.next_at, search.work_id)
+            .limit(limit - len(due))
+        )
+        due.extend(await session.scalars(query))
+    return due
+
+
+async def start_catalogue(
+    session: AsyncSession, access: PublisherAccess, created_by: uuid.UUID
+) -> uuid.UUID | None:
+    """One job per active publisher with due works whose last one is finished; returns the
+    last job created."""
+    created = None
+    now = access.clock()
+    for publisher in await active_publishers(session, access):
+        if publisher.catalogue_job_id is not None and await jobs.is_unfinished(
+            session, publisher.catalogue_job_id
+        ):
+            continue
+        due = await due_works(session, publisher, now)
+        if not due:
+            continue
+        # A cancelled search leaves its start behind; the pause limit counts from the new one.
+        await session.execute(
+            update(PublisherSearch)
+            .where(PublisherSearch.publisher_id == publisher.id, PublisherSearch.work_id.in_(due))
+            .values(started_at=None)
+        )
+        titles = await works.titles(session, due)
+        job = await jobs.create_job(
+            session,
+            type_=CATALOGUE_JOB,
+            title=f"Publisher catalogue: {publisher.name}"[:256],
+            items=[titles[work_id][:256] for work_id in due],
+            created_by=created_by,
+            params={
+                "publisher_id": str(publisher.id),
+                "config_version": publisher.config_version,
+                "work_ids": [str(work_id) for work_id in due],
+                "started": now.isoformat(),
+            },
+        )
+        publisher.catalogue_job_id = created = job.id
+    await session.flush()
+    return created
+
+
+async def failures_in_a_row(
+    session: AsyncSession, publisher_id: uuid.UUID, work_ids: Sequence[uuid.UUID], since: datetime
+) -> int:
+    """How many of the job's last searched works failed because of the publisher."""
+    rows = {
+        row.work_id: row
+        for row in await session.scalars(
+            select(PublisherSearch).where(
+                PublisherSearch.publisher_id == publisher_id,
+                PublisherSearch.work_id.in_(work_ids),
+                PublisherSearch.searched_at >= since,
+            )
+        )
+    }
+    count = 0
+    for work_id in reversed(work_ids):
+        if (row := rows.get(work_id)) is None:
+            continue
+        if row.outcome != SearchOutcome.FAILED or row.code not in PUBLISHER_FAILURES:
+            break
+        count += 1
+    return count

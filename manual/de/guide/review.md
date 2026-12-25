@@ -15,8 +15,19 @@ Die Prüfliste sammelt unsichere Ergebnisse:
 | Abweichender Titel | gehört eine importierte Datei trotz ihres Titels zu einer Aufnahme? | gleiche Aufnahme oder eigene Aufnahme |
 | Unklarer Qualitätsvergleich | soll eine neue Datei das Original ersetzen? | als Original übernehmen oder Original behalten |
 | Qualitätsbefund | ist eine Datei echt oder hochgerechnet? (mit Spektrogramm) | echt oder hochgerechnet |
+| Verlagsausgabe | ist dieses Produkt aus einem Verlagskatalog dieses Werk? | übernehmen oder ablehnen |
 
 Jeder Eintrag zeigt die Belege: Titel, Dauer, Formate, Fingerabdrücke. **Zurückstellen** legt einen Eintrag beiseite. Filtere die Liste nach Status, Art, Herkunft und Sicherheit und entscheide viele Einträge auf einmal mit **Alle annehmen** oder **Alle ablehnen**. Abgelehnte Vorschläge kommen nicht wieder.
+
+### Verlagsausgaben
+
+<Screenshot name="review-edition" alt="Ein Vorschlag eines Verlags mit dem, was das Übernehmen ändert" />
+
+Der Eintrag eines Verlags zeigt, was **Übernehmen** ändert, neben dem, was das Werk jetzt hat: die Ausgabe, leere Felder, fehlende Personen und das auf der Seite genannte Original. Er sagt, ob jede Person und das Original schon vorhanden sind oder angelegt würden, und warum eine neue Person angelegt wird, wenn mehrere gleich heißen. Darunter stehen die auf der Seite gelesenen Texte und der Link zu ihr. Übernommen wird alles oder nichts; einzelne Werte korrigierst du danach auf der Werkseite.
+
+**Ablehnen** gilt für dieses Produkt und dieses Werk: Es kommt nicht wieder, andere Produkte werden weiter vorgeschlagen. Wurde das Produkt durch ISWC oder ISMN bestätigt und ist schon eine Ausgabe, bleibt die Ausgabe beim Ablehnen erhalten, nur die Ergänzungen entfallen.
+
+**Alle von** mit dem Namen des Verlags zeigt nur dessen Vorschläge, damit du sie gemeinsam entscheiden kannst.
 
 ## Konflikte
 

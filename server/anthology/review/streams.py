@@ -54,7 +54,14 @@ class ReviewItemsStream:
         return selection.params()
 
     async def meta(self, db: AsyncSession, ctx: StreamContext) -> Meta:
-        total, counters = service.filter_counts(await service.counts(db), Filter.of(ctx.params))
+        selection = Filter.of(ctx.params)
+        # The maintained counters do not know the group columns.
+        rows = (
+            await service.group_counts(db, selection)
+            if selection.grouped
+            else await service.counts(db)
+        )
+        total, counters = service.filter_counts(rows, selection)
         return Meta(total=total, counters=counters)
 
     def key_query(self, ctx: StreamContext) -> KeyQuery:

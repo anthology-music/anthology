@@ -67,13 +67,16 @@ class HtmlSelectorsAdapter:
             if name.startswith(DETAIL)
         }
         for hit in hits:
-            if not detail or hit.link is None:
+            if not detail:
+                continue
+            hit.complete = False
+            if hit.link is None:
                 continue
             try:
                 product = await client.get(hit.link)
             except UNUSABLE:
                 continue
-            await asyncio.to_thread(_fill, hit, product, detail, client)
+            hit.complete = await asyncio.to_thread(_fill, hit, product, detail, client)
         return [hit for hit in hits if hit != Hit()]
 
 
@@ -92,13 +95,15 @@ def _results(page: Page, config: dict[str, Any], limit: int, client) -> list[Hit
         return []
 
 
-def _fill(hit: Hit, page: Page, selectors: dict[str, str], client) -> None:
-    """Values of the product page fill the fields the result list left empty."""
+def _fill(hit: Hit, page: Page, selectors: dict[str, str], client) -> bool:
+    """Values of the product page fill the fields the result list left empty; returns whether
+    the page has any of the product's values."""
     try:
         soup = parse(page)
         _read(hit, soup, selectors, base_url(soup, page), client)
+        return any(values(soup, selector) for selector in selectors.values())
     except RecursionError:
-        return
+        return False
 
 
 def _read(hit: Hit, root: Tag, selectors: dict[str, str], base: str, client) -> None:

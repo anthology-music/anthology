@@ -2,7 +2,7 @@
 
 Arrangements and medleys for wind bands often appear only in their publishers' catalogues. Register a publisher so that Anthology can read facts such as arranger, instrumentation, grade, duration and order number from its website. Only admins manage publishers, under **Settings › Publishers**.
 
-Works are not searched with publishers yet: for now you can register, test and activate them.
+Active publishers are searched for the works of your library: once a day for arrangements, medleys, adaptations and works with an arranger (at most 200 works per publisher and day, each again after 90 days), and for one work when an editor or admin starts **Search publishers** on [its page](../guide/works#searching-publishers).
 
 ## Your responsibility
 
@@ -34,6 +34,8 @@ With **HTML selectors**, **One result** selects each entry of the result list; t
 <Screenshot name="publisher-test" alt="The hits of a test search" />
 
 Activation needs a successful test search with the saved configuration. A change of the website, the adapter or its configuration deactivates the publisher until you have tested it again; a website on another host also needs the confirmation again. **Deactivate** switches a publisher off without losing anything.
+
+Renaming a publisher renames it at its editions. **Delete** keeps the editions of works, with the publisher's name, and closes its open suggestions in the review list; if you register the publisher again, it takes the editions over at the next search.
 
 If the adapter of a publisher is no longer installed, the publisher shows as **Unavailable**.
 

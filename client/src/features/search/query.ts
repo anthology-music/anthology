@@ -20,6 +20,7 @@ export const FILTER_FIELDS = [
   'work',
   'arranger',
   'grade',
+  'publisher',
   'year',
   'format',
   'quality',

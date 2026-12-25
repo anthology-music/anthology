@@ -74,6 +74,9 @@ class Hit:
     link: str | None = None
     # Field name -> the text it was read from.
     excerpts: dict[str, str] = field(default_factory=dict)
+    # False when the adapter was meant to read a product page and got no product data: such a
+    # hit is not matched. Not compared: a hit without any value is empty either way.
+    complete: bool = field(default=True, compare=False)
 
 
 class PublisherAdapter(Protocol):

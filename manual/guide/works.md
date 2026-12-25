@@ -24,6 +24,22 @@ Each work has its **credits** – composers, lyricists and arrangers –, and ma
 - **Contained in** lists the medleys and arrangements a work appears in.
 - The heart marks the work as a favorite; **Search in this work** searches its recordings.
 
+### Editions from publishers
+
+When a product in a publisher's catalogue has been accepted as this work, or confirmed by its ISWC or ISMN, the page lists it under **Editions**: publisher, title, order number, ISMN, instrumentation, grade, duration, the link to the publisher's product page and when that page was read. Without an edition the section is not shown.
+
+<Screenshot name="work-editions" alt="A work with an edition and the publisher search" />
+
+Editors and admins unlink a wrong edition with the unlink icon, and **Undo** brings it back while you are on the page. An unlinked edition is not linked or suggested again.
+
+### Searching publishers
+
+Editors and admins find **Publisher search** on the work page as soon as at least one publisher is active. **Search publishers** looks for the work at all of them, in the background and at each publisher's pace, and shows the last result per publisher: matches found, nothing found, or why it failed. What was found waits in the [review list](./review), unless an ISWC or ISMN confirms it.
+
+Arrangements, medleys, adaptations and works with an arranger are also searched by themselves, once a day.
+
+A value from a publisher only fills an empty field that nobody cleared. Your own values stay.
+
 The **⋮** menu of a track and the player show the works of the playing recording.
 
 ## Works from MusicBrainz
@@ -58,4 +74,5 @@ Works appear in the search with their own group. Filters for works:
 | `work:` | `work:"Nordlicht-Medley"` | the work and the tracks of its recordings |
 | `arranger:` | `arranger:"de Haan"` | works by arranger |
 | `grade:` | `grade:3` | works by grade |
+| `publisher:` | `publisher:Nordverlag` | works with an edition of that publisher |
 | `composer:` | `composer:Nord` | tracks and works by composer |

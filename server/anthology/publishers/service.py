@@ -20,6 +20,7 @@ from anthology.core.request_slots import Clock, Schedule
 from anthology.db.types import utcnow
 from anthology.jobs import service as jobs
 from anthology.jobs.models import PriorityClass
+from anthology.publishers import editions
 from anthology.publishers.adapters.base import ConfigError, PublisherAdapter
 from anthology.publishers.client import PublisherClient, slot_target
 from anthology.publishers.errors import Refused
@@ -225,6 +226,8 @@ async def update_publisher(
         name = _name(given["name"])
         publisher.sort_name = await _sort_name(session, name, publisher.id)
         put("name", name)
+        if "name" in diff:
+            await editions.renamed(session, publisher)
     if "country" in given:
         put("country", (given["country"] or "").strip() or None)
     if given.get("rate_limit_per_min") is not None:
@@ -266,11 +269,14 @@ async def delete_publisher(
     session: AsyncSession, publisher_id: uuid.UUID, user_id: uuid.UUID
 ) -> None:
     """With its test search and stored pages; the caller forgets the request slot after the
-    commit."""
+    commit. Editions stay, with the name; open suggestions are closed."""
     publisher = await get(session, publisher_id, lock=True)
     test = await session.get(PublisherTest, publisher_id, populate_existing=True)
     if test is not None and test.state == TestState.RUNNING and test.job_id is not None:
         await jobs.stop_job(session, test.job_id)
+    if publisher.catalogue_job_id is not None:
+        await jobs.stop_job(session, publisher.catalogue_job_id)
+    await editions.publisher_removed(session, publisher_id)
     await changed(session, publisher_id, ChangeOperation.DELETE)
     await _audit(session, publisher_id, "delete", user_id, {"name": publisher.name})
     await session.execute(delete(Publisher).where(Publisher.id == publisher_id))

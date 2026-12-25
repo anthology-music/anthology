@@ -6,7 +6,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from anthology.publishers.adapters.base import FieldKind
-from anthology.publishers.models import TestState
+from anthology.publishers.models import SearchOutcome, TestState
 from anthology.sync.messages import StreamRow
 
 Status = Literal["active", "inactive", "unavailable"]
@@ -125,3 +125,32 @@ class PublisherRow(StreamRow):
     last_queried_at: datetime | None
     test_state: TestState | None
     test_code: str | None
+
+
+class WorkEditionRow(StreamRow):
+    """An edition of a work; ``fetched_at``: when its page was read."""
+
+    publisher: str
+    title: str
+    order_number: str | None
+    ismn: str | None
+    instrumentation: str | None
+    grade: str | None
+    duration_sec: int | None
+    link: str | None
+    fetched_at: datetime
+
+
+class PublisherSearchRow(StreamRow):
+    """The searches of a work at one active publisher; ``job_id``: the running search."""
+
+    publisher: str
+    outcome: SearchOutcome | None
+    code: str | None
+    matches: int | None
+    searched_at: datetime | None
+    job_id: str | None
+
+
+class SearchStartedOut(BaseModel):
+    job_id: str

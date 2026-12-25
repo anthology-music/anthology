@@ -1,4 +1,5 @@
-"""REST routes of the publisher administration (spec: publishers), for admins only."""
+"""REST routes of publishers (spec: publishers): the administration for admins (``router``),
+and searching works and unlinking editions for editors and admins (``works_router``)."""
 
 import json
 import uuid
@@ -10,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from anthology.api.deps import AdminSession, require_role
 from anthology.db import get_session
-from anthology.publishers import service
+from anthology.publishers import editions, searching, service
 from anthology.publishers.adapters.base import ConfigError
 from anthology.publishers.models import Publisher, PublisherTest
 from anthology.publishers.schemas import (
@@ -22,14 +23,18 @@ from anthology.publishers.schemas import (
     PublisherOut,
     PublisherPatch,
     RequestOut,
+    SearchStartedOut,
     TestIn,
     TestOut,
 )
 from anthology.users.models import Role
+from anthology.users.service import SessionInfo
 
 router = APIRouter(tags=["publishers"], dependencies=[Depends(require_role(Role.ADMIN))])
 
 Session = Annotated[AsyncSession, Depends(get_session)]
+works_router = APIRouter(tags=["publishers"])
+Editor = Annotated[SessionInfo, Depends(require_role(Role.ADMIN, Role.EDITOR))]
 
 
 def _access(request: Request) -> service.PublisherAccess:
@@ -220,3 +225,46 @@ async def deactivate(
     except ERRORS as error:
         raise _error(error) from error
     return _out(request, publisher)
+
+
+@works_router.post("/works/{work_id}/publisher-search", status_code=status.HTTP_202_ACCEPTED)
+async def search_work(
+    request: Request, session: Session, editor: Editor, work_id: uuid.UUID
+) -> SearchStartedOut:
+    """Search the work at all active publishers, or return the running search."""
+    try:
+        async with session.begin():
+            job_id = await searching.start_search(
+                session, _access(request), work_id, editor.user_id
+            )
+    except searching.SearchError as error:
+        code = status.HTTP_404_NOT_FOUND if error.code == "not_found" else status.HTTP_409_CONFLICT
+        raise HTTPException(code, detail=error.code) from error
+    return SearchStartedOut(job_id=str(job_id))
+
+
+@works_router.delete(
+    "/works/{work_id}/editions/{publication_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+async def unlink_edition(
+    session: Session, editor: Editor, work_id: uuid.UUID, publication_id: uuid.UUID
+) -> None:
+    await _edition(session, editions.unlink, work_id, publication_id, editor)
+
+
+@works_router.put(
+    "/works/{work_id}/editions/{publication_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+async def restore_edition(
+    session: Session, editor: Editor, work_id: uuid.UUID, publication_id: uuid.UUID
+) -> None:
+    """Undo an unlink."""
+    await _edition(session, editions.restore, work_id, publication_id, editor)
+
+
+async def _edition(session, change, work_id, publication_id, editor: SessionInfo) -> None:
+    try:
+        async with session.begin():
+            await change(session, work_id, publication_id, user_id=editor.user_id)
+    except editions.EditionError as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=error.code) from error

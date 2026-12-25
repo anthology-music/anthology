@@ -12,7 +12,7 @@ from collections.abc import AsyncIterator, Iterable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from sqlalchemy import ColumnElement, and_, select, text
+from sqlalchemy import ColumnElement, and_, func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -111,7 +111,11 @@ class Proposal:
         value = self.suppression or (
             f"{self.subject_type}:{self.subject_id}|{json.dumps(self.proposal, sort_keys=True)}"
         )
-        return hashlib.sha256(f"{self.type.value}|{value}".encode()).hexdigest()
+        return _suppression_key(self.type, value)
+
+
+def _suppression_key(type_: ReviewType, suppression: str) -> str:
+    return hashlib.sha256(f"{type_.value}|{suppression}".encode()).hexdigest()
 
 
 def _insert(session: AsyncSession):
@@ -459,10 +463,49 @@ async def close_subject(
     )
     if except_id is not None:
         query = query.where(ReviewItem.id != except_id)
+    return await _close(session, query, reason)
+
+
+async def _close(session: AsyncSession, query, reason: str) -> int:
     items = list(await session.scalars(query.with_for_update()))
     for item in items:
         await set_status(session, item, ReviewStatus.OBSOLETE, user_id=None, note=reason)
     return len(items)
+
+
+def _undecided(type_: ReviewType):
+    return select(ReviewItem).where(
+        ReviewItem.type == type_,
+        ReviewItem.status.in_((ReviewStatus.OPEN, ReviewStatus.DEFERRED)),
+    )
+
+
+async def close_source(session: AsyncSession, type_: ReviewType, source: str, reason: str) -> int:
+    """Close the open and deferred entries of one source (the publisher of work assignments)."""
+    query = _undecided(type_).where(ReviewItem.group_source == source).order_by(ReviewItem.id)
+    return await _close(session, query, reason)
+
+
+async def close_suggestion(
+    session: AsyncSession, type_: ReviewType, suppression: str, reason: str
+) -> int:
+    """Close the open or deferred entry with this suppression (as given to ``Proposal``)."""
+    key = _suppression_key(type_, suppression)
+    return await _close(session, _undecided(type_).where(ReviewItem.suppression_key == key), reason)
+
+
+async def lock_subject(session: AsyncSession, subject_type: str, subject_id: Any) -> None:
+    """Lock the open and deferred entries of a subject, before the subject itself."""
+    await session.execute(
+        select(ReviewItem.id)
+        .where(
+            ReviewItem.subject_type == subject_type,
+            ReviewItem.subject_id == str(subject_id),
+            ReviewItem.status.in_((ReviewStatus.OPEN, ReviewStatus.DEFERRED)),
+        )
+        .order_by(ReviewItem.id)
+        .with_for_update()
+    )
 
 
 # --- filters ----------------------------------------------------------------------------------
@@ -477,7 +520,7 @@ GROUPS = ("field", "release_id", "artist_id", "source")
 class Filter:
     """A selection of the list: the subscription parameters and the rule of bulk decisions.
     Without a type, types with their own list are left out; the group filters apply to tag
-    conflicts."""
+    conflicts, and ``source`` also to the publisher of work assignments."""
 
     status: ReviewStatus = ReviewStatus.OPEN
     type: ReviewType | None = None
@@ -487,6 +530,18 @@ class Filter:
     release_id: uuid.UUID | None = None
     artist_id: uuid.UUID | None = None
     source: str | None = None
+
+    @property
+    def grouped(self) -> bool:
+        """Whether a group filter is set."""
+        return any(getattr(self, name) is not None for name, _ in self._groups())
+
+    def group_conditions(self) -> list[ColumnElement[bool]]:
+        return [
+            column == getattr(self, name)
+            for name, column in self._groups()
+            if getattr(self, name) is not None
+        ]
 
     def where(self) -> ColumnElement[bool]:
         conditions = [ReviewItem.status == self.status]
@@ -498,11 +553,7 @@ class Filter:
             conditions.append(ReviewItem.origin == self.origin)
         if self.confidence is not None:
             conditions.append(ReviewItem.confidence == self.confidence)
-        for name, column in self._groups():
-            value = getattr(self, name)
-            if value is not None:
-                conditions.append(column == value)
-        return and_(*conditions)
+        return and_(*conditions, *self.group_conditions())
 
     @staticmethod
     def _groups():
@@ -561,6 +612,16 @@ class Filter:
             artist_id=value("artist_id", lambda raw: uuid.UUID(str(raw))),
             source=value("source", str),
         )
+
+
+async def group_counts(session: AsyncSession, selection: Filter) -> list[ReviewCounter]:
+    """The counter rows of the entries that match the group filters, counted now."""
+    columns = (ReviewItem.type, ReviewItem.origin, ReviewItem.confidence, ReviewItem.status)
+    query = select(*columns, func.count()).where(*selection.group_conditions()).group_by(*columns)
+    return [
+        ReviewCounter(type=type_, origin=origin, confidence=confidence, status=status, value=value)
+        for type_, origin, confidence, status, value in await session.execute(query)
+    ]
 
 
 def filter_counts(rows: Iterable[ReviewCounter], selection: Filter) -> tuple[int, dict[str, int]]:

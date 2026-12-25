@@ -26,12 +26,13 @@ from anthology.library.models import (
     Release,
     Track,
 )
+from anthology.publishers.models import LinkState, Publication, PublicationWork
 from anthology.search.models import SearchDocument, SearchIndexState, SearchTerm
 from anthology.search.normalize import fold
 from anthology.works.models import CreditRole, Person, RecordingWork, Work, WorkCredit
 
 # Raise when the documents' contents or the folding change: the server rebuilds the index.
-VERSION = 2
+VERSION = 3
 ARTIST, RELEASE, TRACK, WORK = "artist", "release", "track", "work"
 ITEM_TYPES = (ARTIST, RELEASE, TRACK, WORK)
 SEPARATOR = "\x01"
@@ -216,6 +217,16 @@ def _work_docs(conn: Executor, ids: list[uuid.UUID]) -> list[dict[str, Any]]:
     )
     for work_id, role, name in conn.execute(query):
         credits.setdefault(work_id, {}).setdefault(role, []).append(name)
+    publishers: dict[uuid.UUID, list[str]] = {}
+    editions = (
+        select(PublicationWork.work_id, Publication.publisher_name)
+        .join(Publication, Publication.id == PublicationWork.publication_id)
+        .where(PublicationWork.work_id.in_(ids), PublicationWork.state == LinkState.LINKED)
+        .distinct()
+        .order_by(PublicationWork.work_id, Publication.publisher_name)
+    )
+    for work_id, name in conn.execute(editions):
+        publishers.setdefault(work_id, []).append(name)
     query = select(Work.id, Work.title, Work.sort_title, Work.instrumentation, Work.grade).where(
         Work.id.in_(ids)
     )
@@ -241,6 +252,7 @@ def _work_docs(conn: Executor, ids: list[uuid.UUID]) -> list[dict[str, Any]]:
                 arranger=arranger,
                 work=fold(work.title),
                 grade=fold(work.grade or ""),
+                publisher=_join(*publishers.get(work.id, [])),
                 sort_key=work.sort_title,
             )
         )
@@ -257,6 +269,7 @@ def _doc(item_type: str, item_id: uuid.UUID, **values: Any) -> dict[str, Any]:
         "arranger": "",
         "work": "",
         "grade": "",
+        "publisher": "",
         "genre": "",
         "year": None,
         "format": None,

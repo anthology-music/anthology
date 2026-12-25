@@ -34,6 +34,7 @@ TEXT_FIELDS = {
     "arranger": frozenset({WORK}),
     "work": frozenset({TRACK, WORK}),
     "grade": frozenset({WORK}),
+    "publisher": frozenset({WORK}),
 }
 FIELD_TYPES = {
     **TEXT_FIELDS,
@@ -42,8 +43,8 @@ FIELD_TYPES = {
     "quality": frozenset({TRACK}),
     "type": ALL_TYPES,
 }
-# Fields of domains that are not built yet (publishers, sources, personal data).
-LATER_FIELDS = frozenset({"publisher", "source", "favorite"})
+# Fields of domains that are not built yet (sources, personal data).
+LATER_FIELDS = frozenset({"source", "favorite"})
 QUALITIES = {
     "lossless": (QualityTier.HIRES_LOSSLESS, QualityTier.CD_LOSSLESS),
     "hires": (QualityTier.HIRES_LOSSLESS,),

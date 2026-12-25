@@ -2,7 +2,7 @@
 
 Arrangements und Medleys für Blasmusik stehen oft nur in den Katalogen ihrer Verlage. Erfasse einen Verlag, damit Anthology Angaben wie Arrangeur, Besetzung, Schwierigkeitsgrad, Dauer und Bestellnummer von seiner Website lesen kann. Verlage verwalten nur Administratoren, unter **Einstellungen › Verlage**.
 
-Werke werden mit den Verlagen noch nicht gesucht: Vorerst kannst du sie erfassen, testen und aktivieren.
+Aktive Verlage werden nach den Werken deiner Bibliothek durchsucht: einmal am Tag nach Arrangements, Medleys, Bearbeitungen und Werken mit Arrangeur (höchstens 200 Werke je Verlag und Tag, jedes nach 90 Tagen erneut), und nach einem Werk, wenn jemand aus Redaktion oder Administration auf [seiner Seite](../guide/works#verlage-durchsuchen) **Verlage durchsuchen** startet.
 
 ## Deine Verantwortung
 
@@ -34,6 +34,8 @@ Bei **HTML-Selektoren** wählt **Ein Treffer** jeden Eintrag der Trefferliste au
 <Screenshot name="publisher-test" alt="Die Treffer einer Testsuche" />
 
 Zum Aktivieren braucht es eine erfolgreiche Testsuche mit der gespeicherten Konfiguration. Änderst du die Website, den Adapter oder seine Konfiguration, wird der Verlag deaktiviert, bis du ihn erneut getestet hast; eine Website auf einem anderen Host braucht auch die Bestätigung erneut. **Deaktivieren** schaltet einen Verlag ab, ohne etwas zu verlieren.
+
+Benennst du einen Verlag um, heißt er auch an seinen Ausgaben so. **Löschen** behält die Ausgaben der Werke mit dem Namen des Verlags und schließt seine offenen Vorschläge in der Prüfliste; erfasst du den Verlag erneut, übernimmt er die Ausgaben bei der nächsten Suche.
 
 Ist der Adapter eines Verlags nicht mehr installiert, erscheint der Verlag als **Nicht verfügbar**.
 

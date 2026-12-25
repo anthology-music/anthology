@@ -31,6 +31,19 @@ export function webLink(url: string | null): string | null {
   return url && /^https?:\/\//i.test(url) ? url : null;
 }
 
+/** Where an excerpt's name differs from the field's (`publishers.fields.<name>`). */
+export const EXCERPT_KEYS: Record<string, string> = {
+  composer: 'composers',
+  arranger: 'arrangers',
+  original: 'original_title',
+  duration: 'duration_sec',
+};
+
+/** The field an excerpt of a hit belongs to. */
+export function excerptField(key: string): string {
+  return Object.keys(EXCERPT_KEYS).find((name) => EXCERPT_KEYS[name] === key) ?? key;
+}
+
 /** Seconds as `4:30` or `1:02:05`. */
 export function playingTime(seconds: number): string {
   const hours = Math.floor(seconds / 3600);

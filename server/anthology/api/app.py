@@ -46,9 +46,10 @@ from anthology.playback.outputs.player import Media
 from anthology.playback.outputs.registry import Outputs, load_adapters, media_base
 from anthology.publishers import api as publishers_api
 from anthology.publishers import jobs as publishers_jobs
+from anthology.publishers import review as publishers_review
 from anthology.publishers.adapters.base import load_adapters as load_publisher_adapters
 from anthology.publishers.service import PublisherAccess
-from anthology.publishers.streams import PublishersStream
+from anthology.publishers.streams import EditionsStream, PublishersStream, SearchesStream
 from anthology.quality_analysis import api as quality_analysis_api
 from anthology.quality_analysis import review as quality_review
 from anthology.quality_analysis import service as quality_analysis
@@ -166,7 +167,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         feed.subscribe(outputs.on_change)
         publishers = PublisherAccess(sessionmaker, settings, app.state.publisher_adapters)
         app.state.publishers = publishers
-        app.state.job_handlers.get(publishers_jobs.PublisherTestHandler.type).bind(publishers)
+        for handler in (
+            publishers_jobs.PublisherTestHandler,
+            publishers_jobs.PublisherSearchHandler,
+            publishers_jobs.PublisherCatalogueHandler,
+        ):
+            app.state.job_handlers.get(handler.type).bind(publishers)
         sources = SourceServices(sessionmaker, settings, app.state.source_transport)
         app.state.sources = sources
         app.state.job_handlers.get(source_orders.JOB_TYPE).bind(sessionmaker, sources, settings)
@@ -257,6 +263,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.output_adapters = None
     app.state.job_handlers = _job_handlers(settings)
     app.state.schedules = _schedules()
+    app.state.schedules.register(publishers_jobs.schedule(lambda: app.state.publishers))
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(about.router, prefix=API_PREFIX)
     app.include_router(users_api.router, prefix=API_PREFIX)
@@ -277,6 +284,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(sources_api.router, prefix=API_PREFIX)
     app.include_router(works_api.router, prefix=API_PREFIX)
     app.include_router(publishers_api.router, prefix=API_PREFIX)
+    app.include_router(publishers_api.works_router, prefix=API_PREFIX)
     if settings.web_dir is not None:
         mount_web(app, settings.web_dir)  # last: its fallback must not shadow API routes
     return app
@@ -340,6 +348,8 @@ def _job_handlers(settings: Settings) -> HandlerRegistry:
     registry.register(covers_jobs.CoversFetchHandler())
     registry.register(works_jobs.WorksFetchHandler())
     registry.register(publishers_jobs.PublisherTestHandler())
+    registry.register(publishers_jobs.PublisherSearchHandler())
+    registry.register(publishers_jobs.PublisherCatalogueHandler())
     for handler in library_import_jobs.HANDLERS:
         registry.register(handler())
     if settings.dev_demo:
@@ -365,6 +375,7 @@ def _review_handlers() -> review.HandlerRegistry:
         *library_import_review.HANDLERS,
         *quality_review.HANDLERS,
         *tagging_review.HANDLERS,
+        *publishers_review.HANDLERS,
     ):
         registry.register(handler())
     return registry
@@ -380,6 +391,8 @@ def _streams(
     registry.register(JobItemsStream())
     registry.register(ServicesStream())
     registry.register(PublishersStream(publisher_adapters))
+    registry.register(EditionsStream())
+    registry.register(SearchesStream(publisher_adapters))
     for stream in (
         *LIBRARY_STREAMS,
         *LIBRARY_IMPORT_STREAMS,

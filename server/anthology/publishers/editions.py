@@ -1,0 +1,349 @@
+"""Publications and which works they are editions of (spec: publishers, Editions of works).
+
+A publication is one product of a publisher, recognised again by its link, else its order
+number. A link to a work is ``linked`` (the publication is an edition of it), or remembers
+that a person unlinked or rejected it. Every change that an edition shows is recorded as
+``work_edition``; changes that the search finds by also as a change of the work.
+"""
+
+import hashlib
+import json
+import uuid
+from collections.abc import Iterable
+from datetime import datetime
+
+from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from anthology.core.changes import (
+    ChangeOperation,
+    ChangeScope,
+    record_audit,
+    record_change,
+    record_changes,
+)
+from anthology.publishers.adapters.base import Hit
+from anthology.publishers.matching import WorkFacts
+from anthology.publishers.models import (
+    LinkOrigin,
+    LinkState,
+    Publication,
+    PublicationWork,
+    Publisher,
+    PublisherSearch,
+)
+from anthology.review import service as review
+from anthology.review.models import ReviewType
+from anthology.works import service as works
+from anthology.works.models import CreditRole, Work
+
+# Change entries of editions (stream publishers.editions), named by the publication.
+EDITION = "work_edition"
+# The subject type of work assignments in the review list.
+SUBJECT = "work"
+TYPE = ReviewType.WORK_ASSIGNMENT
+
+
+class EditionError(Exception):
+    """``code``: ``not_found``."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def product_key(hit: Hit) -> str | None:
+    """What a product is recognised by; None if the hit cannot be recognised again."""
+    for kind, value in (("link", hit.link), ("order", hit.order_number), ("ismn", hit.ismn)):
+        if value:
+            return hashlib.sha256(f"{kind}:{value}".encode()).hexdigest()
+    return None
+
+
+def suppression(work_id: uuid.UUID, publisher_id: uuid.UUID, key: str) -> str:
+    """Of the review entry of one product and work: a rejection holds for these only."""
+    return f"work:{work_id}|publisher:{publisher_id}|product:{key}"
+
+
+async def _editions_changed(
+    session: AsyncSession,
+    publication_ids: Iterable[uuid.UUID],
+    operation: ChangeOperation = ChangeOperation.UPDATE,
+) -> None:
+    await record_changes(
+        session,
+        entity_type=EDITION,
+        entity_ids=list(publication_ids),
+        operation=operation,
+        scope=ChangeScope.SHARED,
+    )
+
+
+async def _works_of(session: AsyncSession, *conditions) -> list[uuid.UUID]:
+    """The works that have an edition matching ``conditions``."""
+    return list(
+        await session.scalars(
+            select(PublicationWork.work_id)
+            .join(Publication, Publication.id == PublicationWork.publication_id)
+            .where(PublicationWork.state == LinkState.LINKED, *conditions)
+            .distinct()
+        )
+    )
+
+
+# --- publications ---------------------------------------------------------------------------
+
+
+async def _find(
+    session: AsyncSession, publisher: Publisher, hit: Hit, key: str
+) -> Publication | None:
+    """By link (the key), then by order number, then among the publications of a deleted
+    publisher with the same link."""
+    own = Publication.publisher_id == publisher.id
+    found = await session.scalar(select(Publication).where(own, Publication.product_key == key))
+    if found is None and hit.order_number:
+        found = await session.scalar(
+            select(Publication)
+            .where(own, Publication.order_number == hit.order_number)
+            .order_by(Publication.fetched_at, Publication.id)
+            .limit(1)
+        )
+    if found is None and hit.link:
+        found = await session.scalar(
+            select(Publication)
+            .where(Publication.publisher_id.is_(None), Publication.product_key == key)
+            .order_by(Publication.fetched_at.desc(), Publication.id)
+            .limit(1)
+        )
+    return found
+
+
+async def store(
+    session: AsyncSession, publisher: Publisher, hit: Hit, fetched_at: datetime
+) -> tuple[Publication, str | None] | None:
+    """Store or update the publication of a matching hit; only values the page gives are
+    written. Returns it with the key it had before if that changed, or None for a hit that
+    cannot be recognised again. The caller holds the lock of the publisher."""
+    key = product_key(hit)
+    if key is None or not hit.title:
+        return None
+    values = {
+        "title": hit.title,
+        "composer": hit.composers[0] if hit.composers else None,
+        "arrangers_json": json.dumps(hit.arrangers) if hit.arrangers else None,
+        "original_title": hit.original_title,
+        "instrumentation": hit.instrumentation,
+        "grade": hit.grade,
+        "duration_sec": hit.duration_sec,
+        "order_number": hit.order_number,
+        "ismn": hit.ismn,
+        "iswc": hit.iswc,
+        "link": hit.link,
+    }
+    values = {name: value for name, value in values.items() if value not in (None, "")}
+    publication = await _find(session, publisher, hit, key)
+    if publication is None:
+        publication = Publication(
+            id=uuid.uuid4(),
+            publisher_id=publisher.id,
+            publisher_name=publisher.name,
+            product_key=key,
+            fetched_at=fetched_at,
+            **{"arrangers_json": "[]", **values},
+        )
+        session.add(publication)
+        await session.flush()
+        return publication, None
+    previous = None
+    # A new link is the new key; without a link the key of the publication stays.
+    if hit.link and publication.product_key != key:
+        previous, publication.product_key = publication.product_key, key
+    renamed = publication.publisher_name != publisher.name
+    publication.publisher_id = publisher.id
+    publication.publisher_name = publisher.name
+    for name, value in values.items():
+        setattr(publication, name, value)
+    publication.fetched_at = fetched_at
+    await session.flush()
+    works_of = await _works_of(session, Publication.id == publication.id)
+    if works_of:
+        await _editions_changed(session, [publication.id])
+        if renamed:
+            await works.touched(session, works_of)
+    return publication, previous
+
+
+async def facts(session: AsyncSession, work: Work) -> WorkFacts:
+    """What ``work`` is matched by."""
+    credits = (await works.credits_of(session, [work.id])).get(work.id, [])
+    ismns = await session.scalars(
+        select(Publication.ismn)
+        .join(PublicationWork, PublicationWork.publication_id == Publication.id)
+        .where(
+            PublicationWork.work_id == work.id,
+            PublicationWork.state == LinkState.LINKED,
+            Publication.ismn.is_not(None),
+        )
+    )
+    return WorkFacts(
+        type=work.type,
+        title=work.title,
+        composers=[person.name for role, person in credits if role == CreditRole.COMPOSER],
+        arrangers=[person.name for role, person in credits if role == CreditRole.ARRANGER],
+        iswc=work.iswc,
+        ismns=frozenset(ismns),
+    )
+
+
+# --- links ------------------------------------------------------------------------------------
+
+
+async def link_of(
+    session: AsyncSession, publication_id: uuid.UUID, work_id: uuid.UUID
+) -> PublicationWork | None:
+    return await session.get(PublicationWork, (publication_id, work_id), populate_existing=True)
+
+
+async def add_link(
+    session: AsyncSession,
+    publication_id: uuid.UUID,
+    work_id: uuid.UUID,
+    origin: LinkOrigin,
+    *,
+    user_id: uuid.UUID | None,
+    state: LinkState = LinkState.LINKED,
+) -> bool:
+    """Link, or remember a rejection; an existing state wins. Returns whether it was new."""
+    if await link_of(session, publication_id, work_id) is not None:
+        return False
+    session.add(
+        PublicationWork(publication_id=publication_id, work_id=work_id, state=state, origin=origin)
+    )
+    await session.flush()
+    if state == LinkState.LINKED:
+        await _linked_changed(session, publication_id, work_id, "edition_link", user_id)
+    return True
+
+
+async def _linked_changed(
+    session: AsyncSession,
+    publication_id: uuid.UUID,
+    work_id: uuid.UUID,
+    action: str,
+    user_id: uuid.UUID | None,
+) -> None:
+    await record_audit(
+        session,
+        entity_type=SUBJECT,
+        entity_id=work_id,
+        action=action,
+        user_id=user_id,
+        diff={"publication": str(publication_id)},
+    )
+    await record_change(
+        session,
+        entity_type=EDITION,
+        entity_id=publication_id,
+        operation=ChangeOperation.UPDATE,
+        scope=ChangeScope.SHARED,
+    )
+    await works.touched(session, [work_id])
+
+
+async def _lock_work(session: AsyncSession, work_id: uuid.UUID) -> Work | None:
+    """The review entries of the work, then the work (design: Lock order)."""
+    await review.lock_subject(session, SUBJECT, work_id)
+    return await works.lock_work(session, work_id)
+
+
+async def unlink(
+    session: AsyncSession, work_id: uuid.UUID, publication_id: uuid.UUID, *, user_id: uuid.UUID
+) -> None:
+    """The publication is no edition of the work any more, and no search links or suggests it
+    again. Open additions suggested for it are closed."""
+    if await _lock_work(session, work_id) is None:
+        raise EditionError("not_found")
+    link = await link_of(session, publication_id, work_id)
+    if link is None or link.state == LinkState.REJECTED:
+        raise EditionError("not_found")
+    if link.state == LinkState.UNLINKED:
+        return
+    link.state = LinkState.UNLINKED
+    await session.flush()
+    publication = await session.get_one(Publication, publication_id, populate_existing=True)
+    if publication.publisher_id is not None:
+        await review.close_suggestion(
+            session,
+            TYPE,
+            suppression(work_id, publication.publisher_id, publication.product_key),
+            "source_changed",
+        )
+    await _linked_changed(session, publication_id, work_id, "edition_unlink", user_id)
+
+
+async def restore(
+    session: AsyncSession, work_id: uuid.UUID, publication_id: uuid.UUID, *, user_id: uuid.UUID
+) -> None:
+    """Undo an unlink."""
+    if await _lock_work(session, work_id) is None:
+        raise EditionError("not_found")
+    link = await link_of(session, publication_id, work_id)
+    if link is None or link.state == LinkState.REJECTED:
+        raise EditionError("not_found")
+    if link.state == LinkState.LINKED:
+        return
+    link.state = LinkState.LINKED
+    await session.flush()
+    await _linked_changed(session, publication_id, work_id, "edition_link", user_id)
+
+
+# --- the publisher and the work ---------------------------------------------------------------
+
+
+async def renamed(session: AsyncSession, publisher: Publisher) -> None:
+    """Write the new name to the publications."""
+    own = Publication.publisher_id == publisher.id
+    ids = list(await session.scalars(select(Publication.id).where(own)))
+    if not ids:
+        return
+    await session.execute(update(Publication).where(own).values(publisher_name=publisher.name))
+    await _editions_changed(session, ids)
+    await works.touched(session, await _works_of(session, own))
+
+
+async def publisher_removed(session: AsyncSession, publisher_id: uuid.UUID) -> None:
+    """Before a publisher is deleted: close its suggestions and remove the publications that
+    are no edition of any work; the others keep its name."""
+    await review.close_source(session, TYPE, publisher_id.hex, "subject_gone")
+    linked = (
+        select(PublicationWork.publication_id)
+        .where(
+            PublicationWork.publication_id == Publication.id,
+            PublicationWork.state == LinkState.LINKED,
+        )
+        .exists()
+    )
+    own = Publication.publisher_id == publisher_id
+    await session.execute(
+        delete(Publication).where(own, ~linked).execution_options(synchronize_session=False)
+    )
+    ids = list(await session.scalars(select(Publication.id).where(own)))
+    await _editions_changed(session, ids)
+
+
+async def _work_deleted(session: AsyncSession, work_id: uuid.UUID) -> None:
+    await review.lock_subject(session, SUBJECT, work_id)
+    await works.lock_creation(session)
+    await works.lock_work(session, work_id)
+    await review.close_subject(session, SUBJECT, [work_id], "subject_gone")
+    ids = list(
+        await session.scalars(
+            select(PublicationWork.publication_id).where(PublicationWork.work_id == work_id)
+        )
+    )
+    await session.execute(delete(PublicationWork).where(PublicationWork.work_id == work_id))
+    await session.execute(delete(PublisherSearch).where(PublisherSearch.work_id == work_id))
+    await _editions_changed(session, ids)
+
+
+works.on_deleted(_work_deleted)

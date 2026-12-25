@@ -36,7 +36,7 @@ Editors and admins SHALL be able to accept, reject or defer an entry; accepting 
 The system SHALL NOT create a new entry for a suggestion that was already rejected for the same subject with the same proposed value.
 
 #### Scenario: Repeated publisher search
-- **WHEN** a publisher search finds again an arranger that an editor rejected for this work
+- **WHEN** a publisher search finds again a product that an editor rejected for this work
 - **THEN** no new entry is created
 
 ### Requirement: Stale entries

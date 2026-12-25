@@ -59,14 +59,14 @@ class StructuredDataAdapter:
         hits = []
         for base, href, name in results:
             url = normalize.link(href, base, client)
-            hit = Hit()
+            hit = Hit(complete=False)
             if url is not None:
                 try:
                     product = await client.get(url)
                 except UNUSABLE:
                     pass
                 else:
-                    hit = await asyncio.to_thread(_product, product, client)
+                    hit = await asyncio.to_thread(_product, product, client) or hit
             if hit.title is None and (title := normalize.text(name)):
                 hit.title = title
                 hit.excerpts["title"] = title[:MAX_EXCERPT]
@@ -301,7 +301,8 @@ def _based_on(value: Any) -> str | None:
     return None
 
 
-def _product(page: Page, client) -> Hit:
+def _product(page: Page, client) -> Hit | None:
+    """The product of the page; None when the page describes none."""
     try:
         if page.content_type in JSON_TYPES:
             base, documents = page.url, _json_documents(page)
@@ -310,9 +311,9 @@ def _product(page: Page, client) -> Hit:
             base = base_url(soup, page)
             documents = _json_ld(soup) + _microdata(soup)
         nodes = [node for node in _walk(documents) if _types(node) & TYPES]
-        return _hit(nodes, base, client)
+        return _hit(nodes, base, client) if nodes else None
     except RecursionError:
-        return Hit()
+        return None
 
 
 def _hit(nodes: list[dict], base: str, client) -> Hit:

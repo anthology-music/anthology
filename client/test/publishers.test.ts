@@ -384,6 +384,16 @@ describe('publishers', () => {
     expect(button().attributes('disabled')).toBeUndefined();
   });
 
+  it('says before deleting that editions stay and suggestions are closed', async () => {
+    const view = await page();
+    await open(view);
+    await (await shown(view, 'publisher-delete')).trigger('click');
+    await flushPromises();
+
+    expect(document.body.textContent).toContain('Ausgaben von Werken bleiben');
+    expect(document.body.textContent).toContain('offenen Vorschläge');
+  });
+
   it('shows a publisher without its adapter as unavailable', async () => {
     const view = await page();
     view.state.publisher = publisher({ adapter_type: 'gone', status: 'unavailable' });

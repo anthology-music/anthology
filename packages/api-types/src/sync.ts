@@ -30,8 +30,9 @@ export type ReviewType =
   | 'import_title'
   | 'import_replacement'
   | 'quality_finding'
-  | 'tag_conflict';
-export type ReviewOrigin = 'fuzzy_match' | 'musicbrainz' | 'import' | 'quality_analysis';
+  | 'tag_conflict'
+  | 'work_assignment';
+export type ReviewOrigin = 'fuzzy_match' | 'musicbrainz' | 'import' | 'quality_analysis' | 'publisher';
 export type Confidence = 'high' | 'medium' | 'low';
 export type ReviewStatus = 'open' | 'accepted' | 'rejected' | 'deferred' | 'obsolete';
 export type ChangeSetKind = 'edit' | 'undo';
@@ -55,6 +56,7 @@ export type CreditRole = 'composer' | 'lyricist' | 'arranger';
 export type RelationType = 'arrangement_of' | 'medley_contains' | 'part_of';
 export type Origin = 'musicbrainz' | 'user';
 export type TestState = 'running' | 'ok' | 'nothing_found' | 'failed';
+export type SearchOutcome = 'found' | 'nothing_found' | 'failed';
 
 export interface SyncProtocol {
   client?: ClientMessage;
@@ -105,6 +107,8 @@ export interface SyncProtocol {
     'works.person.works'?: PersonWorkRow;
     'search.works'?: WorkRow;
     'publishers.list'?: PublisherRow;
+    'publishers.editions'?: WorkEditionRow;
+    'publishers.searches'?: PublisherSearchRow;
   };
   /**
    * Typed content of untyped row fields (e.g. review evidence).
@@ -121,6 +125,8 @@ export interface SyncProtocol {
     'review.quality_finding.proposal'?: QualityFindingProposal;
     'review.tag_conflict.evidence'?: TagConflictEvidence;
     'review.tag_conflict.proposal'?: TagConflictProposal;
+    'review.work_assignment.evidence'?: WorkAssignmentEvidence;
+    'review.work_assignment.proposal'?: WorkAssignmentProposal;
   };
 }
 export interface Hello {
@@ -721,6 +727,35 @@ export interface PublisherRow {
   test_state: TestState | null;
   test_code: string | null;
 }
+/**
+ * An edition of a work; ``fetched_at``: when its page was read.
+ */
+export interface WorkEditionRow {
+  id: string;
+  key: unknown[];
+  publisher: string;
+  title: string;
+  order_number: string | null;
+  ismn: string | null;
+  instrumentation: string | null;
+  grade: string | null;
+  duration_sec: number | null;
+  link: string | null;
+  fetched_at: string;
+}
+/**
+ * The searches of a work at one active publisher; ``job_id``: the running search.
+ */
+export interface PublisherSearchRow {
+  id: string;
+  key: unknown[];
+  publisher: string;
+  outcome: SearchOutcome | null;
+  code: string | null;
+  matches: number | null;
+  searched_at: string | null;
+  job_id: string | null;
+}
 export interface RecordingMatchEvidence {
   subject: RecordingSide;
   other: RecordingSide;
@@ -811,4 +846,53 @@ export interface TagConflictEvidence {
 export interface TagConflictProposal {
   field: string;
   value: unknown;
+}
+export interface WorkAssignmentEvidence {
+  publisher: string;
+  publisher_id: string;
+  link: string | null;
+  excerpts: {
+    [k: string]: string;
+  };
+}
+/**
+ * What accepting changes; ``link`` is false when the publication already is an edition.
+ */
+export interface WorkAssignmentProposal {
+  publication_id: string;
+  link: boolean;
+  fields: WorkAssignmentFields;
+  credits: WorkAssignmentCredit[];
+  original?: WorkAssignmentOriginal | null;
+}
+/**
+ * Values for empty fields of the work.
+ */
+export interface WorkAssignmentFields {
+  instrumentation?: string | null;
+  grade?: string | null;
+  duration_sec?: number | null;
+}
+export interface WorkAssignmentCredit {
+  name: string;
+  person_id?: string | null;
+  several?: boolean;
+  role: 'composer' | 'arranger';
+}
+/**
+ * The original named on the page: an existing work, or a new one (``work_id`` null).
+ */
+export interface WorkAssignmentOriginal {
+  title: string;
+  work_id?: string | null;
+  composer?: WorkPerson | null;
+}
+/**
+ * A person named on a publisher's page: an existing one, or a new one by ``name``
+ * (``several``: more than one person has this name).
+ */
+export interface WorkPerson {
+  name: string;
+  person_id?: string | null;
+  several?: boolean;
 }

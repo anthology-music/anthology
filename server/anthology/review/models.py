@@ -21,6 +21,8 @@ class ReviewType(enum.StrEnum):
     QUALITY_FINDING = "quality_finding"  # an analysis result without high confidence
     # An automatic value for a protected field (tagging); listed in the conflict list only.
     TAG_CONFLICT = "tag_conflict"
+    # A publisher's product that may be an edition of a work (publishers).
+    WORK_ASSIGNMENT = "work_assignment"
 
 
 class ReviewOrigin(enum.StrEnum):
@@ -28,6 +30,7 @@ class ReviewOrigin(enum.StrEnum):
     MUSICBRAINZ = "musicbrainz"
     IMPORT = "import"
     QUALITY_ANALYSIS = "quality_analysis"
+    PUBLISHER = "publisher"
 
 
 class ReviewStatus(enum.StrEnum):
@@ -60,10 +63,11 @@ class ReviewItem(Base):
         Index("ix_review_items_list", "status", "confidence_rank", "created_at", "id"),
         Index("ix_review_items_type", "status", "type", "confidence_rank", "created_at", "id"),
         Index("ix_review_items_subject", "subject_type", "subject_id"),
-        # Groups of the conflict list (tag conflicts only).
+        # Groups of the conflict list (tag conflicts) and the publisher of work assignments.
         Index("ix_review_items_group_field", "status", "type", "group_field"),
         Index("ix_review_items_group_release", "status", "type", "group_release_id"),
         Index("ix_review_items_group_artist", "status", "type", "group_artist_id"),
+        Index("ix_review_items_group_source", "status", "type", "group_source"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -89,7 +93,7 @@ class ReviewItem(Base):
     )
     decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     # What the conflict list groups by: the field, the release and artist it belongs to and the
-    # source of the proposal (null for other types).
+    # source of the proposal. Work assignments use ``source`` for their publisher.
     group_field: Mapped[str | None] = mapped_column(String(32))
     group_release_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     group_artist_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)

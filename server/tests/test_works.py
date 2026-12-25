@@ -3,6 +3,7 @@ with rights, relations without cycles, persons, recording links, the streams, wo
 faked MusicBrainz, the search and favorites."""
 
 import asyncio
+import json
 import uuid
 
 import httpx
@@ -11,6 +12,7 @@ from fastapi import FastAPI
 from httpx import AsyncClient
 from sqlalchemy import delete, func, select, update
 
+from anthology.core.changes import AuditLog
 from anthology.core.config import Settings
 from anthology.core.request_slots import RequestSlot
 from anthology.db.types import utcnow
@@ -20,9 +22,17 @@ from anthology.library.models import Recording
 from anthology.metadata_lookup.models import LookupCache
 from anthology.metadata_lookup.service import LookupService
 from anthology.search import service as search
+from anthology.tagging.models import FieldProvenance, ProvenanceSource
 from anthology.works import jobs as works_jobs
 from anthology.works import service
-from anthology.works.models import Person, RecordingWork, Work, WorkTombstone
+from anthology.works.models import (
+    CreditRole,
+    Person,
+    RecordingWork,
+    Work,
+    WorkTombstone,
+    WorkType,
+)
 from tests.library_helpers import album
 from tests.lookup_helpers import FakeClock, FakeWeb, fail, ok
 from tests.users_helpers import Account, create_user, login, setup_admin
@@ -561,3 +571,86 @@ async def test_favorite_works_are_private(app: FastAPI, client: AsyncClient) -> 
     assert rows[0]["label"] == "Nordlicht-Medley"
     meta, _ = await _rows(app, editor, "personal.favorites")
     assert meta["total"] == 0
+
+
+async def test_lookups_of_persons_and_works(app: FastAPI, client: AsyncClient) -> None:
+    editor, _ = await _editor(client)
+    first = await _work(
+        client,
+        editor,
+        "Eisfeld (Konzertstück)",
+        credits=[{"role": "composer", "name": "Ada Example"}],
+    )
+    await _work(client, editor, "Eisfeld", type="arrangement")
+    async with app.state.sessionmaker() as session, session.begin():
+        await service.find_or_create_person(session, "Jacob de Haan")
+        await service.find_or_create_person(session, "Jacob de Haan")
+        assert [p.name for p in await service.find_persons(session, "Haan, Jacob de")] == [
+            "Jacob de Haan",
+            "Jacob de Haan",
+        ]
+        assert await service.find_persons(session, "Jacob") == []
+        assert await service.find_persons(session, " ") == []
+        found = await service.find_works(session, "Eisfeld [Neufassung]", [WorkType.ORIGINAL])
+        assert [str(item.work.id) for item in found] == [first]
+        assert [(role, person.name) for role, person in found[0].credits] == [
+            (CreditRole.COMPOSER, "Ada Example")
+        ]
+        # A renamed person and work are found by their new names.
+        person = (await service.find_persons(session, "Example, Ada"))[0]
+        await service.rename_person(session, person.id, "Ada Exemplar", user_id=None)
+        await service.update_work(session, uuid.UUID(first), {"title": "Firn"}, user_id=None)
+        assert await service.find_persons(session, "Ada Example") == []
+        assert len(await service.find_persons(session, "Ada Exemplar")) == 1
+        assert len(await service.find_works(session, "firn", [WorkType.ORIGINAL])) == 1
+
+
+async def test_filling_empty_fields(app: FastAPI, client: AsyncClient) -> None:
+    editor, _ = await _editor(client)
+    work = uuid.UUID(await _work(client, editor, "Eisfeld", instrumentation="Blasorchester"))
+    response = await client.patch(
+        f"{API}/works/{work}", headers=editor.headers, json={"grade": "2"}
+    )
+    assert response.status_code == 204, response.text
+    await client.patch(f"{API}/works/{work}", headers=editor.headers, json={"grade": None})
+    async with app.state.sessionmaker() as session, session.begin():
+        written = await service.fill_empty(
+            session,
+            work,
+            {"instrumentation": "Brass Band", "grade": "3", "duration_sec": 240},
+            user_id=None,
+            source=ProvenanceSource.PUBLISHER,
+        )
+        # A filled field and one a person cleared stay.
+        assert written == {"duration_sec": 240}
+        assert (
+            await service.fill_empty(
+                session, work, {"iswc": "x" * 33}, user_id=None, source=ProvenanceSource.PUBLISHER
+            )
+            == {}
+        )
+    async with app.state.sessionmaker() as session:
+        row = await session.get(FieldProvenance, ("work", work, "duration_sec"))
+        assert (row.source, row.set_by) == (ProvenanceSource.PUBLISHER, None)
+        audit = await session.scalar(
+            select(AuditLog).where(AuditLog.entity_id == work, AuditLog.action == "fill")
+        )
+        assert audit.user_id is None
+        assert json.loads(audit.diff_json) == {"duration_sec": [None, "240"]}
+        assert "duration_sec" not in await service.set_by_people(session, work)
+
+
+async def test_filling_by_a_decision_counts_as_set_by_the_editor(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    editor, _ = await _editor(client)
+    work = uuid.UUID(await _work(client, editor, "Eisfeld"))
+    user = uuid.UUID(editor.user["id"])
+    async with app.state.sessionmaker() as session, session.begin():
+        await service.fill_empty(
+            session, work, {"grade": "3"}, user_id=user, source=ProvenanceSource.REVIEW
+        )
+    async with app.state.sessionmaker() as session:
+        row = await session.get(FieldProvenance, ("work", work, "grade"))
+        assert (row.source, row.set_by) == (ProvenanceSource.REVIEW, user)
+        assert "grade" in await service.set_by_people(session, work)
