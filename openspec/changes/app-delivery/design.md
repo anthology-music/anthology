@@ -4,11 +4,11 @@
 
 See proposal.md. After `desktop-app`, a release holds `.deb`, `.rpm`, an NSIS installer and a universal `.dmg` with `SHA256SUMS`; the app knows one server, keeps its sign-in in the credential store and compares versions.
 
-From Tauri's documentation: the updater needs a signature, which cannot be disabled; the endpoint can be set at run time, but only in Rust; TLS is enforced in production; for Linux only AppImage is described as an update format. A URL scheme is registered by the installed package; on macOS only from the configuration.
+From the documentation and source of Tauri's updater: a signature is required; the endpoint can be set at run time only in Rust; its answer is not signed; the download address must be absolute; TLS is enforced for the endpoint in production; macOS unpacks an `.app.tar.gz`, never a `.dmg`; Windows runs the NSIS installer and ends the app itself. A URL scheme is registered by the installed package, on macOS only from the configuration.
 
 ## Goals / Non-Goals
 
-**Goals:** app and server of the same version; no address and no password to type; an update path in which a server cannot slip in foreign code; one page that the mobile apps can join.
+**Goals:** app and server of the same version; no address and no password to type; an update path in which a server cannot slip in foreign or older code; one page that the mobile apps can join.
 
 **Non-Goals:** see proposal.md.
 
@@ -16,66 +16,87 @@ From Tauri's documentation: the updater needs a signature, which cannot be disab
 
 ### Trust: the project's signature, not the server
 
-The packages are signed with a minisign key (Ed25519), the format of Tauri's updater. The public key is part of the server's code and of the app's configuration.
+Everything is signed with one minisign key (Ed25519), the format of Tauri's updater. The public key is part of the server's code and of the app's configuration.
 
-- The release workflow writes `packages.json` (version, per file: system, architecture, kind, name, size, SHA-256, signature) and signs this list too. A file is accepted if the list's signature is valid, the list names the server's own version, and size and checksum match.
-- *Alternative: put checksums into the server image.* The image would have to be built after the packages, and files put in by hand would need the same image.
-- *Alternative: put the packages into the image.* Tens of megabytes more for every operator, most of whom use one system.
-- The app verifies the update itself. A server, or someone between app and server, can therefore withhold an update, but not deliver anything the project did not sign.
-- The private key exists only as a secret of the repository, in an environment restricted to version tags, and in the maintainer's backup. Pull requests and tests sign with a key made at run time. Without the key, installed apps can never be updated again; `docs/releasing.md` says how to create and keep it.
+- **Files:** each update file is signed with `tauri signer sign --app-version <version>`, which writes the version into the signed trusted comment. The app sets `requireSignedVersion`: otherwise a server could announce a high version and deliver an old signed package. `release.py check` refuses a configuration without it and a public key that differs between server and app.
+- **List:** `packages.json` (version; per file: package ID, purpose `install` or `update`, name, size, SHA-256, signature) is signed as well. The server accepts a file if the list's signature is valid, the list names the server's own version, and size and checksum match.
+- **Reading minisign in Python** (`cryptography`, `hashlib`): signature file and public key are Base64 around minisign's text; only `ED` is accepted (Ed25519 over the BLAKE2b-512 of the file, not the older `Ed`); the key ID is compared; the global signature over signature and trusted comment is verified before the comment is read.
+- *Alternatives:* checksums in the server image (it would have to be built after the packages), or the packages themselves (tens of megabytes for everyone).
+- The app verifies updates itself. A server, or someone in between, can withhold an update or offer another signed version newer than the installed one, nothing else.
+- The private key exists only as a secret of the environment `release`, restricted to version tags, and in the maintainer's backup. Without it installed apps can never be updated again.
+
+### Package IDs
+
+`linux-deb`, `linux-rpm`, `windows-nsis` (install and update), `macos-dmg` (install), `macos-update` (update, `.app.tar.gz`, new in the release). Whether a package can replace itself is a property of the package, not of the system. An Android package can join with an ID of its own; the list then covers it like any other file.
 
 ### Fetching packages
 
-Server module `client_apps`: `packages.py` (list, verification, folder), `jobs.py` (job type `client_apps.fetch`), `api.py`.
+Server module `client_apps`: `models.py`, `packages.py` (list, verification, folders), `service.py`, `jobs.py` (job type `client_apps.fetch`), `api.py`.
 
-- Source: the release `v<version>` of the project's repository on GitHub, a constant, over HTTPS; redirects only to GitHub's own hosts. The request names Anthology and its version as the user agent, and nothing of the installation.
-- Triggered only by a user who asks for a package. The job shows progress, writes to a temporary file, verifies and renames. Two requests for the same file share one job.
-- Kept in `<data_dir>/apps/<version>/`; folders of other versions are removed after the next successful fetch.
-- By hand: an operator puts `packages.json`, its signature and the files into the same folder. They go through the same verification.
-- `ANTHOLOGY_APPS_DOWNLOAD=false` switches fetching off; files put in by hand still count.
-- Builds without a released version ("edge", from source): the page says that there are no packages for this build and links to the releases.
-- Downloads use the existing signed media addresses, valid for a short time.
+- **Source:** the release `v<build version>` of the project's repository on GitHub over HTTPS; redirects only to GitHub's own hosts. The request reveals the requested version and nothing else. Version means `build_version`: images of `main` carry `edge` and have no packages. Release candidates use the tag's spelling.
+- Address and public key are constants of the code. Tests pass others to the app factory (as with `app.state.source_transport`), never by the environment.
+- **State:** table `app_packages` (package ID and version, job ID, state, last error, next attempt). Requests lock the row, so two of them share one job across processes. A request resumes a paused job and replaces a cancelled one. The page reads state and reason from this table, since a failed item leaves a job `done`.
+- The job is interactive, so that an import does not block it. It writes to a temporary file, stops at the signed size (the list has a fixed limit), checks free space first, verifies and renames. A job of another version ends without fetching.
+- After a failure the next attempt waits (one minute, then longer). A release published a moment ago may still lack its files: "not available yet".
+- **Folders:** fetched files lie in `<cache>/apps/<version>/`, the cache volume; folders of other versions and leftover temporary files are removed there after a successful fetch and at the start. Files by hand lie in `ANTHOLOGY_APPS_DIR`, a folder of its own that the operator mounts read-only (list, its signature, files); the server never writes or deletes there. `deploy/` and `docs/install.md` show both.
+- The cache volume is shared with the tagger: a file is verified again before it is offered, and once more when its size or time of change differs.
+- File names from the list must be plain names.
+- `ANTHOLOGY_APPS_DOWNLOAD=false` switches fetching off; files by hand still count.
+- Downloads use signed media addresses, valid for a short time. Every signed-in user may trigger a fetch: a version has five files, and the rules above bound the effect.
 
 ### The page "Apps"
 
 A section of the settings for every signed-in user (feature `client-apps`):
 
-- recognises the system from the browser and puts its package first; the others are listed below. For Linux it asks for the package type, because a browser does not know the distribution;
-- states per package: available, being fetched (with progress), failed with the reason, not available;
+- recognises the system with the existing `platform/device.ts` and puts its package first; the others are listed below, all of them equally for an unknown system. Linux asks for the package type;
+- states per package: available, being fetched (progress from the stream `job.items`), failed with the reason, not available;
 - "Connect app", the operator's certificate if there is one, and the link to the project's releases;
-- Android and iOS show that an app is not available yet. The mobile change fills this in.
+- Android and iOS show that an app is not available yet.
 
-In the app the same section shows only the app's own update state.
+In the app (`choosesServer`) the section shows only the app's own update state. The page also works over plain HTTP: copying the address needs a fallback, because browsers offer the clipboard only over HTTPS, and the manual mentions the browser's warning about the download.
 
 ### Connecting
 
-1. The web client asks `POST /auth/codes` with its session. The server stores only a hash of a random 256-bit code: valid for five minutes, once, for this user. A new code replaces the user's earlier ones.
-2. The web client opens `anthology://connect?server=<its own origin>&code=<code>`. The code stands only in this link, never in an address the server or a proxy logs.
-3. The app shows server and asks for confirmation **before it contacts anything**: any website can open such a link and could otherwise connect the app to a foreign server or account. An app that is connected already says what it would leave; the order of `desktop-app`, "Changing the server", applies.
-4. The app checks the server as in `desktop-app` and redeems the code with its device data at `POST /auth/codes/redeem`. The answer is that of a sign-in; the device appears in "My devices".
+1. The web client asks `POST /auth/codes` with its session.
+2. It opens `anthology://connect?server=<its own origin>&code=<code>`. The code never stands in an address that a server or proxy logs.
+3. The app reads the link strictly: exactly one `server` and one `code`, limited length, only `http` or `https`, no credentials, path or query in the address.
+4. It asks for confirmation **before it contacts anything**, since any website can open such a link. The dialog shows the full origin with scheme and port, international names in punycode, the warning for an unencrypted connection, and the server it would leave. "Cancel" is the default.
+5. It checks the server as in `desktop-app`. A redirect to another origin asks again with the new address; the code is not sent before.
+6. It redeems the code with its device data, without the device ID of the old server, and keeps the answer in memory. If this fails, the previous connection and sign-in stay.
+7. Only then follow the steps of "Changing the server" in `desktop-app`, storing the new sign-in at their end.
+8. It says "Signed in as …": a foreign link can name the user's own server with the code of another account, which nobody can see before the contact.
 
 - An app that already belongs to this server and is signed in says so and drops the code.
-- Redeeming fails with one and the same answer for unknown, used and expired codes. Deactivated accounts are refused. Creating and redeeming go into the audit log, without the code.
 - If no app opens the link (a browser cannot tell), the page shows the address to type and the way to the packages.
-- The link goes through the single-instance plugin, so a running app takes it.
+- The link goes through the single-instance plugin, so a running app takes it. Link and arguments are never logged.
+
+### Sign-in codes
+
+- Table `sign_in_codes`: `user_id` (primary key, so a new code replaces the old one and nothing has to be cleaned up), SHA-256 of a random 256-bit code, creating device, `expires_at` (five minutes).
+- Redeeming is one `DELETE … WHERE hash and not expired RETURNING` in the transaction of the sign-in, on both databases safe against two at once. It signs in through the same function as a password ("One account per device" holds).
+- `_revoke` deletes the codes a device created: its row is reused at the next sign-in, so asking for `revoked_at` alone would revive a code.
+- Unknown, used, expired codes and deactivated accounts get one and the same answer. Creating and redeeming go into the audit log, without the code.
+- The module `users` knows nothing of apps: a code signs in "one further device".
 
 ### Updates
 
-- The app asks its server when it connects and once a day. `GET /apps/update/{system}/{arch}` with the access token answers 204, or version, notes, address and signature. Only the server's own version is ever offered, and only to an older app. An app that is newer keeps the notice of `desktop-app`; there are no downgrades.
-- Windows and macOS over HTTPS: a notice "Version … is available" with "Update and restart" and "Later". If music plays on this computer, the app says that it will stop. The endpoint is set in Rust from the stored server; the position is reported and token writes finish before the restart ("Window and tray" in `desktop-app`).
-- Linux, or a server over plain HTTP: the notice offers the package for download and the manual's steps. The updater's switch for unencrypted transport stays off.
+- **One notice** from the comparison of versions that `desktop-app` already makes (`/health` when the connection opens, and once a day). If the app is older, also by a patch version, it offers the update. If the app is newer, the notice of `desktop-app` stays. Versions compare as semantic versions, candidates before their release.
+- **"Update"** is the user's request: the app asks the server for the package, which fetches it if necessary, and shows the progress or the reason of a failure.
+- Then Rust calls the updater with `GET /apps/update/{package}`, its own version and the stored origin as parameters, since the server does not know its public address behind a proxy. The server answers 204 (nothing newer), 409 (not there yet) or the update with an address below this origin; Rust refuses a download address with another origin.
+- Download and verification run while music plays. Then the app says that music on this computer stops, takes the common way out of `desktop-app` (stop, position, token) and installs. A failed check costs nothing.
+- Windows and macOS over HTTPS only. Linux, or a server over plain HTTP: the notice offers the package for download and the manual's steps. The updater's switch for unencrypted transport stays off.
 - "Later" hides the notice until the next start.
-- While the server still fetches the package, the notice says so.
+- The new native commands (link, update) join the closed list of `desktop-app`; the interface gets no permission for the updater itself.
 
 ### The operator's certificate
 
-`ANTHOLOGY_TLS_CA_FILE` names a PEM file with the certificate of the operator's authority. The server refuses to start if the file contains a private key, more than one certificate, or one that is no authority. The page offers it with its SHA-256 fingerprint and says plainly: compare the fingerprint with the operator over another way, because a connection the browser warns about cannot vouch for its own certificate. The manual explains the installation per system. The app itself trusts only the system (`desktop-app`, Security).
-
-Where the computer already trusts the server, as with Let's Encrypt, none of this is needed; the manual recommends that way.
+`ANTHOLOGY_TLS_CA_FILE` names a PEM file with the certificate of the operator's authority. The server refuses to start if the file contains a private key of any form, more than one certificate, or one that is no authority; an expired one is offered with a warning. The page offers it by a signed address with its SHA-256 fingerprint and says plainly: compare the fingerprint with the operator over another way, because a connection the browser warns about cannot vouch for its own certificate. The manual explains the installation per system. The app itself trusts only the system (`desktop-app`, Security). Where the computer already trusts the server, as with Let's Encrypt, none of this is needed; the manual recommends that way.
 
 ### Release
 
-`desktop.yml` signs on tags; `release.py` writes and signs the list. A missing key stops a tagged build. `release.py check` refuses a release whose public key differs between server and app.
+- `desktop.yml` builds unsigned. A small job `sign` in `images.yml` with the environment `release` downloads the files, signs them with the pinned Tauri CLI and runs no build: the key never meets build scripts of dependencies. `publish` and `release` need it. A missing key stops a tagged build.
+- `release.py` writes the list and `SHA256SUMS`; the CLI signs the list.
+- Pull requests, also from forks, run the same steps with a key made at run time and a test build with the matching public key.
 
 ### Progressive loading
 
@@ -84,17 +105,19 @@ The page subscribes to the job for progress; nothing else changes.
 ## Risks / Trade-offs
 
 - [The signing key is lost] → installed apps have to be replaced by hand; backup described, key created before the first release.
-- [The signing key leaks] → a thief also needs the user's server or GitHub to deliver anything; a new key needs a new installation. The secret is limited to tags.
-- [Unsigned for Windows and macOS] → first installation still warns; updates replace the app without a new download by the browser. Whether macOS accepts the replaced, ad-hoc signed app is proven in CI before the rest is built.
+- [The signing key leaks] → a thief also needs the user's server or GitHub to deliver anything; a new key needs a new installation.
+- [Ad-hoc signature on macOS] → its identity changes with every build: the system may refuse the replaced app, or the Keychain the stored sign-in. Proven first; if the sign-in is lost, the design is revisited.
 - [URL scheme not registered on some Linux desktops] → address by hand stays possible.
-- [A website opens the link] → confirmation before any contact.
+- [A look-alike server name in a foreign link] → cannot be detected; full address shown, "Cancel" as default.
+- [The code stands in the arguments of the app's process] → other users of the computer may read it for a moment; single use and five minutes limit this.
 - [GitHub not reachable] → reason shown, folder by hand.
 
 ## Migration Plan
 
-One migration for `sign_in_codes`. Operators have nothing to do. Rollback: apps stay as they are; the page disappears.
+One migration per table. Operators have nothing to do. Rollback: apps stay as they are; the page disappears. The change is archived after `desktop-app`, whose requirements it modifies.
 
 ## Pull requests
 
-1. **Server and web client:** signing, list, fetching, page, certificate.
-2. **App:** link, codes, updates, proof on the three systems.
+1. **Proof and signing:** update archive, job `sign`, list, replacement and link on the real systems.
+2. **Server and web client:** module, page, certificate.
+3. **App:** codes, link, updates.

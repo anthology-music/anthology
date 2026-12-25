@@ -13,6 +13,10 @@ The web client SHALL offer every signed-in user the packages of the apps in the 
 - **WHEN** a signed-in user opens "Apps" in a browser on Windows
 - **THEN** the Windows installer of the server's version is offered first
 
+#### Scenario: Unknown system
+- **WHEN** the system of the browser is not recognised
+- **THEN** all packages are offered without a preferred one
+
 #### Scenario: Not signed in
 - **WHEN** someone without a sign-in asks the server for a package
 - **THEN** the request is rejected
@@ -22,7 +26,7 @@ The web client SHALL offer every signed-in user the packages of the apps in the 
 - **THEN** the page says that there are no packages for it and links to the releases
 
 ### Requirement: Source of the packages
-The server SHALL fetch a package only when a user asks for it, SHALL send nothing about the installation when doing so, and SHALL keep it for later requests. Operators SHALL be able to switch fetching off and to provide the files themselves.
+The server SHALL fetch a package only when a user asks for it, SHALL reveal nothing but the requested version when doing so, and SHALL keep it for later requests. Operators SHALL be able to switch fetching off and to provide the files themselves.
 
 #### Scenario: First request
 - **WHEN** a user asks for a package the server does not have yet
@@ -37,7 +41,7 @@ The server SHALL fetch a package only when a user asks for it, SHALL send nothin
 - **THEN** the page names the reason and links to the releases
 
 ### Requirement: Signed packages
-Every package SHALL be signed by the project. The server SHALL offer, and the app SHALL install, only files with a valid signature of the project for the expected version.
+Updates and the list of all packages with their checksums SHALL be signed by the project. The server SHALL offer, and the app SHALL install, only files that this signature covers for the expected version.
 
 #### Scenario: Changed file
 - **WHEN** a fetched or provided file does not match the signed list
@@ -47,8 +51,12 @@ Every package SHALL be signed by the project. The server SHALL offer, and the ap
 - **WHEN** a server offers an update with a wrong signature
 - **THEN** the app does not install it and stays as it is
 
+#### Scenario: Older package under a newer version number
+- **WHEN** a server announces a new version but delivers an older package that the project signed
+- **THEN** the app does not install it and stays as it is
+
 ### Requirement: Connecting the app from the browser
-The web client SHALL offer to connect an installed app by a link that carries the server's address and a one-time code. The app SHALL show the server and SHALL ask for confirmation before it contacts it.
+The web client SHALL offer to connect an installed app by a link that carries the server's address and a one-time code. The app SHALL show the full address of the server and SHALL ask for confirmation before it contacts it. The previous connection SHALL stay until the new sign-in has succeeded.
 
 #### Scenario: New app
 - **WHEN** a signed-in user chooses "Connect app" and confirms in the app
@@ -62,8 +70,16 @@ The web client SHALL offer to connect an installed app by a link that carries th
 - **WHEN** the app belongs to another server
 - **THEN** the confirmation names both servers, and after it the app changes the server
 
+#### Scenario: Code expired
+- **WHEN** the user confirms but the code is no longer valid
+- **THEN** the app says so and keeps its previous connection and sign-in
+
+#### Scenario: Server redirects elsewhere
+- **WHEN** the confirmed server redirects to another address
+- **THEN** the app asks again with the new address before it sends the code
+
 ### Requirement: Updating the app from the server
-The app SHALL offer the server's version when it is older than the server, SHALL install it only after the user agrees, and SHALL never install an older version. Where it cannot install the update itself, it SHALL offer the package for download.
+When the app is older than the server, it SHALL offer the server's version, SHALL install it only after the user agrees, and SHALL never install an older version. Where it cannot install the update itself, it SHALL offer the package for download.
 
 #### Scenario: Server was updated
 - **WHEN** an older app on Windows or macOS connects over HTTPS and the user agrees to the update
@@ -77,12 +93,12 @@ The app SHALL offer the server's version when it is older than the server, SHALL
 - **WHEN** an older app runs on Linux or is connected without encryption
 - **THEN** it offers the new package for download and installs nothing itself
 
-#### Scenario: App newer than the server
-- **WHEN** the app is newer than the server
-- **THEN** no update is offered
+#### Scenario: Package not available
+- **WHEN** the user agrees to an update that the server cannot provide
+- **THEN** the app names the reason and stays usable
 
 ### Requirement: Certificate of the operator
-Operators with their own certificate authority SHALL be able to offer its certificate for download. The page SHALL show its fingerprint and SHALL tell the user to compare it with the operator over another way.
+Operators with their own certificate authority SHALL be able to offer its certificate for download. The server SHALL refuse to start if the configured file contains a private key, several certificates or none of an authority. The page SHALL show its fingerprint and SHALL tell the user to compare it with the operator over another way.
 
 #### Scenario: Own authority
 - **WHEN** the operator has configured the certificate of their authority
@@ -91,3 +107,28 @@ Operators with their own certificate authority SHALL be able to offer its certif
 #### Scenario: File with a private key
 - **WHEN** the configured file contains a private key
 - **THEN** the server refuses to start and names the reason
+
+## MODIFIED Requirements
+
+### Requirement: Versions of app and server
+The app SHALL compare its version with the server's. If the app is older, it SHALL offer the update. If it is newer and the two do not belong together (a different minor version before 1.0.0, a different major version from 1.0.0 on), it SHALL say that the server is older. There SHALL be at most one notice.
+
+#### Scenario: Server updated
+- **WHEN** an app of version 0.2 connects to a server of version 0.3
+- **THEN** one notice says that the app is older and offers the update
+- **AND** the app stays usable as long as the server accepts its protocol
+
+#### Scenario: App newer than the server
+- **WHEN** an app of version 0.3 connects to a server of version 0.2
+- **THEN** the notice says that the server is older, also if the server refuses the protocol, and offers no update
+
+### Requirement: Packages of the desktop app
+Every release SHALL offer packages of the desktop app with their checksums and a signed list of them: for Linux as `.deb` and `.rpm`, for Windows as an installer that needs no administrator, and for macOS for Intel and Apple processors. The packages SHALL contain no GPL-licensed code, and the app SHALL show the licenses of its components.
+
+#### Scenario: Release with packages
+- **WHEN** a version is released
+- **THEN** its release page offers the packages of the three systems, a file with their checksums and the signed list
+
+#### Scenario: Licenses in the app
+- **WHEN** a user opens the third-party licenses in the app
+- **THEN** the components of the app are listed next to those of the server
