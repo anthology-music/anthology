@@ -1038,3 +1038,88 @@ def test_similarity_pads_every_word_like_pg_trgm() -> None:
     # pg_trgm: the order of the words does not matter.
     assert similarity("harbor lights", "lights harbor") == 1.0
     assert similarity("", "cat") == 0.0
+
+
+# --- another website --------------------------------------------------------------------------
+
+LINKED_HEADINGS = [*HEADINGS, "Link"]
+NEW_WEBSITE = "https://moved.example"
+
+
+async def shown_links(env: Env, band: Band) -> list[str]:
+    """Every product link the server still shows: editions, undecided suggestions and the
+    last test search."""
+    links = [p.link for p in await env.publications()]
+    for status in ("open", "deferred"):
+        for entry in await env.entries(status=status):
+            links.append(json.loads(entry.evidence_json).get("link"))
+    test = (await env.request("GET", f"{band.path}/test", 200, user=env.admin)).json()
+    links += [hit["link"] for hit in test["hits"]]
+    return [link for link in links if link]
+
+
+@pytest.mark.parametrize("website", [NEW_WEBSITE, None], ids=["another", "removed"])
+async def test_no_old_link_is_shown_after_another_website(env: Env, website) -> None:
+    arranged = await env.work()
+    linked = await env.work("Second Piece")
+    original = await env.work("Plain Piece", type="original")
+    old = env.fake.website
+    rows = [
+        [*row(), f"{old}/p/1"],
+        [*row("Second Piece", number="EX-2"), f"{old}/p/2"],
+        [*row("Plain Piece", arranger="", number="EX-3"), f"{old}/p/3"],
+    ]
+    band = await Band.create(env, website=old)
+    assert await band.import_file(csv_file(rows, LINKED_HEADINGS)) == ["done"]
+    await band.test_and_activate()
+    await band.search_catalogue()
+    await env.search(original)
+    await env.decide(await env.entry(linked, "Second Piece"))
+    await env.decide(await env.entry(arranged), "defer")
+    assert await env.entries(original)
+    assert len(await shown_links(env, band)) > 3
+
+    await env.request("PATCH", band.path, 200, user=env.admin, website=website)
+
+    assert await shown_links(env, band) == []
+    for work in (arranged, original):
+        assert await env.entries(work) == []
+        [closed] = await env.entries(work, status="obsolete")
+        assert closed.note == "source_changed"
+        assert (await env.searches(work))[band.uuid].repeat
+
+    # The plain original is searched again after the activation.
+    await band.test_and_activate()
+    await band.search_catalogue()
+    for work, title in ((arranged, TITLE), (original, "Plain Piece")):
+        assert await env.entry(work, title)
+    assert (await env.searches(original))[band.uuid].repeat is False
+    assert await env.links(linked) == {"Second Piece": "linked"}
+    assert await shown_links(env, band) == []
+
+
+async def test_a_test_search_that_ends_after_another_website_shows_no_old_link(
+    env: Env, monkeypatch
+) -> None:
+    old = env.fake.website
+    band = await Band.create(env, website=old)
+    await band.import_file(csv_file([[*row(), f"{old}/p/1"]], LINKED_HEADINGS))
+    original = env.access.client
+
+    def client(*args, **kwargs):
+        built = original(*args, **kwargs)
+        read = built.catalogue
+
+        async def catalogue(query, limit):
+            hits = await read(query, limit)
+            await env.request("PATCH", band.path, 200, user=env.admin, website=NEW_WEBSITE)
+            return hits
+
+        built.catalogue = catalogue
+        return built
+
+    monkeypatch.setattr(env.access, "client", client)
+
+    result = await band.test_search()
+
+    assert result["hits"] and [hit["link"] for hit in result["hits"]] == [None]

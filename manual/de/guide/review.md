@@ -23,7 +23,7 @@ Jeder Eintrag zeigt die Belege: Titel, Dauer, Formate, Fingerabdrücke. **Zurüc
 
 <Screenshot name="review-edition" alt="Ein Vorschlag eines Verlags mit dem, was das Übernehmen ändert" />
 
-Der Eintrag eines Verlags zeigt, was **Übernehmen** ändert, neben dem, was das Werk jetzt hat: die Ausgabe, leere Felder, fehlende Personen und das auf der Seite genannte Original. Er sagt, ob jede Person und das Original schon vorhanden sind oder angelegt würden, und warum eine neue Person angelegt wird, wenn mehrere gleich heißen. Darunter stehen die auf der Seite gelesenen Texte und der Link zu ihr. Übernommen wird alles oder nichts; einzelne Werte korrigierst du danach auf der Werkseite.
+Der Eintrag eines Verlags zeigt, was **Übernehmen** ändert, neben dem, was das Werk jetzt hat: die Ausgabe, leere Felder, fehlende Personen und das auf der Seite genannte Original. Er sagt, ob jede Person und das Original schon vorhanden sind oder angelegt würden, und warum eine neue Person angelegt wird, wenn mehrere gleich heißen. Darunter stehen die Texte von der Seite oder aus der Zeile einer Katalogdatei und der Link zur Seite, falls es einen gibt. Übernommen wird alles oder nichts; einzelne Werte korrigierst du danach auf der Werkseite.
 
 **Ablehnen** gilt für dieses Produkt und dieses Werk: Es kommt nicht wieder, andere Produkte werden weiter vorgeschlagen. Wurde das Produkt durch ISWC oder ISMN bestätigt und ist schon eine Ausgabe, bleibt die Ausgabe beim Ablehnen erhalten, nur die Ergänzungen entfallen.
 

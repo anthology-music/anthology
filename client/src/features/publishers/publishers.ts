@@ -1,5 +1,7 @@
 import type { PublisherRow, Schemas } from '@anthology/api-types';
 
+import type { Catalogue } from './catalogue';
+
 export type Publisher = Schemas['PublisherOut'];
 export type Adapter = Schemas['AdapterOut'];
 export type ConfigField = Schemas['ConfigFieldOut'];
@@ -13,12 +15,17 @@ export const publisherIcons: Record<PublisherRow['status'], string> = {
   unavailable: 'extension_off',
 };
 
-/** A new test search or the terms are missing, or the adapter is (spec: publishers,
- * Activation gate). */
-export type Obstacle = 'unavailable' | 'testRequired' | 'testRunning';
+/** A file or a new test search is missing, or the adapter is (spec: publishers, Activation
+ * gate, Catalogue file); `catalogue`: of a publisher that reads one. */
+export type Obstacle = 'unavailable' | 'fileMissing' | 'testRequired' | 'testRunning';
 
-export function obstacle(publisher: Publisher, test: TestResult | null): Obstacle | null {
+export function obstacle(
+  publisher: Publisher,
+  test: TestResult | null,
+  catalogue: Catalogue | null,
+): Obstacle | null {
   if (publisher.status === 'unavailable') return 'unavailable';
+  if (catalogue && !catalogue.imported_at) return 'fileMissing';
   if (test?.state === 'running') return 'testRunning';
   if (test?.state !== 'ok' || test.config_version !== publisher.config_version) {
     return 'testRequired';

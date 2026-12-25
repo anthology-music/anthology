@@ -10,7 +10,7 @@
     <p data-testid="publisher-activation-state">
       <q-icon :name="publisherIcons[publisher.status]" aria-hidden="true" />
       {{ t(`publishers.status.${publisher.status}`) }}
-      <span v-if="publisher.terms_confirmed_at" class="text-muted">
+      <span v-if="!catalogue && publisher.terms_confirmed_at" class="text-muted">
         ·
         {{
           t('publishers.activation.confirmed', {
@@ -31,7 +31,7 @@
     />
     <template v-else>
       <q-checkbox
-        v-if="!publisher.terms_confirmed_at"
+        v-if="needsTerms"
         v-model="confirmed"
         :label="t('publishers.activation.terms')"
         class="activation__terms"
@@ -45,7 +45,7 @@
         no-caps
         color="primary"
         :label="t('publishers.activation.activate')"
-        :disable="!!why || (!publisher.terms_confirmed_at && !confirmed)"
+        :disable="!!why || (needsTerms && !confirmed)"
         :loading="busy"
         data-testid="publisher-activate"
         @click="activate"
@@ -70,16 +70,24 @@ import {
   type Publisher,
   type TestResult,
 } from '../publishers';
+import type { Catalogue } from '../catalogue';
 
-/** Activating after a test search and the confirmation of the terms of use. */
-const props = defineProps<{ publisher: Publisher; test: TestResult | null }>();
+/** Activating after a test search and, for a queried website, the confirmation of its terms
+ * of use. */
+const props = defineProps<{
+  publisher: Publisher;
+  test: TestResult | null;
+  /** The imported file of a publisher with a catalogue, else null. */
+  catalogue: Catalogue | null;
+}>();
 const emit = defineEmits<{ changed: [] }>();
 const i18n = useI18n();
 const { t, locale } = i18n;
 const confirmed = ref(false);
 const busy = ref(false);
 const error = ref<string | null>(null);
-const why = computed(() => obstacle(props.publisher, props.test));
+const why = computed(() => obstacle(props.publisher, props.test, props.catalogue));
+const needsTerms = computed(() => !props.catalogue && !props.publisher.terms_confirmed_at);
 
 // Another website has other terms: the check mark does not carry over.
 watch(

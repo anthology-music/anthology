@@ -1,8 +1,8 @@
 # Verlage
 
-Arrangements und Medleys für Blasmusik stehen oft nur in den Katalogen ihrer Verlage. Erfasse einen Verlag, damit Anthology Angaben wie Arrangeur, Besetzung, Schwierigkeitsgrad, Dauer und Bestellnummer von seiner Website lesen kann. Verlage verwalten nur Administratoren, unter **Einstellungen › Verlage**.
+Arrangements und Medleys für Blasmusik stehen oft nur in den Katalogen ihrer Verlage. Erfasse einen Verlag, damit Anthology Angaben wie Arrangeur, Besetzung, Schwierigkeitsgrad, Dauer und Bestellnummer von seiner Website oder aus einer [Liste, die du importierst](#verlage-mit-katalogdatei), lesen kann. Verlage verwalten nur Administratoren, unter **Einstellungen › Verlage**.
 
-Aktive Verlage werden nach den Werken deiner Bibliothek durchsucht: einmal am Tag nach Arrangements, Medleys, Bearbeitungen und Werken mit Arrangeur (höchstens 200 Werke je Verlag und Tag, jedes nach 90 Tagen erneut), und nach einem Werk, wenn jemand aus Redaktion oder Administration auf [seiner Seite](../guide/works#verlage-durchsuchen) **Verlage durchsuchen** startet.
+Aktive Verlage werden nach den Werken deiner Bibliothek durchsucht: einmal am Tag nach Arrangements, Medleys, Bearbeitungen und Werken mit Arrangeur (höchstens 200 Werke je Verlag und Tag, jedes nach 90 Tagen erneut; eine Katalogdatei hat keine Obergrenze), und nach einem Werk, wenn jemand aus Redaktion oder Administration auf [seiner Seite](../guide/works#verlage-durchsuchen) **Verlage durchsuchen** startet.
 
 ## Deine Verantwortung
 
@@ -18,6 +18,7 @@ Wähle **Verlag hinzufügen** und gib den Namen an, auf Wunsch das Land, die Web
 |---|---|---|
 | **Strukturierte Daten** | Websites, die ihre Produkte mit schema.org-Daten beschreiben | die **Such-URL** |
 | **HTML-Selektoren** | alle anderen Websites | die **Such-URL** und CSS-Selektoren für die Treffer und ihre Felder |
+| **Katalogdatei** | eine Liste in einer Datei, ohne etwas abzufragen | siehe [unten](#verlage-mit-katalogdatei) |
 
 In der **Such-URL** steht `{query}` für den Suchbegriff. Öffne die Suche auf der Website des Verlags, suche etwas, kopiere die Adresse und ersetze dein Wort durch `{query}`.
 
@@ -38,6 +39,32 @@ Zum Aktivieren braucht es eine erfolgreiche Testsuche mit der gespeicherten Konf
 Benennst du einen Verlag um, heißt er auch an seinen Ausgaben so. **Löschen** behält die Ausgaben der Werke mit dem Namen des Verlags und schließt seine offenen Vorschläge in der Prüfliste; erfasst du den Verlag erneut, übernimmt er die Ausgaben bei der nächsten Suche.
 
 Ist der Adapter eines Verlags nicht mehr installiert, erscheint der Verlag als **Nicht verfügbar**.
+
+## Verlage mit Katalogdatei
+
+Nicht jeder Verlag hat eine Website, die sich abfragen lässt, und vielleicht führt dein Verein eine eigene Liste der Noten im Schrank. Wähle für beides den Adapter **Katalogdatei**: Die Produkte kommen aus einer CSV- oder Excel-Datei (`.xlsx`), die du importierst. Ein solcher Verlag braucht keine Website und keine Bestätigung der Nutzungsbedingungen, und Anthology kontaktiert ihn nie, auch wenn du eine Website angibst.
+
+1. Wähle **Verlag hinzufügen**, gib den Namen an, wähle den Adapter **Katalogdatei** und **Speichern**.
+2. Wähle unter **Katalog** **Datei importieren**.
+3. Prüfe die **Kopfzeile** und welche Spalte zu welchem Feld gehört. Anthology schlägt beides anhand der Überschriften vor und zeigt die ersten Zeilen. Wähle zuerst das **Tabellenblatt**, wenn die Datei mehrere hat. Nur der **Titel** ist Pflicht. Wird keine Kopfzeile erkannt, wähle sie selbst (eine der ersten 20 Zeilen); hat die Datei keine, ergänze eine und lade sie erneut hoch.
+4. Wähle **Importieren**. Der Import läuft im Hintergrund. Danach zeigt der Abschnitt die Datei, die Anzahl Produkte, das Datum und welche Zeilen warum nicht übernommen wurden.
+5. Starte eine **Testsuche** und wähle **Aktivieren**. Die Werke deiner Bibliothek werden sofort in der Datei gesucht, danach nach jedem Import und einmal am Tag, ohne Obergrenze je Tag.
+
+<Screenshot name="publisher-catalogue-import" alt="Die ersten Zeilen einer Datei und die den Feldern zugeordneten Spalten" />
+
+<Screenshot name="publisher-catalogue" alt="Der Katalog eines Verlags mit Datei" />
+
+### Was die Datei enthalten darf
+
+Ein Produkt je Zeile. Anthology kennt die Spalten Titel, Komponist, Arrangeur, Originaltitel, Besetzung, Schwierigkeitsgrad, Dauer, Bestellnummer, ISMN, ISWC und Produktlink, mit deutschen oder englischen Überschriften. Mehrere Komponisten oder Arrangeure in einer Zelle trennst du mit `;`, `/`, `&` oder einem Zeilenumbruch, nicht mit einem Komma. Ein Produktlink wird nur angezeigt, wenn er zur Website des Verlags führt. Eine Zeile ohne Titel wird ausgelassen, ebenso eine, die Bestellnummer, ISMN, Titel und Personen einer anderen wiederholt.
+
+CSV-Dateien können `;`, `,` oder einen Tabulator als Trennzeichen verwenden, in UTF-8, UTF-16 oder Windows-1252. Formeln in Excel-Dateien werden nicht berechnet; gelesen wird der gespeicherte Wert. Eine Datei darf höchstens 20 MB (entpackt 200 MB), 100.000 Zeilen und 100 Spalten haben. PDF-Dateien und das alte Format `.xls` lassen sich nicht importieren.
+
+### Eine neuere Datei
+
+Eine neue Datei ersetzt den Katalog als Ganzes. Bis der Import fertig ist, wird der bisherige durchsucht; schlägt er fehl oder wird er abgebrochen, bleibt der bisherige. Anthology merkt sich deine Spaltenzuordnung. Ordnest du anders zu, ist der Verlag inaktiv, bis eine neue Testsuche erfolgreich ist.
+
+Nach einem Import werden offene und zurückgestellte Vorschläge des Verlags geschlossen und die Werke erneut gesucht, damit Vorschläge und Ausgaben die Werte der neuen Datei zeigen. Was du abgelehnt hast, bleibt abgelehnt, und Ausgaben bleiben, auch wenn die Datei sie nicht mehr enthält. Mit den Vorschlägen geschieht dasselbe, wenn du die Website eines solchen Verlags änderst, denn sie enthalten einen Link.
 
 ## Verlagsprofile
 

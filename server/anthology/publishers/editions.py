@@ -10,10 +10,12 @@ the search finds by also as a change of the work.
 import hashlib
 import json
 import uuid
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 
 from sqlalchemy import delete, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from anthology.core.changes import (
@@ -35,6 +37,8 @@ from anthology.publishers.models import (
     PublisherCatalogue,
     PublisherSearch,
 )
+from anthology.publishers.network import on_website, parse_url
+from anthology.publishers.values import origin_of
 from anthology.review import service as review
 from anthology.review.models import ReviewType
 from anthology.works import service as works
@@ -408,6 +412,49 @@ async def drop_foreign_links(
             update(Publication).where(Publication.id.in_(foreign)).values(link=None)
         )
         await _editions_changed(session, foreign)
+
+
+async def reopen_suggestions(session: AsyncSession, publisher_id: uuid.UUID, now: datetime) -> None:
+    """Close the undecided suggestions of a publisher as ``source_changed`` and make all its
+    search results due; the works with such a suggestion or a linked edition are searched
+    again whatever their type (design: After an import, Optional website)."""
+    source = publisher_id.hex
+    # The entries are locked before the works (lock order), and closed after them: their
+    # counters come last.
+    suggested = await review.lock_source(session, TYPE, source)
+    linked = await session.scalars(
+        select(PublicationWork.work_id)
+        .join(Publication, Publication.id == PublicationWork.publication_id)
+        .where(Publication.publisher_id == publisher_id, PublicationWork.state == LinkState.LINKED)
+        .distinct()
+    )
+    concerned = sorted({uuid.UUID(value) for value in suggested} | set(linked))
+    await session.execute(
+        update(PublisherSearch)
+        .where(PublisherSearch.publisher_id == publisher_id)
+        .values(next_at=now)
+    )
+    upsert = pg_insert if session.bind.dialect.name == "postgresql" else sqlite_insert
+    for start in range(0, len(concerned), 1000):
+        statement = upsert(PublisherSearch).values(
+            [
+                {"publisher_id": publisher_id, "work_id": work_id, "repeat": True, "next_at": now}
+                for work_id in concerned[start : start + 1000]
+            ]
+        )
+        await session.execute(
+            statement.on_conflict_do_update(
+                index_elements=["publisher_id", "work_id"], set_={"repeat": True, "next_at": now}
+            )
+        )
+    await review.close_source(session, TYPE, source, "source_changed")
+
+
+def leads_to(website: str | None) -> Callable[[str], bool]:
+    """Whether a product link leads to this website: only such links of a catalogue are
+    shown (spec: publishers, Catalogue file)."""
+    origin = origin_of(website)
+    return lambda link: origin is not None and on_website(parse_url(link), origin)
 
 
 async def publisher_removed(session: AsyncSession, publisher_id: uuid.UUID) -> None:

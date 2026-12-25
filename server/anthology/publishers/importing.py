@@ -31,12 +31,8 @@ from anthology.publishers import catalogue, columns, editions, searching, servic
 from anthology.publishers.adapters.base import ConfigError
 from anthology.publishers.models import (
     CatalogueProduct,
-    LinkState,
-    Publication,
-    PublicationWork,
     Publisher,
     PublisherCatalogue,
-    PublisherSearch,
 )
 from anthology.publishers.schemas import (
     CatalogueImportIn,
@@ -46,7 +42,6 @@ from anthology.publishers.schemas import (
 )
 from anthology.publishers.service import PublisherAccess, PublisherServiceError
 from anthology.publishers.spreadsheet import FileError
-from anthology.review import service as review
 
 logger = logging.getLogger(__name__)
 
@@ -537,37 +532,7 @@ async def _follow(
     """What follows an import (design: After an import): suggestions are closed, the works
     concerned are due again, another assignment needs a new test, and an active publisher is
     searched."""
-    source = publisher.id.hex
-    now = access.clock()
-    # The entries are locked before the works (lock order), and closed after them: their
-    # counters come last.
-    suggested = await review.lock_source(session, editions.TYPE, source)
-    linked = await session.scalars(
-        select(PublicationWork.work_id)
-        .join(Publication, Publication.id == PublicationWork.publication_id)
-        .where(Publication.publisher_id == publisher.id, PublicationWork.state == LinkState.LINKED)
-        .distinct()
-    )
-    concerned = sorted({uuid.UUID(value) for value in suggested} | set(linked))
-    await session.execute(
-        update(PublisherSearch)
-        .where(PublisherSearch.publisher_id == publisher.id)
-        .values(next_at=now)
-    )
-    upsert = pg_insert if session.bind.dialect.name == "postgresql" else sqlite_insert
-    for start in range(0, len(concerned), BATCH):
-        statement = upsert(PublisherSearch).values(
-            [
-                {"publisher_id": publisher.id, "work_id": work_id, "repeat": True, "next_at": now}
-                for work_id in concerned[start : start + BATCH]
-            ]
-        )
-        await session.execute(
-            statement.on_conflict_do_update(
-                index_elements=["publisher_id", "work_id"], set_={"repeat": True, "next_at": now}
-            )
-        )
-    await review.close_source(session, editions.TYPE, source, "source_changed")
+    await editions.reopen_suggestions(session, publisher.id, access.clock())
     if other_assignment:
         publisher.config_version += 1
         publisher.active = False

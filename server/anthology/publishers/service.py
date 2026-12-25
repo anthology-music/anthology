@@ -33,7 +33,7 @@ from anthology.publishers.models import (
     PublisherTest,
     TestState,
 )
-from anthology.publishers.network import Network, PrivateHosts, on_website, parse_url
+from anthology.publishers.network import Network, PrivateHosts
 from anthology.publishers.schemas import ProfileSource, PublisherIn, PublisherPatch
 from anthology.publishers.values import (
     origin_of,
@@ -295,18 +295,31 @@ async def update_publisher(
         await session.execute(
             delete(PublisherPage).where(PublisherPage.publisher_id == publisher.id)
         )
-        # Links of a catalogue's products are only shown if they lead to the website.
         if reads_catalogue(adapters.get(adapter_type)) and website != old_website:
-            origin = origin_of(website)
-            await editions.drop_foreign_links(
-                session,
-                publisher.id,
-                lambda link: origin is not None and on_website(parse_url(link), origin),
-            )
+            await _drop_old_links(session, publisher.id, website)
     if diff:
         await changed(session, publisher.id)
         await _audit(session, publisher.id, "update", user_id, diff)
     return publisher
+
+
+async def _drop_old_links(
+    session: AsyncSession, publisher_id: uuid.UUID, website: str | None
+) -> None:
+    """Links of a catalogue's products are only shown if they lead to the website: after
+    another one, suggestions that may hold such a link are closed and their works searched
+    again, and the links leave the editions and the last test search."""
+    # First: the review entries are locked before anything a decision updates.
+    await editions.reopen_suggestions(session, publisher_id, utcnow())
+    leads = editions.leads_to(website)
+    await editions.drop_foreign_links(session, publisher_id, leads)
+    test = await session.get(PublisherTest, publisher_id, populate_existing=True)
+    if test is not None:
+        hits = json.loads(test.hits_json)
+        for hit in hits:
+            if hit.get("link") and not leads(hit["link"]):
+                hit["link"] = None
+        test.hits_json = json.dumps(hits)
 
 
 async def delete_publisher(

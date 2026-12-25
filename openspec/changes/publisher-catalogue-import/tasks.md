@@ -14,14 +14,14 @@
 - [x] 2.5 What follows an import, and the job `publisher_file_search` for import, activation and daily run; verify with an active and an inactive publisher, more than 200 works, a running and a paused earlier job, an import during a search, an original with an edition, and additions of a confirmed product
 - [x] 2.6 Lock order: own job before the catalogue row, `delete_publisher`, `review._close` in sets; verify on PostgreSQL with two imports, a deletion and a decision at the same time, and that the audit and change entries of closed suggestions are as before
 - [x] 2.7 API types, `server/AGENTS.md` (adapters, catalogue, lock order)
-- [ ] 2.8 Another website of a publisher with a catalogue: close undecided suggestions and make their works due again, remove the old links from the last test search; verify that no old link is shown and that a plain original with a suggestion is searched again after the activation
+- [x] 2.8 Another website of a publisher with a catalogue: close undecided suggestions and make their works due again, remove the old links from the last test search; verify that no old link is shown and that a plain original with a suggestion is searched again after the activation
 
 ## 3. Client and documentation
 
-- [ ] 3.1 Publisher form and list without website, catalogue section, assignment dialog, test and activation view, texts in both languages; verify with Vitest
-- [ ] 3.2 End-to-end test: import a generated file, test, activate, accept a suggestion; verify with Playwright
-- [ ] 3.3 Manual in both languages, walkthrough, `client/AGENTS.md`, `CHANGELOG.md`, agent notes, roadmap; verify the manual's tests and build
+- [x] 3.1 Publisher form and list without website, catalogue section, assignment dialog, test and activation view, texts in both languages; verify with Vitest
+- [x] 3.2 End-to-end test: import a generated file, test, activate, accept a suggestion; verify with Playwright
+- [x] 3.3 Manual in both languages, walkthrough, `client/AGENTS.md`, `CHANGELOG.md`, agent notes, roadmap; verify the manual's tests and build
 
 ## 4. Completion
 
-- [ ] 4.1 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests
+- [x] 4.1 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests

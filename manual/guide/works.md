@@ -26,7 +26,7 @@ Each work has its **credits** – composers, lyricists and arrangers –, and ma
 
 ### Editions from publishers
 
-When a product in a publisher's catalogue has been accepted as this work, or confirmed by its ISWC or ISMN, the page lists it under **Editions**: publisher, title, order number, ISMN, instrumentation, grade, duration, the link to the publisher's product page and when that page was read. Without an edition the section is not shown.
+When a product in a publisher's catalogue has been accepted as this work, or confirmed by its ISWC or ISMN, the page lists it under **Editions**: publisher, title, order number, ISMN, instrumentation, grade, duration, the link to the publisher's product page and when that page was read (for a catalogue file: when it was imported; a link only if the file gives one). Without an edition the section is not shown.
 
 <Screenshot name="work-editions" alt="A work with an edition and the publisher search" />
 

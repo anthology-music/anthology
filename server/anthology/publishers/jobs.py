@@ -24,7 +24,7 @@ from anthology.jobs import service as jobs
 from anthology.jobs.handlers import ItemContext, ItemResult
 from anthology.jobs.models import Job, ScheduleFrequency
 from anthology.jobs.schedules import ScheduleConfig, ScheduleSpec
-from anthology.publishers import importing, searching, service
+from anthology.publishers import editions, importing, searching, service
 from anthology.publishers.adapters.base import Hit, Query
 from anthology.publishers.client import PublisherClient, cleanup, mask_url, term_parameters
 from anthology.publishers.errors import Overloaded, PublisherError, PublisherGone, Wait
@@ -138,6 +138,28 @@ class PublisherTestHandler:
         state = TestState.OK if found else TestState.NOTHING_FOUND
         return await self._finish(ctx, publisher_id, state, None, hits=hits, client=client)
 
+    async def _drop_old_links(
+        self, session: AsyncSession, publisher_id: uuid.UUID, hits: list[Hit]
+    ) -> None:
+        """The website may have changed while a catalogue was read: its links are only
+        shown if they lead to the current one. The publisher stays locked until the result
+        is stored, so that no change slips in between."""
+        if not any(hit.link for hit in hits):
+            return
+        current = (
+            await session.execute(
+                select(Publisher.website, Publisher.adapter_type)
+                .where(Publisher.id == publisher_id)
+                .with_for_update()
+            )
+        ).first()
+        if current is None or not self._access.reads_catalogue(current.adapter_type):
+            return
+        leads = editions.leads_to(current.website)
+        for hit in hits:
+            if hit.link and not leads(hit.link):
+                hit.link = None
+
     async def _requests(
         self,
         session: AsyncSession,
@@ -178,6 +200,7 @@ class PublisherTestHandler:
     ) -> ItemResult:
         access = self._access
         async with access.sessionmaker() as session, session.begin():
+            await self._drop_old_links(session, publisher_id, hits or [])
             requests = await self._requests(session, publisher_id, client)
             result = await session.execute(
                 self._own(ctx, publisher_id).values(
