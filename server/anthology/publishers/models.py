@@ -53,7 +53,7 @@ class Publisher(Base):
     website: Mapped[str] = mapped_column(String(2048))
     adapter_type: Mapped[str] = mapped_column(String(64))
     adapter_config_json: Mapped[str] = mapped_column(Text, default="{}")
-    # For profiles (change publisher-adapters-core-split); unused so far.
+    # For profiles (change publisher-profiles); unused so far.
     profile_ref: Mapped[str | None] = mapped_column(String(255))
     active: Mapped[bool] = mapped_column(Boolean, default=False)
     rate_limit_per_min: Mapped[int] = mapped_column(Integer, default=6)
