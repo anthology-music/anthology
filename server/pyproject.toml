@@ -6,22 +6,22 @@ license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "aiosqlite>=0.22.1",
-    "alembic>=1.20.0",
+    "alembic>=1.20.1",
     "argon2-cffi>=25.1.0",
     "asyncpg>=0.32.0",
     "beautifulsoup4>=4.13",
-    "cryptography>=48.0.0",
-    "fastapi>=0.143.0",
-    "httpx>=0.28.1",
-    "numpy>=2.5.4",
+    "cryptography>=51.0.1",
+    "fastapi>=0.168.3",
+    "httpx>=0.29.0",
+    "numpy>=2.5.5",
     "pillow>=12.0.0",
     "protego>=0.4",
-    "pydantic-settings>=2.15.0",
+    "pydantic-settings>=2.16.4",
     "pyjwt>=2.15.1",
-    "sqlalchemy[asyncio]>=2.1.4",
-    "tinytag>=2.3.2",
-    "tzdata>=2026.5",
-    "uvicorn[standard]>=0.54.0",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "tinytag>=2.3.3",
+    "tzdata>=2026.6",
+    "uvicorn[standard]>=0.58.0",
 ]
 
 [project.scripts]
@@ -42,11 +42,11 @@ dev = [
     "anthology-fake-raumfeld",
     "anthology-fake-source",
     "anthology-library-generator",
-    "httpx-ws>=0.9.0",
-    "pytest>=9.1.1",
-    "pytest-asyncio>=1.4.0",
+    "httpx-ws>=0.10.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
-    "ruff>=0.17.0",
+    "ruff>=0.17.8",
 ]
 
 [build-system]

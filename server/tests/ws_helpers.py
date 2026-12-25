@@ -14,6 +14,8 @@ from sqlalchemy import insert
 from anthology.users.models import Role, User
 
 TIMEOUT = 3.0
+# Browsers have no limit; the 64 KB of httpx-ws are too small for a chunk of long rows.
+MAX_MESSAGE_BYTES = 4 * 1024 * 1024
 
 
 class Ws:
@@ -76,7 +78,12 @@ async def ws_connect(app: FastAPI, path: str = "/api/v1/ws") -> AsyncIterator[Ws
     transport = ASGIWebSocketTransport(app=app)
     async with (
         AsyncClient(transport=transport, base_url="http://test") as client,
-        aconnect_ws(path, client, keepalive_ping_interval_seconds=None) as session,
+        aconnect_ws(
+            path,
+            client,
+            keepalive_ping_interval_seconds=None,
+            max_message_size_bytes=MAX_MESSAGE_BYTES,
+        ) as session,
     ):
         yield Ws(session)
 
