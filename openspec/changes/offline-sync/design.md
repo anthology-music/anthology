@@ -2,16 +2,17 @@
 
 ## Context
 
-ADR 0007: iOS background playback and durable offline storage require the native Capacitor app. The client caches metadata locally (Dexie on web, SQLite on Tauri/Capacitor). Changes `playable-delivery-format`, `signed-media-urls`, `personal-data` and `sync-protocol-details` provide format-aware transcodes, signed resumable downloads, fractional playlist keys and the global change sequence. See proposal.md for the motivation.
+ADR 0007: iOS background playback and durable offline storage require the native Capacitor app. The client caches metadata locally (Dexie). Order: the desktop app (`desktop-app`), offline content in it (this change), then the mobile apps. Changes `playable-delivery-format`, `signed-media-urls`, `personal-data` and `sync-protocol-details` provide format-aware transcodes, signed resumable downloads, fractional playlist keys and the global change sequence. See proposal.md for the motivation.
 
 ## Goals / Non-Goals
 
 **Goals:**
-- Reliable offline playback in native apps; honest best effort on the web.
+- Reliable offline playback in the installed apps.
 - Offline changes merge without data loss.
 
 **Non-Goals:**
 - Offline video (roadmap).
+- Offline content in the browser (decided by the maintainer).
 - Automatic offline content (decided: nothing automatic).
 
 ## Decisions
@@ -24,7 +25,6 @@ ADR 0007: iOS background playback and durable offline storage require the native
 
 - Tauri: app data directory, files named by `recording + variant` hash; SQLite index.
 - Capacitor: app-private storage with the same layout.
-- PWA: Origin Private File System, `navigator.storage.persist()` requested; the UI shows the best-effort notice.
 
 Shared devices: files are shared by `recording + variant`; per-user references in the local index decide visibility. A file is removed only when no user references it.
 
@@ -34,7 +34,7 @@ Before downloading, the client sums the sizes of missing items (estimates from t
 
 ### Connection detection and metered warning
 
-Capacitor: Network plugin (`connectionType`), Android's metered flag; Tauri: OS network APIs where available, otherwise treated as unmetered on desktop; web: Network Information API where available. Transfers are tagged `streaming` or `transfer`; `transfer` on a metered connection shows the warning with the estimated volume.
+Capacitor: Network plugin (`connectionType`), Android's metered flag; Tauri: OS network APIs where available, otherwise treated as unmetered on desktop. Transfers are tagged `streaming` or `transfer`; `transfer` on a metered connection shows the warning with the estimated volume.
 
 ### Offline change queue
 
@@ -46,7 +46,7 @@ On sync the client compares its `OfflineCopy.variant` with the current delivery 
 
 ### Offline search
 
-The client indexes its offline items in its local store (SQLite FTS5 on Tauri/Capacitor, a prefix and n-gram index in Dexie on the web) with the server's normalisation. A client parser for the search syntax shares its test cases with the server's parser (`search` parses on the server only). Results carry `local: true`.
+The client indexes its offline items in its local store (SQLite FTS5) with the server's normalisation. A client parser for the search syntax shares its test cases with the server's parser (`search` parses on the server only). Results carry `local: true`.
 
 ### Progressive loading
 
@@ -55,5 +55,4 @@ Offline lists are served from the local cache first (< 300 ms); sync progress is
 ## Risks / Trade-offs
 
 - [Metered detection unavailable on some platforms] → a manual "treat this network as metered" toggle.
-- [PWA storage evicted by the browser] → notice, re-download on next sync from the server-side selection.
 - [Clock skew of offline timestamps] → server clamps timestamps to "not in the future" and records the device clock offset from `hello`.

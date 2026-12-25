@@ -116,6 +116,7 @@ red check does not prevent a merge):
 - `server checks`
 - `tagger checks`
 - `client checks`
+- `desktop checks`
 - `license checks`
 - `image checks`
 - `manual checks`

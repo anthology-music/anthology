@@ -8,7 +8,7 @@ The users spec stores an offline limit and a Wi-Fi-only setting per user and dev
 
 - New domain `offline`:
   - Users explicitly mark albums and playlists for offline use; nothing is taken offline automatically.
-  - Native apps (Tauri, Capacitor) store offline copies reliably; the PWA stores them best-effort within the browser's storage.
+  - The installed apps (Tauri first, then Capacitor) store offline copies reliably; the browser offers no offline content (decided by the maintainer: a browser may delete it at any time).
   - Separate **offline bitrate** per user and device (default: the device's streaming bitrate).
   - Offline limit per user and device; explicitly marked content is never removed automatically – when the limit is reached the user is warned.
   - Wi-Fi-only sync; downloads resume after interruption.
@@ -32,6 +32,7 @@ The users spec stores an offline limit and a Wi-Fi-only setting per user and dev
 
 ## Impact
 
+- **Depends on:** `desktop-app`; the mobile apps follow in a change of their own. Design and tasks are revised once the desktop app exists.
 - **Domains:** offline (new), users; uses transcoding (format-aware delivery), personal-data, sync-protocol, signed media URLs.
 - **Data model:** `UserDeviceSettings.offlineBitrate`; `OfflineSelection` (user, device, album or playlist); `OfflineCopy` references the delivered variant and recording. Migration only once the schema exists.
 - **Docs:** domain table in AGENTS.md and `openspec/config.yaml`; data model.

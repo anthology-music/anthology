@@ -141,6 +141,10 @@ _Last updated: 2026-12-25_
   ADR 0024: client in `core/language_model.py`, adapter `language_model`,
   `tools/fake-language-model`, client, manual). It has never run against a real model: the trial
   by hand with one self-hosted and one hosted model is open (`docs/acceptance/checklist.md`, A5).
+- **Desktop app** (change `desktop-app`, three pull requests; no release between the first and
+  the third): the first (proof: CORS, bare shell, `tools/desktop-check`, workflow `desktop`,
+  licenses of the crates, ADR 0025) passes on Linux, Windows and macOS.
+  The maintainer adds `desktop checks` to the required checks.
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).
   `effective-quality-duplicate-checks` covers CD import and sources only; it waits for them.
 
@@ -155,6 +159,10 @@ _Last updated: 2026-12-25_
 
 ## Notes and pitfalls
 
+- The dev box delegates only the `pids` cgroup, so `podman --memory` fails; limit cargo with
+  `CARGO_BUILD_JOBS`.
+- Web engines treat loopback as secure: what concerns plain HTTP from the desktop app has to be
+  tried against another address (`tools/desktop-check` takes the computer's LAN address).
 - `.claude/CLAUDE.md` and `*.local.md` are git-ignored and private; never reference them.
 - If `openspec` is not on the `PATH`, run it as `npx -y @fission-ai/openspec@latest …`.
 - On PostgreSQL a change committed just before a subscription is numbered after it, so the

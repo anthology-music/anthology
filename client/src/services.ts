@@ -1,6 +1,7 @@
 import { createApi, type Api } from '@/api/client';
 import { playableFormats } from '@/features/playback/formats';
 import { AuthSession } from '@/features/users/session';
+import { platform } from '@/platform/platform';
 import { browserStorage } from '@/platform/storage';
 import { SyncCache } from '@/sync/cache';
 import { SyncClient } from '@/sync/client';
@@ -31,7 +32,8 @@ let formats: string[] | null = null;
 
 export function getServices(): Services {
   if (!services) {
-    const session = new AuthSession(browserStorage);
+    const baseUrl = platform().serverBase();
+    const session = new AuthSession(browserStorage, { baseUrl });
     const connection = new SyncConnection({
       url: websocketUrl(),
       tokens: session,
@@ -41,7 +43,7 @@ export function getServices(): Services {
     const cache = typeof indexedDB === 'undefined' ? null : new SyncCache();
     const sync = new SyncClient(connection, cache, () => session.state.user?.id ?? 'anonymous');
     connectSyncToSession(session, sync);
-    services = { session, api: createApi(session), sync };
+    services = { session, api: createApi(session, { baseUrl }), sync };
   }
   return services;
 }

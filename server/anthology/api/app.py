@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from anthology import __version__
 from anthology.api import about, health
+from anthology.api.cors import AppsFastAPI
 from anthology.api.web import mount_web
 from anthology.core import language_model
 from anthology.core.blobs import FileBlobStore
@@ -263,7 +264,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await tagger.aclose()
             await engine.dispose()
 
-    app = FastAPI(title="Anthology", version=__version__, lifespan=lifespan)
+    app = AppsFastAPI(title="Anthology", version=__version__, lifespan=lifespan)
     app.state.review_handlers = _review_handlers()
     app.state.publisher_adapters, app.state.publisher_plugins = load_publisher_adapters(
         settings.plugins_path

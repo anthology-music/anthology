@@ -27,6 +27,16 @@ def package(name: str, license_: str):
         ("AGPL-3.0", True),
         ("GNU General Public License v2 (GPLv2)", True),
         ("UNKNOWN", True),
+        # A choice needs one acceptable alternative, a combination all of its parts.
+        ("MIT OR LGPL-2.1", False),
+        ("MIT OR Apache-2.0 OR LGPL-2.1-or-later", False),
+        ("(MIT OR GPL-2.0-only) AND Unicode-3.0", False),
+        ("Apache-2.0 WITH LLVM-exception OR MIT", False),
+        ("GPL-2.0-only OR LGPL-2.1-only", True),
+        ("MIT AND GPL-3.0-only", True),
+        ("(MIT OR Apache-2.0) AND LGPL-2.1", True),
+        ("GPL-2.0-only WITH Classpath-exception-2.0", True),
+        ("UNKNOWN (license file)", True),
     ],
 )
 def test_copyleft_and_unknown_licenses_are_refused(license_: str, refused: bool) -> None:
@@ -59,3 +69,71 @@ def test_the_repository_file_is_current() -> None:
     if not (TOOL.parents[2] / "node_modules").is_dir():
         pytest.skip("the client's packages are not installed")
     assert tool.main(["--check"]) == 0
+
+
+def test_crates_are_the_linked_ones_of_the_app(tmp_path: Path) -> None:
+    def crate(name: str, license_: str | None) -> dict:
+        manifest = str(tmp_path / name / "Cargo.toml")
+        return {
+            "id": name,
+            "name": name,
+            "version": "1.0",
+            "license": license_,
+            "manifest_path": manifest,
+        }
+
+    def node(name: str, **kinds: str | None) -> dict:
+        deps = [{"pkg": pkg, "dep_kinds": [{"kind": kind}]} for pkg, kind in kinds.items()]
+        return {"id": name, "deps": deps}
+
+    data = {
+        "packages": [
+            crate("app", "MIT"),
+            crate("linked", "MIT / Apache-2.0"),
+            crate("below", None),
+            crate("builder", "GPL-3.0"),
+            crate("tester", "GPL-3.0"),
+        ],
+        "resolve": {
+            "root": "app",
+            "nodes": [
+                node("app", linked=None, builder="build", tester="dev"),
+                node("linked", below=None),
+                node("below"),
+                node("builder"),
+                node("tester"),
+            ],
+        },
+    }
+
+    found = {package.name: package.license for package in tool.crates(data)}
+
+    assert found == {"linked": "MIT OR Apache-2.0", "below": "UNKNOWN"}
+
+
+def test_without_rust_the_other_sections_are_still_checked(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    file = tmp_path / "THIRD_PARTY_LICENSES.md"
+    server, client = [package("fastapi", "MIT")], [package("vue", "MIT")]
+    text = "".join(
+        f"<!-- generated:{name}:start -->\n{body}\n<!-- generated:{name}:end -->\n"
+        for name, body in (
+            ("server", tool.table(server)),
+            ("client", tool.table(client)),
+            ("desktop", "kept"),
+        )
+    )
+    file.write_text(text, encoding="utf-8")
+    monkeypatch.setattr(tool, "FILE", file)
+    monkeypatch.setattr(tool, "server_packages", lambda: server)
+    monkeypatch.setattr(tool, "client_packages", lambda: client)
+    monkeypatch.setattr(tool.shutil, "which", lambda _name: None)
+
+    assert tool.main(["--check"]) == 0
+    assert "not checked" in capsys.readouterr().err
+    assert tool.main(["--check", "--require-desktop"]) == 1
+    assert file.read_text(encoding="utf-8") == text
+    # A change of the other sections is still noticed.
+    monkeypatch.setattr(tool, "server_packages", lambda: [package("fastapi", "GPL-3.0")])
+    assert tool.main(["--check"]) == 1

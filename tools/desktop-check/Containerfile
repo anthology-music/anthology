@@ -1,0 +1,16 @@
+# Builds and checks the desktop app on Linux: Ubuntu 22.04 for its older glibc (the packages of a
+# release are built in it too). CI and contributors use the same image, see linux.sh.
+FROM docker.io/library/ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      build-essential ca-certificates curl file openssl python3 xauth xvfb \
+      libwebkit2gtk-4.1-dev librsvg2-dev libssl-dev \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY --from=docker.io/library/node:22-bookworm-slim /usr/local/ /usr/local/
+COPY --from=docker.io/library/rust:1.100.1-slim-bookworm /usr/local/rustup /usr/local/rustup
+COPY --from=docker.io/library/rust:1.100.1-slim-bookworm /usr/local/cargo /usr/local/cargo
+ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/cargo/bin:$PATH
+RUN rustup component add clippy rustfmt \
+ && npm install -g pnpm@12.11.2
