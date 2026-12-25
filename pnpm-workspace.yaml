@@ -19,3 +19,9 @@ overrides:
   # js-beautify (Vue Test Utils) and typescript-eslint.
   glob@13: ^14.0.6
   minimatch@10: ^11.0.10
+
+# jsdom 31.3 moved a file that Vitest reads (tests that upload files need it). Fixed in Vitest by
+# https://github.com/vitest-dev/vitest/pull/12353, not released yet: remove the patch with that
+# update, renew it (`pnpm patch`) for any earlier one (issue #92).
+patchedDependencies:
+  vitest@5.1.2: patches/vitest@5.1.2.patch

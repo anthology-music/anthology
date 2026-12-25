@@ -37,6 +37,7 @@ jobs:
             client/package.json
             package.json
             pnpm-lock.yaml
+            patches/**
             packages/**/package.json
             tools/licenses/**
             tools/release/**

@@ -42,6 +42,7 @@ jobs:
             package.json
             pnpm-lock.yaml
             pnpm-workspace.yaml
+            patches/**
             docs/design/tokens.css
             deploy/**
             tools/fake-publisher/**

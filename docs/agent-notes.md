@@ -152,6 +152,8 @@ _Last updated: 2026-12-25_
   `podman run -d --rm --network host --init mcr.microsoft.com/playwright:v<version>-noble
   npx -y playwright@<version> run-server --port 3333 --host 127.0.0.1`, then run the E2E tests
   with `PW_TEST_CONNECT_WS_ENDPOINT=ws://127.0.0.1:3333/` (version = `@playwright/test`).
+- `patches/` holds a pnpm patch for one exact Vitest version (reason in `pnpm-workspace.yaml`, issue #92). An
+  update of Vitest fails to install until the patch is removed or renewed.
 - The E2E demo-list test jumps to row 250,000; keep `ANTHOLOGY_E2E_DEMO_ROWS` at its default.
 - SQLite "database is locked" in tests: a task cancelled during a write leaves the database locked
   after its connection is closed (in a thread of its own), until its last statement is

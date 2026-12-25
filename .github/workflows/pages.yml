@@ -34,6 +34,7 @@ jobs:
             docs/architecture/source-service-api.md
             tools/fake-publisher/**
             pnpm-lock.yaml
+            patches/**
             .github/workflows/pages.yml
             .github/actions/**
 
