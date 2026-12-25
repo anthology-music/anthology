@@ -169,7 +169,7 @@ overrides:
   minimatch@10: ^11.0.10
 
 patchedDependencies:
-  vitest@5.1.2: 9b88470ffa938daa59c7873fd02be7767ae663e8c846b746093942df1e7f5e59
+  vitest@5.1.2: 5eeb5139476550987ef3dd2013e7b9eb928058738cc8f923ec282381e30f9fbe
 
 importers:
 
@@ -267,7 +267,7 @@ importers:
         version: 8.76.0(eslint@10.17.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(patch_hash=9b88470ffa938daa59c7873fd02be7767ae663e8c846b746093942df1e7f5e59)(@types/node@22.20.8)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4))
+        version: 5.1.2(patch_hash=5eeb5139476550987ef3dd2013e7b9eb928058738cc8f923ec282381e30f9fbe)(@types/node@22.20.8)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4))
       vue-tsc:
         specifier: ^3.4.3
         version: 3.4.3(typescript@5.9.3)
@@ -4572,7 +4572,7 @@ snapshots:
       obug: 3.0.0
       std-env: 4.3.0
       tinyrainbow: 3.2.1
-      vitest: 5.1.2(patch_hash=9b88470ffa938daa59c7873fd02be7767ae663e8c846b746093942df1e7f5e59)(@types/node@22.20.8)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4))
+      vitest: 5.1.2(patch_hash=5eeb5139476550987ef3dd2013e7b9eb928058738cc8f923ec282381e30f9fbe)(@types/node@22.20.8)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4))
 
   '@vitest/istanbul-lib-coverage@2.2.0': {}
 
@@ -6397,7 +6397,7 @@ snapshots:
       - universal-cookie
       - yaml
 
-  vitest@5.1.2(patch_hash=9b88470ffa938daa59c7873fd02be7767ae663e8c846b746093942df1e7f5e59)(@types/node@22.20.8)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)):
+  vitest@5.1.2(patch_hash=5eeb5139476550987ef3dd2013e7b9eb928058738cc8f923ec282381e30f9fbe)(@types/node@22.20.8)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0(@noble/hashes@1.8.0))(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)):
     dependencies:
       '@types/chai': 5.2.3
       '@vitest/mocker': 5.1.2(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4))

@@ -20,8 +20,8 @@ overrides:
   glob@13: ^14.0.6
   minimatch@10: ^11.0.10
 
-# Vitest looks for a file that jsdom 31.3 renamed (tests that upload files need it). With a Vitest
-# that finds `webidl2js-internals.js` itself, remove the patch; otherwise renew it (`pnpm patch`).
-# https://github.com/anthology-music/anthology/issues/92
+# jsdom 31.3 moved a file that Vitest reads (tests that upload files need it). Fixed in Vitest by
+# https://github.com/vitest-dev/vitest/pull/12353, not released yet: remove the patch with that
+# update, renew it (`pnpm patch`) for any earlier one (issue #92).
 patchedDependencies:
   vitest@5.1.2: patches/vitest@5.1.2.patch
