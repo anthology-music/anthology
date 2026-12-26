@@ -145,11 +145,11 @@ _Last updated: 2026-12-26_
   store, tray, packages for Linux, Windows and macOS in every release). Its check by hand on the
   three systems is open (`docs/acceptance/checklist.md`, A6), above all on Windows and macOS.
 - **Delivery of the apps through the server** (change `app-delivery`, agreed by the maintainer):
-  pull request 1 of 3 (signing, ADR 0026; native update and link) is implemented, its proof in CI
-  (1.4) is not ticked yet; pull request 2 (server module `client_apps`, page "Apps", manual) is
-  implemented; pull request 3 (sign-in codes, "Connect app", updates in the app, roadmap,
-  acceptance checklist) is open. The change should be
-  done before the first release with the app, or its first users have to update by hand. Decided with the maintainer: a mobile app for Android only, none for iPhone or iPad.
+  pull request 1 of 3 (signing, ADR 0026; native update and link, proven in CI) and 2 (server
+  module `client_apps`, page "Apps", manual) are implemented; 3 (sign-in codes, "Connect app",
+  updates in the app) is next. It should be done before the first release with the app, or its
+  first users have to update by hand. Decided by the maintainer: Android is the only mobile app,
+  and macOS may ask for the password after each update of the app (no paid certificate).
   **The maintainer still has to create the release key** (`docs/releasing.md`, Once per
   repository): until then `RELEASE_KEY` and the app's `pubkey` are empty and every tag stops.
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).

@@ -10,12 +10,12 @@
 
 ## 2. Pull request 2: server and web client
 
-- [ ] 2.1 Module `client_apps` with verification of list and files; verify against fixtures signed by Tauri's CLI and a signer in Python: valid, wrong key, old algorithm, changed file or comment, wrong size, other version, unsafe file name
-- [ ] 2.2 Table `app_packages` with migration, job `client_apps.fetch`, both folders and their clean-up, settings; verify against a fake release server: success, broken connection, missing release, redirect to a foreign host, too large, no space, switched off, files by hand untouched, two requests at once (PostgreSQL), paused and cancelled job, emptied cache, job of an older version, pause after a failure, no request without a user's action
-- [ ] 2.3 Release version for `/health`, API with signed downloads and the update answer (204, 409, address below the given origin), `pnpm api-types`, `docs/architecture/data-model.puml`; verify with API tests, also without a sign-in and for `edge` and candidates
-- [ ] 2.4 `ANTHOLOGY_TLS_CA_FILE`; verify with tests for an authority, every form of private key, several certificates, no authority, an expired one
-- [ ] 2.5 Page "Apps"; verify with Vitest per system (also Android, iPhone, iPad and unknown) and state, and with an end-to-end test over a fake release server injected into the app factory; correct the comment on listeners in `JobsView.vue`
-- [ ] 2.6 Mounts in `deploy/` (Compose and Quadlet) and `docs/install.md`; manual in both languages (getting the app, folder by hand, certificate per system, Let's Encrypt), walkthrough, `CHANGELOG.md`, domain table and `openspec/config.yaml` (`client_apps`), agent notes
+- [x] 2.1 Module `client_apps` with verification of list and files; verify against fixtures signed by Tauri's CLI and a signer in Python: valid, wrong key, old algorithm, changed file or comment, wrong size, other version, unsafe file name
+- [x] 2.2 Table `app_packages` with migration, job `client_apps.fetch`, both folders and their clean-up, settings; verify against a fake release server: success, broken connection, missing release, redirect to a foreign host, too large, no space, switched off, files by hand untouched, two requests at once (PostgreSQL), paused and cancelled job, emptied cache, job of an older version, pause after a failure, no request without a user's action
+- [x] 2.3 Release version for `/health`, API with signed downloads and the update answer (204, 409, address below the given origin), `pnpm api-types`, `docs/architecture/data-model.puml`; verify with API tests, also without a sign-in and for `edge` and candidates
+- [x] 2.4 `ANTHOLOGY_TLS_CA_FILE`; verify with tests for an authority, every form of private key, several certificates, no authority, an expired one
+- [x] 2.5 Page "Apps"; verify with Vitest per system (also Android, iPhone, iPad and unknown) and state, and with an end-to-end test over a fake release server injected into the app factory; correct the comment on listeners in `JobsView.vue`
+- [x] 2.6 Mounts in `deploy/` (Compose and Quadlet) and `docs/install.md`; manual in both languages (getting the app, folder by hand, certificate per system, Let's Encrypt), walkthrough, `CHANGELOG.md`, domain table and `openspec/config.yaml` (`client_apps`), agent notes
 
 ## 3. Pull request 3: app
 
