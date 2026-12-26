@@ -2,12 +2,15 @@
 # What concerns the Cargo feature `proof` on Linux (change app-delivery). `lint` is clippy with the
 # feature, `build` in the image of the Containerfile makes a
 # .deb with the Cargo feature `proof`, never one of a release; `link` in a throwaway Debian
-# container installs it and lets the system open links, see proof.py.
+# container installs it and lets the system open links, see proof.py; `play` installs it in a
+# throwaway Debian or Ubuntu container and lets it play from its file service, see play.py.
 #
 #   podman run --rm --security-opt label=disable -v "$PWD:/work" … anthology-desktop \
 #     /work/tools/desktop-check/proof.sh build          (mounts as for linux.sh)
 #   podman run --rm --security-opt label=disable -v "$PWD:/work:ro" docker.io/library/debian:13 \
 #     sh /work/tools/desktop-check/proof.sh link
+#   podman run --rm --security-opt label=disable -v "$PWD:/work:ro" docker.io/library/debian:13 \
+#     sh /work/tools/desktop-check/proof.sh play
 set -eu
 
 if [ ! -f /run/.containerenv ] && [ ! -f /.dockerenv ]; then
@@ -43,8 +46,28 @@ link)
   dbus-run-session -- xvfb-run -a python3 "$(dirname "$0")/proof.py" link \
     --app /usr/bin/anthology --on-throwaway-machine
   ;;
+play)
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update
+  # The package as a user installs it, with what it recommends and what WebKitGTK recommends:
+  # among it the decoder of AAC (gstreamer1.0-libav), which the package does not depend on.
+  apt-get install -y \
+    "$(dirname "$0")"/../../client/src-tauri/target/release/bundle/deb/*.deb
+  # A desktop with GNOME's proxy settings, a sound server and the maker of the media.
+  apt-get install -y --no-install-recommends dbus dbus-x11 dconf-gsettings-backend ffmpeg \
+    gsettings-desktop-schemas libglib2.0-bin procps pulseaudio pulseaudio-utils python3 xauth xvfb
+  # The container has no user session of its own.
+  session="$(mktemp -d)"
+  export XDG_RUNTIME_DIR="$session/runtime" XDG_DATA_HOME="$session/data"
+  mkdir -m 700 "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME"
+  xvfb-run -a dbus-run-session -- sh -eu -c '
+    pulseaudio --start --exit-idle-time=-1
+    pactl load-module module-null-sink >/dev/null
+    exec python3 "$1/play.py" --app /usr/bin/anthology --on-throwaway-machine
+  ' sh "$(cd "$(dirname "$0")" && pwd)"
+  ;;
 *)
-  echo "usage: proof.sh lint|build|link" >&2
+  echo "usage: proof.sh lint|build|link|play" >&2
   exit 2
   ;;
 esac

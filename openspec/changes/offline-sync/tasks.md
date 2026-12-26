@@ -1,23 +1,33 @@
 # Tasks
 
-## 1. Documentation and data model
+## 1. Native file store and file service (pull request "native")
 
-- [x] 1.1 Add `offline` to the domain table in AGENTS.md and the domain list in `openspec/config.yaml`; add offline video to `docs/roadmap.md`; verify all three files
-- [x] 1.2 Update `docs/architecture/data-model.puml`: `UserDeviceSettings.offlineBitrate`, `OfflineSelection`, `OfflineCopy` with variant and size; verify the diagram renders without errors on the PlantUML server
+- [ ] 1.1 Build the file service and prove in `tools/desktop-check` that the installed app plays and seeks in a FLAC, an MP3 and an M4A file and shows a cover from it on Linux, Windows and macOS, also with a proxy configured in the system; stop and revise the design if one of them fails. Write ADR 0027
+- [x] 1.2 Test the service in Rust: ranges, wrong secret, wrong host, other methods, names outside the pattern, bound to the loopback address only
+- [ ] 1.3 Build the file store with its commands: resuming with entity tag, completeness, free space, cancelling, lists of keys per account, removing, outbox file, clearing at a change of the server and at the next start; verify with Rust tests against a local server, including the answers 200, 206 and 416, a broken connection, an answer without a length, a full disk (settable minimum of free space) and the files of a second account
+- [ ] 1.4 Update `THIRD_PARTY_LICENSES.md` and `client/AGENTS.md` (which expects SQLite for offline content)
+- [ ] 1.5 Add the ability `offlineFiles` to `client/src/platform/` (absent in the web client); verify with unit tests and that the web build contains none of it
 
-## 2. Server
+## 2. Server (pull request "server")
 
-- [ ] 2.1 Create `server/anthology/offline/` with offline selections and copy reports; verify with API tests for marking, unmarking and listing per user and device
-- [ ] 2.2 Accept queued offline changes with original timestamps (history, favorites last-writer-wins, playlist merges); verify with tests for each kind including clock clamping
+- [ ] 2.1 Migration 0034, models and the updated `docs/architecture/data-model.puml` (`OfflineSelection` becomes `OfflineMark`, `OfflineCopy` is removed, `FavoriteState` is new); verify the migration on SQLite and PostgreSQL
+- [ ] 2.2 Move the delivery of a track (decision, address, file key) into `playback/delivery.py`, use it in the route and in the zone player, and return the key from `/playback/urls`; verify with the existing tests plus the key
+- [ ] 2.3 Module `offline`: marks, their stream, their tracks and preparing files; verify with tests per scenario, including access to playlists, deleted targets, the refused web client, the offline bitrate, a change between two pages, `known` after a replaced original, another quality, other formats and a corrected title, two devices of one account, and with 10,000 entries without `OFFSET`; name the feature in `/health`
+- [ ] 2.4 Low priority for transcodes of offline use; verify with tests for a listener next to a full background queue, for a listener who wants a waiting transcode, and with two `Transcoder` instances; say in `docs/install.md` that one slot leaves no room for listeners
+- [ ] 2.5 Queue takeover in `playback`; verify with tests for order, repeated tracks, missing tracks, position, the counted play and a controlled zone
+- [ ] 2.6 Plays and favorite changes with their time in `personal_data`; verify with tests for repeated requests, a play already counted by the queue, wrong clocks, deleted tracks, and favorite changes that arrive out of order or after the retention of the change log
+- [ ] 2.7 Generate the API types; update `docs/architecture/sync-protocol.md`, `docs/architecture/search-syntax.md` (which promises the full syntax offline) and `server/AGENTS.md`
 
-## 3. Client
+## 3. Client (pull request "client", after 1 and 2)
 
-- [ ] 3.1 Implement the offline storage layer for the desktop app with shared files per recording and variant and per-user references; verify with tests that a file is removed only when unreferenced
-- [ ] 3.2 Implement the sync engine with offline bitrate, limit check and warning, Wi-Fi-only rule, metered warning for transfers, resumable downloads and renewal; verify with tests using fake network states and a fake server
-- [ ] 3.3 Implement the offline change outbox; verify with a test that offline plays appear with original times after reconnect
-- [ ] 3.4 Create `client/src/features/offline/` UI (mark/unmark, storage usage, warnings); verify with component tests
-- [ ] 3.5 Implement offline search over the offline items with a client parser sharing the server parser's test cases and local-only marking; verify with a test that offline results are returned without a connection
+- [ ] 3.1 Index and sync: runs, renewal, limit, free space, several accounts; verify with unit tests using a fake server and fake files, and that the first rows of an offline list of 10,000 tracks appear within 300 ms
+- [ ] 3.2 Connection state, guard, navigation and notice; verify with unit tests for start and loss, addresses without an answer, foreign answers, and that a refusing server does not lead there
+- [ ] 3.3 Player with two kinds of queue, own files while connected, loss and return; verify with unit tests with the fake audio for the orders of events at the return: old state before the takeover, state before its answer, late old state, a skip, the end of a track or the counting threshold during the request, a local skip in an outage too short for the offline mode, a controlled zone, a deleted current track, a session that returns after a start without a connection
+- [ ] 3.4 Outbox for plays and favorites; verify with unit tests, including a change of the account
+- [ ] 3.5 Interface: action on albums and playlists, page "Offline" with states and search, settings (quality, limit, used space, removing), warnings when changing the server (form and link) and when signing out without a connection; verify with component tests
+- [ ] 3.6 Extend the WebDriver test of the desktop app: mark an album, stop the server, restart the app, play the album, start the server, see the play in the history and the queue on the server. With a proxy that can break off, name the scenarios whose logic is native there: a broken download goes on, a changed file starts again, a closed app goes on, a nearly full disk stops
+- [ ] 3.7 Manual in both languages, walkthrough, `docs/roadmap.md`, `docs/acceptance/checklist.md` (A6), `docs/agent-notes.md`, CHANGELOG
 
 ## Workflow follow-up
 
-- Archive the change after review and verify `openspec validate --all --strict` passes.
+- Archive the change with the last pull request and verify `openspec validate --all --strict` and the traceability check.

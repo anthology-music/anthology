@@ -13,8 +13,12 @@ tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
 gethostname = "1"
-# Only to tell an answer that is not HTTP from no answer.
-hyper = "1"
+# The secret of the file service.
+getrandom = "0.3"
+# The file service of the offline content (ADR 0027), and to tell an answer that is not HTTP
+# from no answer.
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 # The one trait and error type of the three credential stores below.
 keyring-core = "1"
 percent-encoding = "2"
@@ -32,6 +36,7 @@ tauri = { version = "2.13", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
+tokio = { version = "1", features = ["fs", "io-util", "net", "rt", "time"] }
 # Without features of its own: TLS and the certificate verifier come from `reqwest` above.
 # Read before raising the minor version: `src/update.rs` relies on what it refuses.
 tauri-plugin-updater = { version = "~2.14", default-features = false, features = [
