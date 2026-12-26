@@ -11,8 +11,10 @@ with a key made for this run, whose public half both builds carry. The server an
 Anthology, over HTTPS with an authority added to the system's trust store. The installed older
 app keeps a test value in the credential store, refuses a wrong signature, an older package
 under the newer number, a signature without a version and a download from another origin, then
-replaces itself, starts again and must still read the value. ``TAURI_SIGNING_PRIVATE_KEY`` (and
-its password) is that throwaway key; ``TAURI_PROOF_OTHER_KEY`` a second one, without password.
+replaces itself, starts again and must still read the value; on macOS the system asks a question
+first, which nobody answers here, so there the value must still be in place.
+``TAURI_SIGNING_PRIVATE_KEY`` (and its password) is that throwaway key;
+``TAURI_PROOF_OTHER_KEY`` a second one, without password.
 
 ``link``: the system opens ``anthology://`` links, with the app not running and running.
 
@@ -42,6 +44,9 @@ import check
 
 # A start, the update and the next start of a slow runner.
 TIMEOUT = 180
+# Where the app keeps the test value on macOS (credentials.rs, proof.rs).
+KEYCHAIN_SERVICE = "io.github.anthology-music.anthology"
+KEYCHAIN_ACCOUNT = "https://proof.anthology.invalid"
 # An answer to one question of the credential store or the server.
 STEP = 90
 
@@ -222,6 +227,24 @@ def refusals(options: argparse.Namespace, server: UpdateServer, other: UpdateSer
     ]
 
 
+def keychain_asks(report: Report, read: Callable[[dict], bool], value: str) -> None:
+    """To macOS every build without a paid certificate is another program: before the new one may
+    read the value, the system asks the user, and nobody answers here. The value has to be there
+    still, and the app must not have taken it for missing."""
+    time.sleep(10)
+    entry = ["-s", KEYCHAIN_SERVICE, "-a", KEYCHAIN_ACCOUNT]
+    found = subprocess.run(["security", "find-generic-password", *entry], capture_output=True)  # noqa: S603, S607
+    if found.returncode:
+        raise Proof("the value is no longer in the keychain after the update")
+    answers = [line for line in report.lines() if read(line)]
+    if any(line["value"] != value for line in answers):
+        raise Proof(f"the new version read something else: {answers}")
+    asking = subprocess.run(["pgrep", "-x", "SecurityAgent"], capture_output=True)  # noqa: S607
+    print("the new version started; the value is still in the keychain")
+    print("read without a question" if answers else "the new version waits for the keychain")
+    print(f"the system shows a question: {asking.returncode == 0}")
+
+
 def update(options: argparse.Namespace, folder: Path) -> None:
     address = check.lan_address()
     name = f"Anthology desktop proof {secrets.token_hex(4)}"
@@ -272,11 +295,12 @@ def update(options: argparse.Namespace, folder: Path) -> None:
                 "the start of the update",
                 lambda line: line["event"] == "update" and line["result"] == "installing",
             )
-            secret = report.wait(
-                f"the value read by {new} after its restart",
-                lambda line: line["event"] == "secret" and line["version"] == new,
-                TIMEOUT,
-            )
+            of_new = lambda event: lambda line: line["event"] == event and line["version"] == new  # noqa: E731
+            report.wait(f"the start of {new}", of_new("start"), TIMEOUT)
+            if sys.platform == "darwin":
+                keychain_asks(report, of_new("secret"), value)
+                return
+            secret = report.wait(f"the value read by {new} after its restart", of_new("secret"))
             if secret["value"] != value:
                 raise Proof(f"{new} cannot read the value of {old}: {secret}")
             answer = report.wait(

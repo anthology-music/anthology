@@ -6,7 +6,7 @@ Rules for the Vue client. The root `AGENTS.md` applies as well.
 
 - **Vue 3** with `<script setup lang="ts">` and the Composition API, **TypeScript** strict.
 - **Quasar** (UI, PWA, build modes), **Pinia** (state), **Vue Router**, **vue-i18n** (German default, English).
-- Desktop: **Tauri 2** (`src-tauri/`, ADR 0025). Mobile: **Capacitor** (`src-capacitor/`). Native code in `src-tauri/` uses only permissively licensed crates, and MPL-2.0 ones unchanged (ADR 0025; CD ripping: ADR 0018).
+- Desktop: **Tauri 2** (`src-tauri/`, ADR 0025). Mobile: **Capacitor** (`src-capacitor/`), Android only. Native code in `src-tauri/` uses only permissively licensed crates, and MPL-2.0 ones unchanged (ADR 0025; CD ripping: ADR 0018).
 - Sheet music: **Verovio** (LGPL-3.0) is loaded as a separate, unmodified, lazily loaded asset – never import it into application chunks (ADR 0014).
 - Lists: the in-house `src/components/VirtualList.vue` on a subscription – never `QVirtualScroll` or other virtualizers for server lists: browsers cap element heights (Firefox ≈ 17.9 million px), so the list compresses its scroll area. Give its container a bounded height.
 - Local cache: **Dexie** (IndexedDB) on web and desktop; SQLite comes with offline content.

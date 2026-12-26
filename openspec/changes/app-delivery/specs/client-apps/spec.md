@@ -84,6 +84,11 @@ When the app is older than the server, it SHALL offer the server's version, SHAL
 #### Scenario: Server was updated
 - **WHEN** an older app on Windows or macOS connects over HTTPS and the user agrees to the update
 - **THEN** the app installs the server's version, restarts and the user is still signed in
+- **AND** on macOS the app has said before that the system will ask for access to the stored sign-in
+
+#### Scenario: Access to the sign-in refused after an update
+- **WHEN** the user refuses the system's question for the stored sign-in after an update on macOS
+- **THEN** the app asks for a new sign-in to the same server and stays usable
 
 #### Scenario: App too old for the server's protocol
 - **WHEN** the server refuses the protocol of an older app

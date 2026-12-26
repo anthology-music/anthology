@@ -9,12 +9,12 @@ With the change `desktop-app`, users have to find the right package on GitHub, i
 - **Getting the app:** signed-in users find a section "Apps" in the settings of the web client. It recognises the system and offers the package of exactly the server's version.
 - **Where packages come from:** the server fetches them from the project's GitHub release when someone first asks for them, verifies their signature and keeps them. Operators without internet access put the files into a folder; operators can switch the fetching off.
 - **Connecting:** a button "Connect app" opens the installed app and hands over the server's address and a one-time code. After a confirmation in the app the user is signed in, without typing address or password.
-- **Updates:** after an update of the server the app offers to update itself from this server. It never does so without asking. On Linux, and for servers without HTTPS, it offers the new package for download instead.
+- **Updates:** after an update of the server the app offers to update itself from this server. It never does so without asking. On Linux, and for servers without HTTPS, it offers the new package for download instead. On macOS the system asks for the user's password once after each update, before the new version may use the stored sign-in.
 - **Own certificates:** operators with an authority of their own can offer its certificate for download, with its fingerprint to compare. Installing it stays a step of the user in the operating system.
 - **Signed packages:** every update and the list of all packages are signed with a key of the project. The maintainer creates it once and stores it as a secret; no paid certificate is involved.
 - GitHub releases stay a second way to get the packages.
 
-Not part of this change: the mobile apps themselves (their change adds the Android package to the same page and a store link for iOS), paid certificates of Microsoft and Apple, updates without asking, packages for builds of `main`.
+Not part of this change: the mobile apps themselves (their change adds the Android package to the same page; there will be no app for iPhone and iPad), paid certificates of Microsoft and Apple, updates without asking, packages for builds of `main`.
 
 ## Capabilities
 

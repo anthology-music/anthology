@@ -48,5 +48,7 @@ their computers, and the project has no paid certificates of Microsoft or Apple.
   or GitHub), and is replaced the same way.
 - Without the maintainer's key no version can be released; builds of `main` and pull requests do
   not need it.
+- On macOS the system asks for the user's password after each update before the new version may
+  use the stored sign-in: without a certificate of Apple every build is another program to it.
 - Windows and macOS still warn about packages without a paid certificate when a user installs
   them by hand.
