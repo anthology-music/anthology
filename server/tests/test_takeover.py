@@ -130,11 +130,11 @@ async def test_a_zone_is_let_go_and_plays_on(app: FastAPI, client: AsyncClient) 
     data = await _library(app)
     async with app.state.sessionmaker() as session, session.begin():
         system = OutputSystem(
-            adapter="raumfeld",
+            # Unknown to the app, whose own zone player would otherwise change the queue.
+            adapter="none",
             address="192.0.2.1",
             origin=SystemOrigin.MANUAL,
-            # Not online: the app's own zone player would try to play the track, which has no file.
-            state=SystemState.UNREACHABLE,
+            state=SystemState.ONLINE,
         )
         session.add(system)
         await session.flush()
