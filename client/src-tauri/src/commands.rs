@@ -22,7 +22,12 @@ use crate::{
     lifecycle,
     link::{self, ConnectLink},
     net::Net,
-    server_check::{self, Checked},
+    offline::{
+        self,
+        store::{Files, List, Space, Store},
+        Offline,
+    },
+    server_check::{self, Checked, Outcome},
     tray::{Entries, Labels},
     update::{self, Blocked, Fetched},
     web_data,
@@ -67,8 +72,12 @@ async fn blocking<T: Send + 'static>(
 }
 
 #[tauri::command]
-pub async fn check_server(address: String) -> Checked {
-    server_check::check(&address, APP_ORIGIN, &Net::default()).await
+pub async fn check_server(app: AppHandle, address: String) -> Checked {
+    let checked = server_check::check(&address, APP_ORIGIN, &Net::default()).await;
+    if let (Outcome::Ok, Some(url)) = (checked.outcome, &checked.url) {
+        offline::found(&app, url).await;
+    }
+    checked
 }
 
 #[tauri::command]
@@ -77,7 +86,11 @@ pub fn server_get(state: Shared<'_>) -> Option<Server> {
 }
 
 #[tauri::command]
-pub fn server_set(state: Shared<'_>, server: Option<Server>) -> Result<(), Failure> {
+pub async fn server_set(
+    state: Shared<'_>,
+    offline: State<'_, Offline>,
+    server: Option<Server>,
+) -> Result<(), Failure> {
     // Only an origin may name the entry of the sign-in and take downloads.
     let is_origin = |server: &Server| {
         address::candidates(&server.url)
@@ -86,7 +99,14 @@ pub fn server_set(state: Shared<'_>, server: Option<Server>) -> Result<(), Failu
     if !server.as_ref().is_none_or(is_origin) {
         return Err(Failure::WRITE_FAILED);
     }
-    state.config.set_server(server.as_ref())
+    let before = state.config.server().map(|server| server.url);
+    if before.is_none() || before.as_deref() == server.as_ref().map(|server| server.url.as_str()) {
+        return state.config.set_server(server.as_ref());
+    }
+    // The offline content of the previous server goes before the new one is stored.
+    offline
+        .change_server(|| state.config.set_server(server.as_ref()))
+        .await
 }
 
 #[tauri::command]
@@ -347,4 +367,159 @@ pub async fn update_download(app: AppHandle, token: String) -> Result<Option<Dow
 #[tauri::command]
 pub async fn update_install(app: AppHandle) -> Result<(), Failure> {
     install_update(&app).await
+}
+
+// --- offline content (change offline-sync, design.md, decisions 6 and 7) --------------------------
+
+#[derive(Clone, Serialize)]
+struct OfflineProgress<'a> {
+    name: &'a str,
+    received: u64,
+    total: u64,
+}
+
+/// The store of the configured server.
+fn offline_store(state: &Shared<'_>, offline: &State<'_, Offline>) -> Result<Store, Failure> {
+    let server = state.config.server().ok_or(Failure::UNAVAILABLE)?;
+    Ok(offline.store(&server.url))
+}
+
+/// The address of the file service; a file name is appended to it. Asked before each track.
+#[tauri::command]
+pub async fn offline_address(app: AppHandle) -> Result<String, Failure> {
+    offline::address(&app).await
+}
+
+/// Asked before the interface probes whether the server can be reached.
+#[tauri::command]
+pub async fn offline_refresh(app: AppHandle) -> Result<(), Failure> {
+    offline::refresh(&app).await
+}
+
+#[tauri::command]
+pub async fn offline_list(
+    state: Shared<'_>,
+    offline: State<'_, Offline>,
+) -> Result<Files, Failure> {
+    let store = offline_store(&state, &offline)?;
+    blocking(move || store.files()).await?
+}
+
+/// `name` is a file key or an image ID, `path` its address below `/api/v1/` at the server.
+#[tauri::command]
+pub async fn offline_download(
+    app: AppHandle,
+    offline: State<'_, Offline>,
+    name: String,
+    path: String,
+) -> Result<(), Failure> {
+    let events = app.clone();
+    let file = name.clone();
+    let mut reported: Option<Instant> = None;
+    offline
+        .download(&app, name, &path, move |received, total| {
+            let due = reported.is_none_or(|at| at.elapsed() >= PROGRESS_EVERY);
+            if due || total == received {
+                reported = Some(Instant::now());
+                let progress = OfflineProgress {
+                    name: &file,
+                    received,
+                    total,
+                };
+                // The download goes on if nobody listens.
+                let _ = events.emit("offline-progress", progress);
+            }
+        })
+        .await
+}
+
+#[tauri::command]
+pub fn offline_cancel(offline: State<'_, Offline>, name: String) {
+    offline.cancel(&name);
+}
+
+/// Delete what no account's list names, except `playing` and what is being downloaded.
+#[tauri::command]
+pub async fn offline_remove(
+    state: Shared<'_>,
+    offline: State<'_, Offline>,
+    mut playing: Vec<String>,
+) -> Result<(), Failure> {
+    let store = offline_store(&state, &offline)?;
+    playing.extend(offline.downloading());
+    blocking(move || store.remove_unused(&playing)).await?
+}
+
+/// Bytes a download may still take.
+#[tauri::command]
+pub async fn offline_free_space(app: AppHandle) -> Result<u64, Failure> {
+    let folder = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|_| Failure::UNAVAILABLE)?;
+    blocking(move || {
+        let space = Space::default();
+        std::fs::create_dir_all(&folder)
+            .and_then(|()| (space.free)(&folder))
+            .map(|free| free.saturating_sub(space.minimum))
+            .map_err(|_| Failure::UNAVAILABLE)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub async fn offline_clear(app: AppHandle, offline: State<'_, Offline>) -> Result<(), Failure> {
+    offline.clear(&app).await
+}
+
+#[tauri::command]
+pub async fn offline_account_list_get(
+    state: Shared<'_>,
+    offline: State<'_, Offline>,
+    account: String,
+) -> Result<Option<List>, Failure> {
+    let store = offline_store(&state, &offline)?;
+    blocking(move || store.list_of(&account)).await?
+}
+
+#[tauri::command]
+pub async fn offline_account_list_set(
+    state: Shared<'_>,
+    offline: State<'_, Offline>,
+    account: String,
+    list: List,
+) -> Result<(), Failure> {
+    let store = offline_store(&state, &offline)?;
+    blocking(move || store.set_list(&account, &list)).await?
+}
+
+#[tauri::command]
+pub async fn offline_other_lists_remove(
+    state: Shared<'_>,
+    offline: State<'_, Offline>,
+    account: String,
+) -> Result<(), Failure> {
+    let store = offline_store(&state, &offline)?;
+    blocking(move || store.remove_other_lists(&account)).await?
+}
+
+#[tauri::command]
+pub async fn offline_outbox_get(
+    state: Shared<'_>,
+    offline: State<'_, Offline>,
+    account: String,
+) -> Result<Option<serde_json::Value>, Failure> {
+    let store = offline_store(&state, &offline)?;
+    blocking(move || store.outbox_of(&account)).await?
+}
+
+#[tauri::command]
+pub async fn offline_outbox_set(
+    state: Shared<'_>,
+    offline: State<'_, Offline>,
+    account: String,
+    outbox: Option<serde_json::Value>,
+) -> Result<(), Failure> {
+    let store = offline_store(&state, &offline)?;
+    blocking(move || store.set_outbox(&account, outbox.as_ref())).await?
 }

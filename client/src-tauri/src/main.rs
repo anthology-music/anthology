@@ -13,6 +13,7 @@ mod lifecycle;
 mod link;
 mod navigation;
 mod net;
+mod offline;
 #[cfg(feature = "proof")]
 mod proof;
 mod server_check;
@@ -164,6 +165,11 @@ fn main() {
                 config: ConfigFile::new(folder.join("server.json")),
                 credentials: Credentials::system(),
             }));
+            let server = app.state::<Arc<AppState>>().config.server();
+            app.manage(offline::Offline::new(
+                app.path().app_local_data_dir()?.join("offline"),
+                server.as_ref().map(|server| server.url.as_str()),
+            ));
             app.manage(Lifecycle::default());
             app.manage(link::Pending::default());
             app.manage(commands::PendingUpdate::default());
@@ -197,6 +203,19 @@ fn main() {
             commands::update_state,
             commands::update_download,
             commands::update_install,
+            commands::offline_address,
+            commands::offline_refresh,
+            commands::offline_list,
+            commands::offline_download,
+            commands::offline_cancel,
+            commands::offline_remove,
+            commands::offline_free_space,
+            commands::offline_clear,
+            commands::offline_account_list_get,
+            commands::offline_account_list_set,
+            commands::offline_other_lists_remove,
+            commands::offline_outbox_get,
+            commands::offline_outbox_set,
         ])
         .build(tauri::generate_context!())
         .expect("failed to run the app")

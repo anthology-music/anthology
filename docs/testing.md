@@ -109,6 +109,10 @@ a last job with a stable name reports the result (`.github/actions/checks-passed
 if there was nothing to check. A path filter on the trigger would instead leave a required check
 pending and block the merge.
 
+In the workflow `desktop` macOS comes last: its jobs start only when the Linux and the Windows
+jobs have succeeded, because GitHub often has no free macOS runner. `desktop checks` is red if
+they were skipped after such a failure.
+
 Required checks for `main` (repository settings, only the maintainer can set them; without them a
 red check does not prevent a merge):
 

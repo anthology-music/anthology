@@ -2,39 +2,44 @@
 
 ## Why
 
-The users spec stores an offline limit and a Wi-Fi-only setting per user and device, and the data model has `OfflineCopy`, but no spec defines what can be taken offline, in which quality, how the limit and metered connections are handled, how offline changes are synchronised back, or how offline copies are kept up to date.
+The desktop app shows nothing but "server not reachable" without a connection. Its users want to take albums and playlists with them, on a train or while the server is down. The settings for it (offline bitrate, offline limit) exist since `users-and-devices`, but no spec says what they do.
+
+This change was first written before the desktop app existed; this version fits the app as it is.
 
 ## What Changes
 
-- New domain `offline`:
-  - Users explicitly mark albums and playlists for offline use; nothing is taken offline automatically.
-  - The installed apps (Tauri first, then Capacitor) store offline copies reliably; the browser offers no offline content (decided by the maintainer: a browser may delete it at any time).
-  - Separate **offline bitrate** per user and device (default: the device's streaming bitrate).
-  - Offline limit per user and device; explicitly marked content is never removed automatically – when the limit is reached the user is warned.
-  - Wi-Fi-only sync; downloads resume after interruption.
-  - **Warning on metered connections** before any transfer that is not streaming (offline sync, file downloads).
-  - Shared devices: identical recordings stored once, offline content visible per user.
-  - Offline changes (play history, favorites, playlist edits) are queued and synchronised later with their original timestamps.
-  - Offline copies are renewed when the original is replaced by a better one; tag changes need no re-download.
-- users: "Settings per user and device" gains the offline bitrate.
-- search: offline search over the offline storage with the same syntax, results marked as local only (moved here from the change `search`).
+- New domain `offline`, in the installed desktop app only:
+  - Users mark albums and playlists for offline use on this computer; nothing else is stored.
+  - The app downloads them in the background in the offline bitrate, goes on after interruptions and renews them when the library changes.
+  - No fixed limit by default, but at least 5 GB of the disk stay free; users can set a limit of their own. Nothing that is marked is ever deleted to make room.
+  - Without a connection the app shows the marked albums and playlists with a clear notice, plays them with a queue of its own and finds them by title, artist and album.
+  - When the connection returns, the music plays on and the offline queue replaces the device's queue on the server.
+  - Plays and favorites from the time without a connection are added later.
+  - Several accounts on one computer share the files and see only their own content.
+- `playback`: the play queue on the server has one exception, the app without a connection; the app plays its own file where it has the same one.
+- `client-apps`: the app starts into its offline content; changing the server warns about what is removed.
+- `users`: the offline bitrate is part of the settings per device; "server not reachable" leads to the offline content where there is some.
+
+Decided by the maintainer: only marked content is shown without a connection; the offline queue wins; playlists can be heard but not edited; no fixed limit with 5 GB kept free; a simple offline search; no offline content in the browser.
+
+Not part of this change (roadmap): editing playlists without a connection, the filter syntax of the search without a connection, offline video. Rules for Wi-Fi and metered connections come with the Android app, where they matter.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `offline`: offline availability of albums and playlists on client devices, including storage limits, connection rules and synchronisation of offline changes.
+- `offline`: albums and playlists on a user's own computer, playing them without a connection, and bringing plays, favorites and the queue back to the server.
 
 ### Modified Capabilities
 
-- `users`: "Settings per user and device" includes the offline bitrate.
-- `search`: "Offline search" is added.
+- `users`: "Settings per user and device" and "Server not reachable".
+- `client-apps`: "Desktop app" and "Changing the server".
+- `playback`: "Play queue", "Playback on this device" and "Resume".
 
 ## Impact
 
-- **Depends on:** `desktop-app`; the mobile apps follow in a change of their own. Design and tasks are revised once the desktop app exists.
-- **Domains:** offline (new), users; uses transcoding (format-aware delivery), personal-data, sync-protocol, signed media URLs.
-- **Data model:** `UserDeviceSettings.offlineBitrate`; `OfflineSelection` (user, device, album or playlist); `OfflineCopy` references the delivered variant and recording. Migration only once the schema exists.
-- **Docs:** domain table in AGENTS.md and `openspec/config.yaml`; data model.
-- **Code:** server module `server/anthology/offline/`, client feature `client/src/features/offline/` with native storage layers in `src-tauri/` and `src-capacitor/`.
-- **Non-functional requirements (2 s, 500,000 tracks):** first data from local cache within 300 ms also applies offline.
+- **Server:** new module `offline` (marks, what they contain, preparing files); `playback` takes over a queue; `personal_data` accepts plays and favorite changes with their time; `transcoding` gets a low priority. Migration 0034.
+- **App:** a native file store and a file service reachable only from the computer itself (ADR 0027); a new client feature `offline`; the player gets a second kind of queue.
+- **Dependencies:** the server part of `hyper` (probably with `hyper-util`), network features of `tokio` on all systems and a small crate for the free space of a disk; no copyleft.
+- **Docs:** ADR 0027, data model, manual in both languages, walkthrough, roadmap, check by hand (A6).
+- **Performance:** the offline page shows its first rows in 300 ms from the local index; transcodes for offline use leave room for listeners.

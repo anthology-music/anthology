@@ -3,7 +3,20 @@
 
 use std::time::Duration;
 
-use reqwest::{redirect::Policy, Client, ClientBuilder};
+use reqwest::{redirect::Policy, Client, ClientBuilder, Proxy};
+
+/// Which way a request takes to the server.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Route {
+    /// What the client finds by itself: on Linux the proxy of the environment.
+    Default,
+    /// Without any proxy.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    Direct,
+    /// The address may hold a password: never log it.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    Proxy(String),
+}
 
 /// What tests change about the client; the app uses the default.
 #[derive(Clone)]
@@ -52,6 +65,16 @@ impl Net {
     }
 
     pub fn for_download(&self) -> reqwest::Result<Client> {
-        self.builder().read_timeout(self.read_timeout).build()
+        self.for_download_over(Route::Default)
+    }
+
+    pub fn for_download_over(&self, route: Route) -> reqwest::Result<Client> {
+        let builder = self.builder().read_timeout(self.read_timeout);
+        match route {
+            Route::Default => builder,
+            Route::Direct => builder.no_proxy(),
+            Route::Proxy(address) => builder.no_proxy().proxy(Proxy::all(address)?),
+        }
+        .build()
     }
 }

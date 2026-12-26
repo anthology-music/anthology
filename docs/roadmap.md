@@ -33,6 +33,8 @@ Collected decisions to revisit or features deferred on purpose; each needs its o
 | Exporting a publisher as a profile, and attaching a profile to a publisher set up by hand | change `publisher-profiles` | |
 | Looking for newer profile versions on a schedule, and browsing a directory of profiles (`anthology-publishers`) | change `publisher-profiles` | today only an admin asks; a schedule would contact third parties unattended |
 | Offline video | change `offline-sync` | per-device resolution limit applies |
+| Offline: editing playlists, and the filter syntax of the search, without a connection | change `offline-sync` | playlist edits merge through their order keys |
+| Offline: rules for Wi-Fi and metered connections | change `offline-sync` | come with the Android app; the setting for Wi-Fi only exists |
 | Signing the desktop packages with paid certificates (Windows, macOS notarization) | change `desktop-app` | until then the systems warn, and Windows' Smart App Control blocks the app |
 | Desktop app: starting with the system, finding servers in the network, several servers side by side, AppImage and arm64 packages for Linux and Windows | change `desktop-app` | none specified |
 | Purchase stores as sources | `sources` spec (source service interface v1) | a separate source service per store |

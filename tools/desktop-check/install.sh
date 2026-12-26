@@ -2,6 +2,8 @@
 # Installs the Linux package of the desktop app in a fresh container of a distribution, with
 # nothing but what the package declares (no recommended or weak dependencies), and checks the
 # installed app with check.py. Debian and Ubuntu take the .deb, Fedora and openSUSE the .rpm.
+# Also checks that the package recommends the decoder of AAC, which a normal installation then
+# brings along (Fedora gets one through WebKitGTK).
 #
 #   podman run --rm --security-opt label=disable -v "$PWD:/work:ro" \
 #     -v "$PWD/client/src-tauri/target/release/bundle:/packages:ro" \
@@ -36,6 +38,8 @@ case "$ID" in
 debian | ubuntu)
   export DEBIAN_FRONTEND=noninteractive
   file="$(package "$1" deb)"
+  dpkg-deb -f "$file" Recommends | grep -qw gstreamer1.0-libav ||
+    { echo "the package does not recommend gstreamer1.0-libav" >&2; exit 1; }
   apt-get update
   apt-get install -y --no-install-recommends "$file"
   apt-get install -y --no-install-recommends ca-certificates openssl python3 xauth xvfb
@@ -49,6 +53,8 @@ fedora)
 opensuse*)
   file="$(package "$1" rpm)"
   zypper --non-interactive refresh
+  rpm -qp --recommends "$file" | grep -qx gstreamer-plugins-libav ||
+    { echo "the package does not recommend gstreamer-plugins-libav" >&2; exit 1; }
   # The package of a release is not signed.
   zypper --non-interactive --no-gpg-checks install --no-recommends --allow-unsigned-rpm "$file"
   zypper --non-interactive install --no-recommends openssl python3 xauth xvfb-run

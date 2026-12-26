@@ -115,6 +115,73 @@ export interface AppUpdate {
   readonly asksForSignIn: boolean;
 }
 
+/** A file of the offline store: a file key or an image ID. */
+export interface OfflineFile {
+  name: string;
+  /** Bytes on the disk. */
+  size: number;
+}
+
+/** The files one account needs, as the native part keeps them. */
+export interface OfflineAccountList {
+  /** By track ID: the file key on the disk and the one the server names now. */
+  tracks: Record<string, { stored?: string; wanted?: string }>;
+  /** Image IDs. */
+  covers: string[];
+}
+
+/** The codes with which the functions of `OfflineFiles` reject, as `{ code }`. */
+export type OfflineFailureCode =
+  | 'unavailable'
+  | 'write_failed'
+  | 'disk_full'
+  | 'refused_path'
+  | 'redirected'
+  | 'http_status'
+  | 'connection_lost'
+  | 'not_ready'
+  | 'changed'
+  | 'busy'
+  | 'cancelled';
+
+/**
+ * Offline content of an installed app (spec: offline). The native part owns the files; the
+ * client names them by file key or image ID. All of it belongs to the configured server.
+ */
+export interface OfflineFiles {
+  /**
+   * The address of the file service; a file name is appended to it. Ask before each track: the
+   * address changes with a start and with the server, and the proxy of the system may too.
+   */
+  address(): Promise<string>;
+  /** Call before probing whether the server can be reached: the proxy may have changed. */
+  refresh(): Promise<void>;
+  list(): Promise<{ complete: OfflineFile[]; partial: OfflineFile[] }>;
+  /** Fetch `path` of the server into the file `name`, going on where an earlier try stopped. */
+  download(
+    name: string,
+    path: string,
+    progress?: (received: number, total: number) => void,
+  ): Promise<void>;
+  cancel(name: string): Promise<void>;
+  /** Delete what no account's list names, except `playing` and what is being downloaded. */
+  remove(playing: string[]): Promise<void>;
+  /** Bytes that downloads may still use. */
+  freeSpace(): Promise<number>;
+  /**
+   * Delete every file of the server, lists and outboxes of all accounts included. Not for
+   * "Remove everything", which must keep the outboxes.
+   */
+  clear(): Promise<void>;
+  accountList(account: string): Promise<OfflineAccountList | null>;
+  setAccountList(account: string, list: OfflineAccountList): Promise<void>;
+  /** Remove the lists of every other account; their outboxes stay. */
+  removeOtherLists(account: string): Promise<void>;
+  outbox(account: string): Promise<unknown>;
+  /** `null` removes the outbox. */
+  setOutbox(account: string, outbox: unknown): Promise<void>;
+}
+
 export interface Platform {
   /** Base of the server's addresses; empty if the client was loaded from the server. */
   serverBase(): string;
@@ -123,6 +190,7 @@ export interface Platform {
   readonly appWindow: AppWindow | null;
   readonly appLink: AppLink | null;
   readonly appUpdate: AppUpdate | null;
+  readonly offlineFiles: OfflineFiles | null;
   /** The licenses of an installed app's own components (Markdown); null for the web client. */
   readonly appLicenses: string | null;
   readonly sessionStorage: KeyValueStorage;
@@ -151,6 +219,7 @@ export const webPlatform: Platform = {
   appWindow: null,
   appLink: null,
   appUpdate: null,
+  offlineFiles: null,
   appLicenses: null,
   sessionStorage: browserStorage,
   signInKept: ref(true),

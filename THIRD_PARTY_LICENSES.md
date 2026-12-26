@@ -291,6 +291,7 @@ bindings for Rust (MIT OR Apache-2.0). It is not listed in the table.
 | `foreign-types-macros` | 0.2.4 | MIT OR Apache-2.0 | <https://github.com/sfackler/foreign-types> |
 | `foreign-types-shared` | 0.3.1 | MIT OR Apache-2.0 | <https://github.com/sfackler/foreign-types> |
 | `form_urlencoded` | 1.2.3 | MIT OR Apache-2.0 | <https://github.com/servo/rust-url> |
+| `fs4` | 1.1.1 | MIT OR Apache-2.0 | <https://github.com/al8n/fs4> |
 | `futures-channel` | 0.3.34 | MIT OR Apache-2.0 | <https://github.com/rust-lang/futures-rs> |
 | `futures-core` | 0.3.34 | MIT OR Apache-2.0 | <https://github.com/rust-lang/futures-rs> |
 | `futures-executor` | 0.3.34 | MIT OR Apache-2.0 | <https://github.com/rust-lang/futures-rs> |
@@ -333,6 +334,7 @@ bindings for Rust (MIT OR Apache-2.0). It is not listed in the table.
 | `http-body` | 1.1.0 | MIT | <https://github.com/hyperium/http-body> |
 | `http-body-util` | 0.1.5 | MIT | <https://github.com/hyperium/http-body> |
 | `httparse` | 1.10.1 | MIT OR Apache-2.0 | <https://github.com/seanmonstar/httparse> |
+| `httpdate` | 1.0.3 | MIT OR Apache-2.0 | <https://github.com/pyfisch/httpdate> |
 | `hybrid-array` | 0.4.16 | MIT OR Apache-2.0 | <https://github.com/RustCrypto/hybrid-array> |
 | `hyper` | 1.13.1 | MIT | <https://github.com/hyperium/hyper> |
 | `hyper-rustls` | 0.27.11 | Apache-2.0 OR ISC OR MIT | <https://github.com/rustls/hyper-rustls> |

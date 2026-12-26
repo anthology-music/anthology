@@ -416,7 +416,13 @@ describe('desktop app', () => {
     await find('[data-testid="unreachable-change"]');
 
     await startServer();
-    await click('[data-testid="unreachable-retry"]');
+    // The app also tries by itself, and may be faster than the click (the button alone:
+    // test/unreachable.test.ts).
+    await until('retried or gone on', async () => {
+      if (await shown(ALBUM)) return true;
+      await (await driver!.findElement(By.css('[data-testid="unreachable-retry"]'))).click();
+      return true;
+    });
     await find(ALBUM);
     expect(await shown(PASSWORD)).toBe(false);
   });
