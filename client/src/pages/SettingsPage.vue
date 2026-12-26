@@ -2,21 +2,23 @@
   <q-page class="page">
     <PageHeader :title="t('pages.settings.title')" :description="t('pages.settings.description')" />
     <div class="settings">
-      <MyDevices />
+      <MyDevices v-if="!withoutServer" />
       <LanguageSettings />
-      <PlaybackSettings />
-      <OutputSettings />
-      <AppsSettings />
-      <UserAdministration v-if="auth.isAdmin" />
-      <SourceSettings v-if="auth.isAdmin" />
-      <PublisherSettings v-if="auth.isAdmin" />
-      <IdentificationSettings v-if="auth.isAdmin || auth.user?.role === 'editor'" />
-      <QualitySettings v-if="auth.isAdmin || auth.user?.role === 'editor'" />
-      <ChangeHistory v-if="auth.canEdit" />
-      <AdoptionSettings v-if="auth.isAdmin" />
-      <SupersededSettings v-if="auth.isAdmin" />
-      <MaintenanceSettings v-if="auth.isAdmin" />
-      <ServiceOverview v-if="auth.isAdmin" />
+      <template v-if="!withoutServer">
+        <PlaybackSettings />
+        <OutputSettings />
+        <AppsSettings />
+        <UserAdministration v-if="auth.isAdmin" />
+        <SourceSettings v-if="auth.isAdmin" />
+        <PublisherSettings v-if="auth.isAdmin" />
+        <IdentificationSettings v-if="auth.isAdmin || auth.user?.role === 'editor'" />
+        <QualitySettings v-if="auth.isAdmin || auth.user?.role === 'editor'" />
+        <ChangeHistory v-if="auth.canEdit" />
+        <AdoptionSettings v-if="auth.isAdmin" />
+        <SupersededSettings v-if="auth.isAdmin" />
+        <MaintenanceSettings v-if="auth.isAdmin" />
+        <ServiceOverview v-if="auth.isAdmin" />
+      </template>
       <ServerSettings v-if="platform().server" />
       <AboutSettings />
     </div>
@@ -24,6 +26,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import AboutSettings from '@/components/AboutSettings.vue';
@@ -36,6 +39,7 @@ import AdoptionSettings from '@/features/library/components/AdoptionSettings.vue
 import SupersededSettings from '@/features/library/components/SupersededSettings.vue';
 import IdentificationSettings from '@/features/library/components/IdentificationSettings.vue';
 import MaintenanceSettings from '@/features/library/components/MaintenanceSettings.vue';
+import { useOfflineState } from '@/features/offline/state';
 import OutputSettings from '@/features/playback/components/OutputSettings.vue';
 import PlaybackSettings from '@/features/playback/components/PlaybackSettings.vue';
 import PublisherSettings from '@/features/publishers/components/PublisherSettings.vue';
@@ -49,4 +53,9 @@ import { platform } from '@/platform/platform';
 
 const { t } = useI18n();
 const auth = useAuthStore();
+const offline = useOfflineState();
+// A page that is open when the connection is lost stays as it is; one opened without it
+// shows what works without a server.
+const opened = offline.offline;
+const withoutServer = computed(() => opened && offline.offline);
 </script>

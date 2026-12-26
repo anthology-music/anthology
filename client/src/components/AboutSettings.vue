@@ -92,15 +92,20 @@ const mismatch = computed(() => {
 });
 
 onMounted(async () => {
-  const { data } = await getServices().api.GET('/api/v1/about');
-  about.value = data ?? null;
+  // Also shown without a connection (spec: offline).
+  const answer = await getServices()
+    .api.GET('/api/v1/about')
+    .catch(() => null);
+  about.value = answer?.data ?? null;
 });
 
 async function showLicenses(): Promise<void> {
   open.value = true;
   if (licenses.value !== null) return;
-  const { data } = await getServices().api.GET('/api/v1/about/licenses', { parseAs: 'text' });
-  licenses.value = data ?? t('about.unavailable');
+  const answer = await getServices()
+    .api.GET('/api/v1/about/licenses', { parseAs: 'text' })
+    .catch(() => null);
+  licenses.value = answer?.data ?? t('about.unavailable');
 }
 </script>
 

@@ -20,10 +20,10 @@
 
 ## 3. Client (pull request "client", after 1 and 2)
 
-- [ ] 3.1 Index and sync: runs, renewal, limit, free space, several accounts; verify with unit tests using a fake server and fake files, and that the first rows of an offline list of 10,000 tracks appear within 300 ms
-- [ ] 3.2 Connection state, guard, navigation and notice; verify with unit tests for start and loss, addresses without an answer, foreign answers, the refresh of the proxy before a probe, and that a refusing server does not lead there
-- [ ] 3.3 Player with two kinds of queue, own files while connected, loss and return; verify with unit tests with the fake audio for the orders of events at the return: old state before the takeover, state before its answer, late old state, a skip, the end of a track or the counting threshold during the request, a local skip in an outage too short for the offline mode, a controlled zone, a deleted current track, a session that returns after a start without a connection
-- [ ] 3.4 Outbox for plays and favorites; verify with unit tests, including a change of the account
+- [x] 3.1 Index and sync: runs, renewal, limit, free space, several accounts; verify with unit tests using a fake server and fake files, and that the first rows of an offline list of 10,000 tracks appear within 300 ms
+- [x] 3.2 Connection state, guard, navigation and notice; verify with unit tests for start and loss, addresses without an answer, foreign answers, the refresh of the proxy before a probe, and that a refusing server does not lead there
+- [x] 3.3 Player with two kinds of queue, own files while connected, loss and return; verify with unit tests with the fake audio for the orders of events at the return: old state before the takeover, state before its answer, late old state, a skip, the end of a track or the counting threshold during the request, a local skip in an outage too short for the offline mode, a controlled zone, a deleted current track, a session that returns after a start without a connection
+- [x] 3.4 Outbox for plays and favorites; verify with unit tests, including a change of the account
 - [ ] 3.5 Interface: action on albums and playlists, page "Offline" with states and search, settings (quality, limit, used space, removing), warnings when changing the server (form and link) and when signing out without a connection; verify with component tests
 - [ ] 3.6 Extend the WebDriver test of the desktop app: mark an album, stop the server, restart the app, play the album, start the server, see the play in the history and the queue on the server. With a proxy that can break off, name the scenarios whose logic is native there: a broken download goes on, a changed file starts again, a closed app goes on, a nearly full disk stops
 - [ ] 3.7 Manual in both languages, walkthrough, `docs/roadmap.md`, `docs/acceptance/checklist.md` (A6), `docs/agent-notes.md`, CHANGELOG

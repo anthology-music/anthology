@@ -21,6 +21,8 @@ export const useVersionStore = defineStore('versions', () => {
   const server = ref<string | null>(null);
   /** Whether the server runs a release, which has packages. */
   const release = ref(false);
+  /** What the server says it can do, e.g. `offline`; empty while unknown. */
+  const features = shallowRef<string[]>([]);
   /** Null while unknown, and if the app cannot say. */
   const ability = shallowRef<UpdateAbility | null>(null);
   /** The server version whose notice about an older server the user has closed. */
@@ -50,6 +52,7 @@ export const useVersionStore = defineStore('versions', () => {
           .catch(() => null)
       : null;
     server.value = version;
+    features.value = answer.data!.features ?? [];
     release.value = released;
     ability.value = found ?? null;
   }
@@ -78,5 +81,5 @@ export const useVersionStore = defineStore('versions', () => {
     postponed.value = true;
   }
 
-  return { server, release, ability, older, notice, check, bind, dismiss, postpone };
+  return { server, features, release, ability, older, notice, check, bind, dismiss, postpone };
 });

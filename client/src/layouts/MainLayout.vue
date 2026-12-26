@@ -25,7 +25,7 @@
         <div class="sidebar__footer">
           <ConnectionState :state="sync.connection" :server-older="versions.older === 'server'" />
           <q-btn
-            v-if="auth.user"
+            v-if="auth.account"
             flat
             no-caps
             align="left"
@@ -33,8 +33,8 @@
             :aria-label="t('userMenu')"
           >
             <div class="sidebar__user-text">
-              <span>{{ auth.user.display_name }}</span>
-              <span class="text-muted">{{ t(`roles.${auth.user.role}`) }}</span>
+              <span>{{ auth.account.display_name }}</span>
+              <span class="text-muted">{{ t(`roles.${auth.account.role}`) }}</span>
             </div>
             <q-menu anchor="top left" self="bottom left">
               <q-list>
@@ -51,10 +51,11 @@
     </q-drawer>
 
     <q-page-container>
+      <OfflineNotice v-if="offline.offline" />
       <router-view />
     </q-page-container>
 
-    <q-footer v-if="auth.user" class="main-footer">
+    <q-footer v-if="auth.account" class="main-footer">
       <VersionNotice />
       <SignInNotKept dismissible />
       <DownloadNotice />
@@ -74,6 +75,8 @@ import SignInNotKept from '@/features/client-apps/components/SignInNotKept.vue';
 import VersionNotice from '@/features/client-apps/components/VersionNotice.vue';
 import { useVersionStore } from '@/features/client-apps/versionStore';
 import DownloadNotice from '@/features/library/components/DownloadNotice.vue';
+import OfflineNotice from '@/features/offline/components/OfflineNotice.vue';
+import { useOfflineState } from '@/features/offline/state';
 import PlayerBar from '@/features/playback/components/PlayerBar.vue';
 import ReviewNavCount from '@/features/review/components/ReviewNavCount.vue';
 import { useAuthStore } from '@/features/users/store';
@@ -83,6 +86,7 @@ const { t } = useI18n();
 const auth = useAuthStore();
 const sync = useSyncStore();
 const versions = useVersionStore();
+const offline = useOfflineState();
 const router = useRouter();
 
 async function logout() {

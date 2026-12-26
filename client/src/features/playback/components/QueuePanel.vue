@@ -62,47 +62,4 @@ const subscription = useSubscription('playback.queue', { generation: props.gener
 const entry = (row: Record<string, unknown>) => row as unknown as PlayQueueEntryRow;
 </script>
 
-<style scoped>
-.queue-panel__list {
-  height: 40vh;
-  min-height: 200px;
-}
-
-.queue-panel__row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--touch-target);
-  border-radius: var(--radius-sm);
-}
-
-.queue-panel__row--current {
-  background: var(--color-hover);
-}
-
-.queue-panel__play {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  min-height: var(--touch-target);
-  padding: 0 var(--space-3);
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.queue-panel__title,
-.queue-panel__sub {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.queue-panel__problem {
-  font-size: var(--text-xs);
-}
-</style>
+<style scoped src="./queuePanel.css"></style>

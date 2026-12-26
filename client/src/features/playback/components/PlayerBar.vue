@@ -104,7 +104,8 @@
         class="player-bar__volume"
         @update:model-value="(value: number | null) => player.setVolume(value ?? 0)"
       />
-      <OutputPicker :outputs="outputs" />
+      <!-- Without a connection the music plays on this computer. -->
+      <OutputPicker v-if="!player.local" :outputs="outputs" />
       <q-btn
         flat
         round
@@ -116,8 +117,9 @@
       />
     </div>
 
+    <LocalQueuePanel v-if="queueOpen && player.local" class="player-bar__queue" />
     <QueuePanel
-      v-if="queueOpen && player.state"
+      v-else-if="queueOpen && player.state"
       :key="player.state.generation"
       :generation="player.state.generation"
       class="player-bar__queue"
@@ -139,6 +141,7 @@ import PlayerWorks from '@/features/works/components/PlayerWorks.vue';
 
 import { setZoneVolume, useOutputs } from '../outputs';
 import { usePlayerStore } from '../store';
+import LocalQueuePanel from './LocalQueuePanel.vue';
 import OutputPicker from './OutputPicker.vue';
 import QueuePanel from './QueuePanel.vue';
 import VolumeControl from './VolumeControl.vue';

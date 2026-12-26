@@ -34,6 +34,11 @@ export async function chooseServer(
   if (previous) {
     const { session, sync } = getServices();
     usePlayerStore().stop();
+    // Stops the sync of offline content and deletes its index; the files go with the server.
+    if (app.offlineFiles) {
+      const { useOffline } = await import('@/features/offline/controller');
+      await useOffline().discard();
+    }
     sync.connection.dispose();
     await session.signOutAtServer();
     await sync.discardCache();

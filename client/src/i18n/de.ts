@@ -816,6 +816,7 @@ export default {
       failed: 'Die Einstellung konnte nicht gespeichert werden.',
     },
     problem: {
+      notStored: 'Nicht offline gespeichert',
       unplayable: 'Auf diesem Gerät nicht abspielbar',
       missing: 'Nicht verfügbar',
     },
@@ -1724,6 +1725,13 @@ export default {
     },
   },
   user: { signedOut: 'Nicht angemeldet' },
+  offline: {
+    title: 'Offline',
+    description: 'Alben und Playlists auf diesem Computer.',
+    notice: 'Der Server ist nicht erreichbar. Du hörst deine Offline-Inhalte.',
+    show: 'Offline-Inhalte',
+    empty: 'Du hast noch nichts für die Offline-Nutzung markiert.',
+  },
   pages: {
     streaming: {
       title: 'Streaming',

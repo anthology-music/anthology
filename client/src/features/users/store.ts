@@ -9,9 +9,14 @@ export const useAuthStore = defineStore('auth', {
     user: null as User | null,
     deviceId: null as string | null,
     restored: false,
+    /** The account whose offline content is shown without a connection (spec: offline). */
+    offlineAccount: null as Pick<User, 'id' | 'display_name' | 'role'> | null,
   }),
   getters: {
     signedIn: (state) => state.user !== null,
+    /** The account that is shown: the signed-in one, else that of the offline mode. It is no
+     * session: requests to the server stay impossible without one. */
+    account: (state) => state.user ?? state.offlineAccount,
     isAdmin: (state) => state.user?.role === 'admin',
     canEdit: (state) => state.user?.role === 'admin' || state.user?.role === 'editor',
   },

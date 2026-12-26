@@ -809,6 +809,7 @@ const en: typeof de = {
       failed: 'The setting could not be saved.',
     },
     problem: {
+      notStored: 'Not stored for offline use',
       unplayable: 'Not playable on this device',
       missing: 'Not available',
     },
@@ -1704,6 +1705,13 @@ const en: typeof de = {
     },
   },
   user: { signedOut: 'Not signed in' },
+  offline: {
+    title: 'Offline',
+    description: 'Albums and playlists on this computer.',
+    notice: 'The server is not reachable. You hear your offline content.',
+    show: 'Offline content',
+    empty: 'You have not marked anything for offline use yet.',
+  },
   pages: {
     streaming: {
       title: 'Streaming',
