@@ -44,10 +44,13 @@ async function start(app: string, server: string, path = '/local/albums') {
     server: { url: SERVER, deviceId: 'device-1', insecureConfirmed: false },
     token: 'device-1.stored',
   });
+  // An app that can replace itself.
+  Object.assign(native.update, { package: 'windows-nsis', blocked: null });
   const answer = { version: server };
   const net = network({
     [`POST ${SERVER}/api/v1/auth/refresh`]: () => json(tokens({ role: 'listener' })),
-    [`GET ${SERVER}/api/v1/health`]: () => json({ status: 'ok', version: answer.version }),
+    [`GET ${SERVER}/api/v1/health`]: () =>
+      json({ status: 'ok', version: answer.version, release: true }),
     [`GET ${SERVER}/api/v1/about`]: () =>
       json({
         version: answer.version,
@@ -87,11 +90,17 @@ afterEach(async () => {
 
 describe('the versions that belong together', () => {
   it.each([
-    ['0.2.0', '0.2.5', null],
+    ['0.2.0', '0.2.5', 'app'],
+    ['0.2.5', '0.2.0', null],
+    ['0.2.0', '0.2.0', null],
+    ['0.2.0-rc.1', '0.2.0', 'app'],
+    ['0.2.0', '0.2.0-rc.1', null],
+    ['0.2.0-rc.2', '0.2.0-rc.10', 'app'],
+    ['0.2.0-alpha', '0.2.0-rc.1', 'app'],
     ['0.2.0', '0.3.0', 'app'],
     ['0.3.0', '0.2.9', 'server'],
     ['0.10.0', '0.9.0', 'server'],
-    ['1.2.0', '1.9.0', null],
+    ['1.2.0', '1.9.0', 'app'],
     ['1.9.0', '2.0.0', 'app'],
     ['0.9.0', '1.0.0', 'app'],
     ['1.0.0', '0.9.0', 'server'],
@@ -103,7 +112,7 @@ describe('the versions that belong together', () => {
 
 describe('versions of app and server', () => {
   // @scenario client-apps > Versions of app and server > Server updated
-  it('says that the app is older, links the releases and stays usable', async () => {
+  it('says that the app is older, offers the update and stays usable', async () => {
     const app = await start('0.2.0', '0.3.0');
     await app.connect();
 
@@ -111,7 +120,8 @@ describe('versions of app and server', () => {
     expect(app.find('version-notice').text()).toContain(
       'Die App (0.2.0) ist älter als der Server (0.3.0).',
     );
-    expect(app.find('version-releases').attributes('href')).toBe(RELEASES);
+    expect(app.wrapper.findAll('[data-testid="version-notice"]')).toHaveLength(1);
+    expect(app.find('update-install').text()).toBe('Aktualisieren');
     // The protocol was accepted: the connection is live and the library is asked for.
     expect(app.wrapper.text()).toContain('Verbunden · live');
     expect(app.socket().sent.some((message) => message.type === 'subscribe')).toBe(true);
@@ -169,12 +179,10 @@ describe('versions of app and server', () => {
     );
   });
 
-  it('asks again each time the connection opens, and can be closed', async () => {
+  it('asks again each time the connection opens', async () => {
     const app = await start('0.2.0', '0.3.0');
     await app.connect();
     await vi.waitFor(() => expect(app.find('version-notice').exists()).toBe(true));
-    await app.find('version-dismiss').trigger('click');
-    expect(app.find('version-notice').exists()).toBe(false);
 
     app.answer.version = '0.4.0';
     app.socket().serverClose(1001);
@@ -182,6 +190,17 @@ describe('versions of app and server', () => {
     await app.connect();
 
     await vi.waitFor(() => expect(app.find('version-notice').text()).toContain('0.4.0'));
+  });
+
+  it('can close the notice about an older server', async () => {
+    const app = await start('0.3.0', '0.2.0');
+    await app.connect();
+    await vi.waitFor(() => expect(app.find('version-notice').exists()).toBe(true));
+    expect(app.find('version-releases').attributes('href')).toBe(RELEASES);
+
+    await app.find('version-dismiss').trigger('click');
+
+    expect(app.find('version-notice').exists()).toBe(false);
   });
 });
 

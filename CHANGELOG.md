@@ -12,12 +12,16 @@ All notable changes to Anthology are listed here. The format follows
   - You enter the address of your server; the app prefers HTTPS, trusts the certificates your system trusts and asks before it connects without encryption. The sign-in is kept in the system's credential store.
   - Closing the window while music plays on this computer keeps it playing; a tray icon offers show, play or pause, next and quit, and starting the app again shows its window.
   - Downloads ask where to save and show progress and result; links open in your browser.
-  - The release also holds a list of the desktop packages (`packages.json`), signed with the project's key, and an update archive for macOS; they prepare updating the app through your server.
+  - The release also holds a list of the desktop packages (`packages.json`), signed with the project's key, and an update archive for macOS; the app checks them when it updates itself from your server.
 - **The app from your own server:** signed-in users find "Apps" in the settings of the web client, with the package for their computer first, in exactly the server's version.
   - The server fetches a package from the project's release when someone first asks for it, shows the progress or why it failed, and offers only files that the signed list covers.
   - Operators can put the files into a folder (`ANTHOLOGY_APPS_DIR`) or switch fetching off (`ANTHOLOGY_APPS_DOWNLOAD=false`).
   - Operators with a certificate authority of their own can offer its certificate (`ANTHOLOGY_TLS_CA_FILE`), shown with its fingerprint to compare.
-  - A notice says if app and server do not belong together and which one to update; "About Anthology" also lists the licenses of the app's components.
+  - "About Anthology" also lists the licenses of the app's components.
+- **The app connects and updates itself through your server:**
+  - "Connect app" in the settings of the web client opens the installed app, which shows the server's address and, after your confirmation, signs you in with a one-time code, without address or password typed.
+  - An app that is older than the server offers the update, shows its progress and installs it only when you agree, on Windows and macOS over HTTPS; you stay signed in. On Linux and without encryption it offers the package for download. On macOS the system asks for your password once after each update.
+  - A notice says if the server is too old for the app.
 - **Server not reachable:** if the server does not answer when you open Anthology, a page says so and offers to try again; you stay signed in instead of being sent to the sign-in form. Signing out while the sign-in is being renewed now stays signed out.
 - **Works:**
   - originals, arrangements, medleys and adaptations with composers, lyricists and arrangers as persons, instrumentation, grade, duration and ISWC;

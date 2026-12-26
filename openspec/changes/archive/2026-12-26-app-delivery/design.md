@@ -57,7 +57,7 @@ In the app (`choosesServer`) the section shows only the app's own update state. 
 
 ### Connecting
 
-1. The web client asks `POST /auth/codes` with its session.
+1. On a computer the web client offers "Connect app" and asks `POST /auth/codes` with its session. Phones and tablets do not show it, since there is no app for them.
 2. It opens `anthology://connect?server=<its own origin>&code=<code>`. The code never stands in an address that a server or proxy logs.
 3. The app reads the link strictly: exactly one `server` and one `code`, limited length, only `http` or `https`, no credentials, path or query in the address.
 4. It asks for confirmation **before it contacts anything**, since any website can open such a link. The dialog shows the full origin with scheme and port, international names in punycode, the warning for an unencrypted connection, and the server it would leave. "Cancel" is the default.
@@ -99,7 +99,7 @@ In the app (`choosesServer`) the section shows only the app's own update state. 
 - One script holds the steps of signing: `release.py` writes the list and `SHA256SUMS`, the pinned Tauri CLI signs files and list.
 - **On tags** a small job `sign` in `images.yml` with the environment `release` downloads the unsigned files of `desktop.yml`, runs the script and checks every signature, version and checksum against the public key in the repository. It runs no build and installs the CLI from the lock file without scripts: the key never meets code of dependencies' build steps. `publish` and `release` need its success on tags; on `main`, where it does not run, `publish` accepts that it is skipped, so `edge` images are still published. A missing key stops a tagged build.
 - **The proof** in `desktop.yml` never sees that key, neither in pull requests nor on tags. It makes a key first, builds an older and a newer version with the matching public key (`--config`), signs with the same script and replaces the one by the other.
-- The proof needs an app that acts without a person, also on macOS, which has no WebDriver. A Cargo feature `proof` stores a test value in the credential store, runs the update from the server of `tools/desktop-check`, reads the value after the restart and reports a received link. Release builds are made without it, and `release.py check` refuses a workflow that sets it for them. A question of the Keychain would block the run; the time limit counts as failure.
+- The proof needs an app that acts without a person, also on macOS, which has no WebDriver. A Cargo feature `proof` stores a test value in the credential store, runs the update from the server of `tools/desktop-check`, reads the value after the restart and reports a received link. Release builds are made without it, and `release.py check` refuses a workflow that sets it for them. On macOS nobody answers the question of the Keychain there: the proof requires that the new version starts and that the value is still in the Keychain; reading it after the answer is checked by hand.
 
 ### Progressive loading
 

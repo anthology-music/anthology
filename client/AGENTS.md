@@ -40,8 +40,9 @@ API types come from `@anthology/api-types` (REST: `paths`/`components` from Open
   routing and writes to `dist/desktop`; `dist/spa` belongs to the web client and the server image.
 - Every command of the app is named twice: in `src-tauri/build.rs` and in
   `src-tauri/capabilities/`.
-- Updates and links (change `app-delivery`) are native; the interface does not use them yet, and
-  gets no permission for the updater plugin itself. `link_take` returns the last link
+- Updates and links (change `app-delivery`) are native; the interface reaches them only through
+  `platform().appLink` and `platform().appUpdate` (features/client-apps) and gets no permission
+  for the updater plugin itself. `link_take` returns the last link
   `anthology://connect?server=…&code=…` as `{server, code}` once, else `null`; the event
   `connect-link` (no content) says that one arrived while the app runs. `update_state` returns
   `{package, blocked}` (`blocked`: `linux`, `insecure`, `not_installed` or `null`);
@@ -49,7 +50,9 @@ API types come from `@anthology/api-types` (REST: `paths`/`components` from Open
   origin) and returns `{version}` of a verified
   download or `null`, with the event `update-progress` `{received, total}`; `update_install`
   installs it and restarts, after the interface has taken its way out. Failure codes of the two:
-  `not_installable`, `update_failed`, `update_refused`, `unavailable`.
+  `not_installable`, `update_failed`, `update_refused`, `unavailable`. The update offer, its
+  progress and the way out before installing are in `updateStore.ts`; it asks `GET /apps`
+  repeatedly instead of subscribing, so that it also works after a refused protocol.
 - The Cargo feature `proof` lets the installed app act without a person for
   `tools/desktop-check/proof.py`. Release packages never have it (`release.py check`).
 - Colours come from `docs/design/tokens.css`: `src/styles/tokens.css` imports it and `quasar.config.ts` reads the brand colours from it at build time. Never copy hex values.

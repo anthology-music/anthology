@@ -3,9 +3,11 @@
 import time
 import uuid
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -14,7 +16,9 @@ from anthology.core.security import (
     create_access_token,
     hash_refresh_secret,
     hash_secret,
+    hash_sign_in_code,
     new_refresh_secret,
+    new_sign_in_code,
     refresh_secret_matches,
     verify_secret,
 )
@@ -25,6 +29,7 @@ from anthology.users.models import (
     BitrateSetting,
     Device,
     Role,
+    SignInCode,
     SystemFlag,
     User,
     UserDevice,
@@ -33,6 +38,8 @@ from anthology.users.models import (
 )
 
 SETUP_FLAG = "initial_setup_completed"
+# How long a sign-in code is valid (spec: users, One-time sign-in codes).
+SIGN_IN_CODE_TTL = timedelta(minutes=5)
 
 
 # --- errors ---------------------------------------------------------------
@@ -54,6 +61,18 @@ class InvalidCredentialsError(UsersError):
 
 class InvalidRefreshTokenError(UsersError):
     code = "invalid_refresh_token"
+
+
+class SignedOutError(UsersError):
+    """The device of the request has been signed out meanwhile."""
+
+    code = "not_authenticated"
+
+
+class InvalidCodeError(UsersError):
+    """One answer for an unknown, used, replaced or expired code and a deactivated account."""
+
+    code = "invalid_code"
 
 
 class NotFoundError(UsersError):
@@ -266,6 +285,92 @@ async def logout(session: AsyncSession, cache: SessionCache, user_device_id: uui
             await _revoke(session, user_device, cache)
 
 
+# --- sign-in codes --------------------------------------------------------
+
+
+async def create_sign_in_code(session: AsyncSession, current: SessionInfo) -> schemas.SignInCodeOut:
+    """A new code of the signed-in user; it replaces the earlier one."""
+    code = new_sign_in_code()
+    expires_at = utcnow() + SIGN_IN_CODE_TTL
+    async with session.begin():
+        # The user before the device, the order in which a deactivation locks them.
+        await session.get(User, current.user_id, with_for_update={"read": True, "key_share": True})
+        # The session check is cached, so look at the row itself and keep it until the code is
+        # written: a sign-out waits and then deletes it. A write, not ``FOR UPDATE``, because
+        # SQLite ignores that and only locks for writes.
+        signed_in = await session.execute(
+            update(UserDevice)
+            .where(UserDevice.id == current.user_device_id, UserDevice.revoked_at.is_(None))
+            .values(revoked_at=None)
+        )
+        if signed_in.rowcount != 1:
+            raise SignedOutError
+        dialect = postgresql if session.bind.dialect.name == "postgresql" else sqlite
+        values = {
+            "code_hash": hash_sign_in_code(code),
+            "user_device_id": current.user_device_id,
+            "expires_at": expires_at,
+        }
+        await session.execute(
+            dialect.insert(SignInCode)
+            .values(user_id=current.user_id, **values)
+            .on_conflict_do_update(index_elements=["user_id"], set_=values)
+        )
+        await _record_sign_in_code(session, current.user_id, "create")
+    return schemas.SignInCodeOut(code=code, expires_at=expires_at)
+
+
+async def redeem_sign_in_code(
+    session: AsyncSession,
+    tokens: TokenSettings,
+    cache: SessionCache,
+    request: schemas.CodeRedeemRequest,
+) -> schemas.TokenResponse:
+    """Sign the device in as the user of the code, which is used up by this."""
+    async with session.begin():
+        # One statement finds and removes the code: of two requests at once, one gets it.
+        user_id = await session.scalar(
+            delete(SignInCode)
+            .where(
+                SignInCode.code_hash == hash_sign_in_code(request.code),
+                SignInCode.expires_at > utcnow(),
+            )
+            .returning(SignInCode.user_id)
+        )
+        user = await session.get(User, user_id) if user_id else None
+        if user is None or not user.active:
+            raise InvalidCodeError
+        user_device, refresh_token = await _sign_in_on_device(
+            session, user, request.device, cache=cache
+        )
+        await _record_sign_in_code(
+            session, user.id, "redeem", {"device_id": [None, str(user_device.device_id)]}
+        )
+        return _token_response(tokens, user, user_device, refresh_token)
+
+
+async def _record_sign_in_code(
+    session: AsyncSession, user_id: uuid.UUID, action: str, diff: dict[str, Any] | None = None
+) -> None:
+    """The change and the audit entry of a code; neither holds the code."""
+    await record_change(
+        session,
+        entity_type="sign_in_code",
+        entity_id=user_id,
+        operation=ChangeOperation.UPDATE,
+        scope=ChangeScope.USER,
+        owner_user_id=user_id,
+    )
+    await record_audit(
+        session,
+        entity_type="sign_in_code",
+        entity_id=user_id,
+        action=action,
+        user_id=user_id,
+        diff=diff,
+    )
+
+
 async def _sign_in_on_device(
     session: AsyncSession,
     user: User,
@@ -325,6 +430,11 @@ async def _revoke(
     session: AsyncSession, user_device: UserDevice, cache: SessionCache | None
 ) -> None:
     user_device.revoked_at = utcnow()
+    # Written first: on both databases, a code of this device that is being created is now
+    # either there to be deleted or refused.
+    await session.flush()
+    # The row is reused at the next sign-in, so a code must not survive it.
+    await session.execute(delete(SignInCode).where(SignInCode.user_device_id == user_device.id))
     await record_change(
         session,
         entity_type="user_device",

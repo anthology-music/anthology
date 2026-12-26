@@ -123,6 +123,25 @@ class UserDeviceSettings(Base):
     view_prefs_json: Mapped[str] = mapped_column(Text, default="{}")
 
 
+class SignInCode(Base):
+    """A code that signs in one further device, once (spec: users, One-time sign-in codes).
+
+    At most one per user, so a new code replaces the earlier one and nothing has to be swept.
+    """
+
+    __tablename__ = "sign_in_codes"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    # The device that created the code: signing it out deletes the code.
+    user_device_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("user_devices.id", ondelete="CASCADE"), index=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
 class SystemFlag(Base):
     """Installation-wide markers, e.g. that the initial setup has been completed."""
 

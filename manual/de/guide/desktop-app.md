@@ -39,7 +39,7 @@ Die Datei `SHA256SUMS` nennt die Prüfsumme jeder Datei. Die Pakete sind nicht m
 - **macOS:** Führe im Terminal in diesem Ordner `shasum -a 256 --check --ignore-missing SHA256SUMS` aus. Die Zeile deiner Datei muss auf `OK` enden.
 - **Windows:** Führe in PowerShell `Get-FileHash .\anthology-desktop-<version>-windows-x86_64-setup.exe` aus und vergleiche den Wert mit der Zeile dieser Datei in `SHA256SUMS`. Groß- und Kleinschreibung spielt keine Rolle.
 
-Die App aktualisiert sich nicht selbst: Zum Aktualisieren installierst du das neuere Paket über das alte.
+Wie du eine installierte App aktualisierst, steht unter [Die App aktualisieren](#update).
 
 ## Unter Linux installieren
 
@@ -65,9 +65,20 @@ Ist die **Intelligente App-Steuerung** eingeschaltet (Windows 11), blockiert Win
 3. Öffne **Systemeinstellungen › Datenschutz & Sicherheit** und scrolle zum Bereich **Sicherheit**. Klicke neben der Meldung zu Anthology auf **Dennoch öffnen**. Die Schaltfläche ist etwa eine Stunde lang da, nachdem du die App zu öffnen versucht hast.
 4. Bestätige mit deinem Passwort und öffne die App.
 
-Das ist einmal je installierter Version nötig.
+Das ist einmal je Version nötig, die du von Hand installierst, nicht nach einem [Update durch die App](#update).
 
 ## Mit deinem Server verbinden
+
+### Aus dem Browser {#connect-link}
+
+Am schnellsten geht es so: Gehe im Browser, angemeldet, zu **Einstellungen › Apps** und wähle **App verbinden**. Dein Browser fragt vielleicht, ob er Anthology öffnen darf; erlaube es. Die App zeigt dann die vollständige Adresse des Servers und fragt, ob sie sich verbinden soll. Prüfe die Adresse und bestätige. Du bist angemeldet, ohne Adresse oder Passwort einzugeben, und die App sagt dir, als wer.
+
+- Jede Website kann versuchen, einen solchen Link zu öffnen. Brich ab, wenn du nicht gerade selbst **App verbinden** gewählt hast oder die Adresse nicht die deines Servers ist. Bis du bestätigst, nimmt die App mit nichts Kontakt auf.
+- Gehört die App zu einem anderen Server, nennt die Frage beide. Nach deiner Bestätigung wirst du beim bisherigen abgemeldet, und alles, was die App von ihm gespeichert hat, wird gelöscht. Klappt das Verbinden nicht, bleibt die App, wie sie war.
+- Der Link gilt einmal und fünf Minuten lang. Ist er abgelaufen, wähle erneut **App verbinden**.
+- Passiert nichts, ist die App noch nicht installiert, oder deine Oberfläche öffnet solche Links nicht: Gib die Adresse wie unten von Hand ein.
+
+### Von Hand
 
 Beim ersten Start fragt die App nach der **Adresse des Servers**. Gib Rechnernamen oder IP-Adresse ein, zum Beispiel `music.example.org` oder `192.168.1.10:8400`, und wähle **Verbinden**. Ohne `http://` oder `https://` versucht die App zuerst die verschlüsselte Verbindung (HTTPS).
 
@@ -118,6 +129,29 @@ Manche Linux-Oberflächen zeigen keine Tray-Symbole, GNOME zum Beispiel ohne Erw
 
 Links zu anderen Websites öffnen sich in deinem Browser. Ein [Download](./downloads) fragt, wohin die Datei gespeichert werden soll, und sagt, ob das geklappt hat.
 
+## Die App aktualisieren {#update}
+
+Ist dein Server neuer als die App, sagt das ein Hinweis unten im Fenster, ebenso **Einstellungen › Apps**. Ohne deine Wahl wird nichts installiert. **Später** blendet den Hinweis bis zum nächsten Start der App aus. Eine ältere Version installiert die App nie.
+
+### Windows und macOS
+
+1. Wähle **Aktualisieren**. Dein Server holt die neue Version, falls er sie noch nicht hat, und die App lädt sie herunter und prüft sie. Deine Musik läuft weiter.
+2. Dann sagt die App, dass die Musik auf diesem Computer aufhört, installiert die neue Version und startet neu. Du bleibst angemeldet.
+
+Unter **macOS** fragt das System nach jedem Update nach dem Passwort deines Macs, bevor die neue Version deine gespeicherte Anmeldung nutzen darf. Wähle **Immer erlauben**; damit ist die Frage bis zum nächsten Update beantwortet. Lehnst du ab, bittet dich die App, dich neu anzumelden.
+
+Unter macOS muss die App in **Programme** liegen, um sich selbst zu aktualisieren. Startest du sie aus der `.dmg`-Datei oder aus dem Download-Ordner, bittet sie dich, sie zuerst dorthin zu verschieben.
+
+Klappt etwas nicht, sagt die App, warum, und bleibt benutzbar. Wähle **Erneut versuchen** oder nimm das Paket von der Versionsseite.
+
+### Linux oder eine Verbindung ohne Verschlüsselung
+
+Unter Linux und wenn dein Server nur HTTP spricht, installiert die App nichts selbst. Wähle im Hinweis das Paket, speichere es und installiere es über die alte Version:
+
+- **Linux:** mit den Befehlen unter [Unter Linux installieren](#unter-linux-installieren), danach Anthology neu starten.
+- **Windows:** Beende Anthology über das Tray-Symbol und starte dann die Setup-Datei.
+- **macOS:** Beende Anthology, öffne die `.dmg`-Datei und ziehe die App in **Programme**, wobei du die alte ersetzt.
+
 ## Versionen von App und Server
 
-Passen App und Server nicht zusammen, nennt ein Hinweis beide Versionen und welche die ältere ist, mit einem Link zu den Versionen. Aktualisiere die ältere Seite. **Einstellungen › Über Anthology** zeigt auch die Lizenzen der Komponenten der App.
+Ist die App älter als der Server, bietet sie das [Update](#update) an. Ist sie neuer und passen beide nicht zusammen, nennt ein Hinweis beide Versionen: Aktualisiere den Server. Läuft auf deinem Server eine Version, die nie veröffentlicht wurde, verweist der Hinweis stattdessen auf die Versionsseite. **Einstellungen › Über Anthology** zeigt auch die Lizenzen der Komponenten der App.

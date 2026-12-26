@@ -39,7 +39,7 @@ The file `SHA256SUMS` lists the checksum of every file. The packages are not sig
 - **macOS:** in the Terminal, in that folder, run `shasum -a 256 --check --ignore-missing SHA256SUMS`. The line of your file must end with `OK`.
 - **Windows:** in PowerShell, run `Get-FileHash .\anthology-desktop-<version>-windows-x86_64-setup.exe` and compare the value with the line of that file in `SHA256SUMS`. Capital letters do not matter.
 
-The app updates itself in no case: to update it, install the newer package over the old one.
+To update an installed app, see [Update the app](#update).
 
 ## Install on Linux
 
@@ -65,9 +65,20 @@ With **Smart App Control** turned on (Windows 11), Windows blocks the app and of
 3. Open **System Settings › Privacy & Security** and scroll down to **Security**. Next to the message about Anthology, click **Open Anyway**. The button is there for about an hour after you tried to open the app.
 4. Confirm with your password, and open the app.
 
-You do this once per installed version.
+You do this once per version you install by hand, not after an [update through the app](#update).
 
 ## Connect to your server
+
+### From the browser {#connect-link}
+
+The quickest way: in the browser, signed in, go to **Settings › Apps** and choose **Connect app**. Your browser may ask whether it may open Anthology; allow it. The app then shows the full address of the server and asks whether it should connect. Check the address and confirm. You are signed in without typing address or password, and the app says as whom.
+
+- Any website can try to open such a link. Cancel if you did not just choose **Connect app** yourself or if the address is not the one of your server. Until you confirm, the app contacts nothing.
+- If the app belongs to another server, the question names both. After you confirm, you are signed out of the previous one, and everything the app has stored from it is removed. If connecting does not work, the app stays as it was.
+- The link works once and for five minutes. If it has expired, choose **Connect app** again.
+- If nothing happens, the app is not installed yet or your desktop does not open such links: enter the address by hand, as below.
+
+### By hand
 
 At the first start the app asks for the **Server address**. Enter a host name or address, for example `music.example.org` or `192.168.1.10:8400`, and choose **Connect**. Without `http://` or `https://`, the app tries the encrypted connection (HTTPS) first.
 
@@ -118,6 +129,29 @@ Some Linux desktops show no tray icons, GNOME for example without an extension. 
 
 Links to other websites open in your browser. A [download](./downloads) asks where to save the file and says whether it succeeded.
 
+## Update the app {#update}
+
+When your server is newer than the app, a notice at the bottom of the window says so, and so does **Settings › Apps**. Nothing is installed without your choice. **Later** hides the notice until you start the app again. The app never installs an older version.
+
+### Windows and macOS
+
+1. Choose **Update**. Your server gets the new version if it does not have it yet, and the app downloads and checks it. Your music plays on.
+2. The app then says that the music on this computer stops, installs the new version and starts again. You stay signed in.
+
+On **macOS**, the system asks for the password of your Mac after each update, before the new version may use your stored sign-in. Choose **Always Allow**; that answers it until the next update. If you refuse, the app asks you to sign in again.
+
+On macOS the app has to be in **Applications** to update itself. If you start it from the `.dmg` or the download folder, it asks you to move it there first.
+
+If something fails, the app says why and stays usable. Choose **Try again**, or take the package from the release page.
+
+### Linux, or a connection without encryption
+
+On Linux, and if your server speaks plain HTTP, the app installs nothing itself. Choose the package in the notice, save it, and install it over the old version:
+
+- **Linux:** with the commands under [Install on Linux](#install-on-linux), then start Anthology again.
+- **Windows:** quit Anthology from the tray icon, then start the setup file.
+- **macOS:** quit Anthology, open the `.dmg` and drag it into **Applications**, replacing the old one.
+
 ## App and server versions
 
-If the app and the server do not belong together, a notice names both versions and which one is older, with a link to the releases. Update the older side. **Settings › About Anthology** also lists the licenses of the app's components.
+If the app is older than the server, it offers the [update](#update). If it is newer and the two do not belong together, a notice names both versions: update the server. If your server runs a version that was never released, the notice links to the releases instead. **Settings › About Anthology** also lists the licenses of the app's components.

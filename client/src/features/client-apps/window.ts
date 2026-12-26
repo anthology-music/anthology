@@ -14,7 +14,9 @@ import { getServices } from '@/services';
  * seconds, and a renewed sign-in has to be stored before that. */
 export const REPORT_TIMEOUT_MS = 1_000;
 
-async function leave(app: AppWindow): Promise<void> {
+/** The way out without the end of the app: playback stops, position and token are stored.
+ * Installing an update takes it too. */
+export async function finishUp(): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
     usePlayerStore()
@@ -24,6 +26,10 @@ async function leave(app: AppWindow): Promise<void> {
   ]);
   clearTimeout(timer);
   await getServices().session.settled();
+}
+
+async function leave(app: AppWindow): Promise<void> {
+  await finishUp();
   await app.quit();
 }
 

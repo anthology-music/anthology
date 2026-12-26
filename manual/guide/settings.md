@@ -12,7 +12,7 @@
 | Playback on this device | the bitrate for listening |
 | My devices | your signed-in devices; sign out the ones you no longer use |
 | Speakers | the Raumfeld systems and whether they are reachable |
-| Apps | only in the browser: [the app for your computer](./desktop-app#from-your-server), and the operator's certificate if there is one |
+| Apps | in the browser: [the app for your computer](./desktop-app#from-your-server), [connecting it](./desktop-app#connect-link) and the operator's certificate if there is one; in the app: [whether it can be updated](./desktop-app#update) |
 | About Anthology | versions, license and the licenses of all components |
 
 ## For editors and admins
@@ -25,4 +25,4 @@ Editors see the **Identification (MusicBrainz)**, the **Quality analysis** and t
 
 <Screenshot name="about" alt="About Anthology with the versions and licenses" />
 
-In the browser: if the app's version differs from the server's, reload the page. The [desktop app](./desktop-app) says instead which side to update if the two do not belong together, lists the licenses of its own components next to the server's, and shows under **Connected to** which server it uses.
+In the browser: if the app's version differs from the server's, reload the page. The [desktop app](./desktop-app) offers instead to [update itself](./desktop-app#update) when the server is newer, says when the server is too old for it, lists the licenses of its own components next to the server's, and shows under **Connected to** which server it uses.

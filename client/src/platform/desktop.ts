@@ -4,6 +4,8 @@ import { listen } from '@tauri-apps/api/event';
 
 import { type ServerRecord, desktopSessionStorage } from './desktopStorage';
 import {
+  type AppLink,
+  type AppUpdate,
   type AppWindow,
   type Platform,
   type SaveResult,
@@ -71,6 +73,32 @@ const appWindow: AppWindow = {
   setTray: (state) => invoke('tray_state', { ...state }),
 };
 
+const appLink: AppLink = {
+  listen: async (received) => {
+    await listen('connect-link', () => received());
+  },
+  take: () => invoke('link_take'),
+};
+
+function appUpdate(asksForSignIn: boolean): AppUpdate {
+  return {
+    state: () => invoke('update_state'),
+    download: async (token, progress) => {
+      const unlisten = await listen<{ received: number; total: number | null }>(
+        'update-progress',
+        ({ payload }) => progress(payload.received, payload.total),
+      );
+      try {
+        return await invoke('update_download', { token });
+      } finally {
+        unlisten();
+      }
+    },
+    install: () => invoke('update_install'),
+    asksForSignIn,
+  };
+}
+
 export async function desktopPlatform(): Promise<Platform> {
   // `tauri dev` uses the dev server, which proxies the API like in the browser.
   if (import.meta.env.DEV) return webPlatform;
@@ -96,6 +124,8 @@ export async function desktopPlatform(): Promise<Platform> {
     choosesServer: true,
     server: control,
     appWindow,
+    appLink,
+    appUpdate: appUpdate(device.platform === 'macOS'),
     appLicenses: import.meta.env.ANTHOLOGY_APP_LICENSES || null,
     sessionStorage: storage,
     signInKept: kept,

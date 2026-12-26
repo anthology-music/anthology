@@ -1193,3 +1193,37 @@ test('getting the app from the server, fetched on first request', async ({ page 
     /^anthology-desktop-\d+\.\d+\.\d+-windows-x86_64-setup\.exe$/,
   );
 });
+
+// No browser runs the installed app here: the test stands in for it and redeems the code the
+// link carries. The app's side is proven by e2e/desktop.
+// @scenario users > One-time sign-in codes > Code redeemed
+test('connecting the app hands a code to it that signs a device in', async ({ page, request }) => {
+  await signIn(page);
+  await page.getByRole('link', { name: 'Einstellungen' }).click();
+  // A link of the app's scheme opens nothing here: note it instead.
+  await page.evaluate(() => {
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+      document.body.dataset.opened = this.href;
+    };
+  });
+
+  await page.getByTestId('connect-app').click();
+
+  await expect(page.getByTestId('connect-opened')).toContainText('Öffnet sich nichts?');
+  const origin = new URL(page.url()).origin;
+  await expect(page.getByTestId('connect-address')).toHaveText(origin);
+  const link = new URL((await page.locator('body').getAttribute('data-opened'))!);
+  expect(`${link.protocol}//${link.host}`).toBe('anthology://connect');
+  expect(link.searchParams.get('server')).toBe(origin);
+  const redeemed = await request.post(`${SERVER}/api/v1/auth/codes/redeem`, {
+    data: {
+      code: link.searchParams.get('code'),
+      device: { name: 'Connected app', type: 'desktop', platform: 'test' },
+    },
+  });
+  expect(redeemed.ok()).toBe(true);
+  expect((await redeemed.json()).user.username).toBe(ADMIN.username);
+
+  await page.reload();
+  await expect(page.locator('#my-devices-title ~ ul li')).toContainText(['Connected app']);
+});

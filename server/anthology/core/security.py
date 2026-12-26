@@ -69,6 +69,18 @@ def refresh_secret_matches(secret: str, stored_hash: str) -> bool:
     return secrets.compare_digest(hash_refresh_secret(secret), stored_hash)
 
 
+# --- sign-in codes --------------------------------------------------------
+
+
+def new_sign_in_code() -> str:
+    """256 random bits, only ``[A-Za-z0-9_-]``: the app refuses anything else in a link."""
+    return secrets.token_urlsafe(KEY_BYTES)
+
+
+def hash_sign_in_code(code: str) -> str:
+    return hashlib.sha256(code.encode()).hexdigest()
+
+
 # --- access tokens --------------------------------------------------------
 
 

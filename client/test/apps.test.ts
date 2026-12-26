@@ -141,6 +141,7 @@ describe('the page "Apps"', () => {
     browser(agent);
     const { wrapper } = await open(serving(() => apps()));
     expect(wrapper.find('[data-testid="apps-mobile"]').text()).toContain(text);
+    expect(wrapper.find('[data-testid="connect-app"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="apps-preferred"]').exists()).toBe(false);
   });
 
@@ -305,7 +306,10 @@ describe('the page "Apps"', () => {
   it('offers no packages in the installed app', async () => {
     setPlatform({ ...webPlatform, choosesServer: true });
     const { wrapper, services } = await open(serving(() => apps()));
-    expect(wrapper.find('section').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="apps-preferred"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="app-download"]').exists()).toBe(false);
+    // Only its own state of updating (appUpdate.test.ts).
+    expect(wrapper.find('[data-testid="update-state"]').exists()).toBe(true);
     expect(services.server.calls).toEqual([]);
   });
 });

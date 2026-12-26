@@ -485,6 +485,7 @@ describe('safe storage of the sign-in', () => {
     app.wrapper.unmount();
     setServices(null);
     net.requests.length = 0;
+    native.quit();
     const again = await startApp(native);
     expect(route(again)).toBe('login');
     expect(net.requests).not.toContain(`POST ${OLD}/api/v1/auth/refresh`);

@@ -51,6 +51,37 @@ export default {
       blocked: 'Der Server antwortet, aber dein System blockiert die Verbindung.',
     },
   },
+  connect: {
+    title: 'App verbinden?',
+    intro: 'Ein Link möchte diese App mit diesem Server verbinden:',
+    redirected:
+      'Der Server leitet auf eine andere Adresse weiter. Möchtest du die App stattdessen mit dieser verbinden?',
+    onlyOwn: 'Verbinde nur, wenn du gerade selbst im Browser auf „App verbinden“ geklickt hast.',
+    leaving:
+      'Die App ist zurzeit mit {url} verbunden. Beim Verbinden wirst du dort abgemeldet, und alles, was von diesem Server auf diesem Computer gespeichert ist, wird gelöscht.',
+    insecure:
+      'Die Verbindung zu diesem Server ist nicht verschlüsselt. Andere im selben Netz können mitlesen.',
+    confirm: 'Verbinden',
+    cancel: 'Abbrechen',
+    close: 'Schließen',
+    expired:
+      'Der Link ist nicht mehr gültig. Klicke im Browser noch einmal auf „App verbinden“. Deine bisherige Verbindung bleibt.',
+    failed:
+      'Die Anmeldung hat nicht geklappt. Deine bisherige Verbindung bleibt. Klicke im Browser noch einmal auf „App verbinden“.',
+    already: { title: 'Schon angemeldet', text: 'Du bist bei diesem Server schon angemeldet.' },
+    signedInAs: 'Angemeldet als {name}.',
+    web: {
+      text: 'Wenn du die App installiert hast, kannst du sie ohne Adresse und Passwort verbinden.',
+      button: 'App verbinden',
+      opened: 'Die App sollte sich jetzt öffnen und fragen, ob sie verbunden werden soll.',
+      nothing:
+        'Öffnet sich nichts? Dann installiere zuerst die App von dieser Seite. Du kannst sie auch selbst starten, diese Adresse eingeben und dich mit deinem Passwort anmelden:',
+      copy: 'Adresse kopieren',
+      copied: 'Kopiert',
+      copyFailed: 'Kopieren hat nicht geklappt. Markiere die Adresse und kopiere sie selbst.',
+      failed: 'Das hat nicht geklappt. Bitte versuche es noch einmal.',
+    },
+  },
   tray: {
     show: 'Fenster anzeigen',
     play: 'Abspielen',
@@ -64,6 +95,54 @@ export default {
       'Der Server ({server}) ist älter als die App ({app}). Der Server sollte aktualisiert werden.',
     releases: 'Zu den Versionen',
     dismiss: 'Hinweis schließen',
+  },
+  update: {
+    later: 'Später',
+    install: 'Aktualisieren',
+    retry: 'Erneut versuchen',
+    progress: 'Fortschritt des Updates',
+    steps: {
+      asking: 'Dein Server wird gefragt …',
+      fetching: 'Dein Server holt die neue Version …',
+      downloading: 'Die neue Version wird heruntergeladen …',
+      installing:
+        'Die Musik auf diesem Computer hört jetzt auf. Anthology installiert die neue Version und startet neu.',
+    },
+    state: {
+      current:
+        'Diese App ({app}) passt zu deinem Server ({server}). Es gibt nichts zu aktualisieren.',
+      newer: 'Es gibt eine neuere Version: {server}. Du hast {app}.',
+      serverOlder: 'Diese App ({app}) ist neuer als dein Server ({server}).',
+      unknown: 'Diese App hat die Version {app}. Sie wurde noch nicht mit dem Server verglichen.',
+    },
+    keychain:
+      'Nach dem Update fragt macOS nach dem Passwort deines Macs, damit die neue Version deine gespeicherte Anmeldung bekommt. Wähle „Immer erlauben“. Wenn du ablehnst, meldest du dich neu an.',
+    move: 'Von hier aus kann sich Anthology nicht selbst aktualisieren. Verschiebe die App zuerst in den Ordner „Programme“ und starte sie von dort.',
+    linux:
+      'Unter Linux installiert die App nichts selbst. Lade das Paket für deine Distribution herunter, installiere es über die alte Version und starte Anthology neu.',
+    insecure:
+      'Die Verbindung ist nicht verschlüsselt, deshalb installiert die App nichts selbst. Lade das Paket herunter, beende Anthology und installiere es über die alte Version.',
+    manual: 'Anleitung im Handbuch',
+    files: {
+      'linux-deb': 'Paket für Debian, Ubuntu',
+      'linux-rpm': 'Paket für Fedora, openSUSE',
+      'windows-nsis': 'Paket für Windows',
+      'macos-dmg': 'Paket für macOS',
+    },
+    saved: 'Das Paket ist gespeichert. Installiere es, um die neue Version zu nutzen.',
+    failed: 'Das Update hat nicht geklappt.',
+    reasons: {
+      server: 'Dein Server ist gerade nicht erreichbar.',
+      nothing_newer: 'Der Server bietet keine neuere Version an.',
+      save: 'Die Datei konnte nicht gespeichert werden.',
+      no_release: 'Auf deinem Server läuft keine veröffentlichte Version, er hat keine Pakete.',
+      no_release_key: 'Deinem Server fehlt der Schlüssel, mit dem er die Pakete prüft.',
+      update_failed: 'Die neue Version konnte nicht geladen oder installiert werden.',
+      update_refused:
+        'Die neue Version hat die Prüfung nicht bestanden und wird nicht installiert.',
+      not_installable: 'Diese App kann sich hier nicht selbst aktualisieren.',
+      failed: 'Bitte versuche es noch einmal.',
+    },
   },
   unreachable: {
     title: 'Server nicht erreichbar',

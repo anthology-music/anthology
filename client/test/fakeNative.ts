@@ -29,6 +29,8 @@ export function fakeNative(initial: { server?: StoredServer | null; token?: stri
     /** The stored sign-in is marked as invalid. */
     marked: false,
     available: true,
+    /** What the store did not take, kept by the native process while the app runs. */
+    unkept: null as { server: string; value: string } | null,
     refuseWrite: false,
     refuseDelete: false,
     /** `server_set` and `web_data_clear` reject. */
@@ -37,8 +39,31 @@ export function fakeNative(initial: { server?: StoredServer | null; token?: stri
     /** What `check_server` answers, by the address as typed. */
     checks: new Map<string, ServerCheck>(),
     save: { saved: true } as SaveOutcome,
+    /** How this computer describes itself. */
+    system: 'Linux x86_64',
+    /** The link that waits to be taken (`link_take`). */
+    link: null as { server: string; code: string } | null,
+    /** A link arrives while the app runs. */
+    open: (link: { server: string; code: string }) => {
+      native.link = link;
+      native.emit('connect-link');
+    },
+    update: {
+      package: 'linux-deb' as string | null,
+      blocked: 'linux' as 'linux' | 'insecure' | 'not_installed' | null,
+      /** What `update_download` finds; null if there is nothing newer. */
+      version: null as string | null,
+      progress: [] as { received: number; total: number | null }[],
+      /** `update_download` or `update_install` rejects with this code. */
+      downloadCode: null as string | null,
+      installCode: null as string | null,
+    },
     calls: [] as Invocation[],
     listeners: new Map<string, Set<Listener>>(),
+    /** The app ends: what only its process held is gone. */
+    quit: () => {
+      native.unkept = null;
+    },
     /** The native side emits an event. */
     emit: (event: string, payload?: unknown) => {
       for (const listener of native.listeners.get(event) ?? []) listener({ payload });
@@ -83,8 +108,27 @@ export function fakeNative(initial: { server?: StoredServer | null; token?: stri
         native.server = (args as { server: StoredServer | null }).server;
         return null;
       case 'device_info':
-        return { name: 'studio-pc', platform: 'Linux x86_64' };
+        return { name: 'studio-pc', platform: native.system };
+      case 'link_take': {
+        const link = native.link;
+        native.link = null;
+        return link;
+      }
+      case 'update_state':
+        return { package: native.update.package, blocked: native.update.blocked };
+      case 'update_download': {
+        const { progress, downloadCode, version } = native.update;
+        for (const step of progress) native.emit('update-progress', step);
+        if (downloadCode) refuse(downloadCode);
+        return version ? { version } : null;
+      }
+      case 'update_install':
+        if (native.update.installCode) refuse(native.update.installCode);
+        return null;
       case 'secret_get':
+        if (native.unkept?.server === entry) {
+          return { value: native.unkept.value, available: false };
+        }
         return {
           value: native.available ? native.storedToken() : null,
           available: native.available,
@@ -93,12 +137,15 @@ export function fakeNative(initial: { server?: StoredServer | null; token?: stri
         if (!native.available || native.refuseWrite) {
           if (native.refuseDelete) native.marked = true;
           else native.secrets.delete(entry);
+          native.unkept = { server: entry, value: (args as { value: string }).value };
           refuse('unavailable');
         }
         native.secrets.set(entry, (args as { value: string }).value);
         native.marked = false;
+        native.unkept = null;
         return null;
       case 'secret_delete':
+        native.unkept = null;
         if (!native.available || native.refuseDelete) native.marked = true;
         else native.secrets.delete(entry);
         return null;

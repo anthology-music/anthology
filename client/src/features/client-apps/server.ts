@@ -14,13 +14,22 @@ export interface ChosenServer {
  * leaves that one completely, in this order, and then loads the interface afresh: lists,
  * signed URLs and timers of the old server live in many places.
  */
-export async function chooseServer(next: ChosenServer): Promise<'unchanged' | 'reloading'> {
+export async function chooseServer(
+  next: ChosenServer,
+  /** Store a sign-in that was obtained before, together with the new address. */
+  signIn?: () => Promise<void>,
+): Promise<'unchanged' | 'reloading'> {
   const app = platform();
   const control = app.server!;
   const previous = control.current();
   if (previous?.url === next.url) {
     await control.save({ ...previous, insecureConfirmed: next.insecureConfirmed });
-    return 'unchanged';
+    if (!signIn) return 'unchanged';
+    // A renewal of the old sign-in that is still on its way must not overwrite the new one.
+    await getServices().session.forget();
+    await signIn();
+    app.reload();
+    return 'reloading';
   }
   if (previous) {
     const { session, sync } = getServices();
@@ -37,6 +46,8 @@ export async function chooseServer(next: ChosenServer): Promise<'unchanged' | 'r
     storeLanguage(language);
   }
   await control.save({ ...next, deviceId: null });
+  // Before the reload, and under the new address: the stored sign-in is named after it.
+  await signIn?.();
   app.reload();
   return 'reloading';
 }
