@@ -49,13 +49,14 @@ link)
 play)
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
-  # The package as a user installs it, with what it recommends and what WebKitGTK recommends:
-  # among it the decoder of AAC (gstreamer1.0-libav), which the package does not depend on.
-  apt-get install -y \
+  # The package as a user installs it, with what it and WebKitGTK recommend, and the decoder of
+  # AAC: the package does not depend on it, Debian brings it along and on Ubuntu the manual
+  # says to install it.
+  apt-get install -y gstreamer1.0-libav \
     "$(dirname "$0")"/../../client/src-tauri/target/release/bundle/deb/*.deb
   # A desktop with GNOME's proxy settings, a sound server and the maker of the media.
   apt-get install -y --no-install-recommends dbus dbus-x11 dconf-gsettings-backend ffmpeg \
-    gsettings-desktop-schemas libglib2.0-bin procps pulseaudio pulseaudio-utils python3 xauth xvfb
+    glib-networking-services gsettings-desktop-schemas libglib2.0-bin procps pulseaudio pulseaudio-utils python3 xauth xvfb
   # The container has no user session of its own.
   session="$(mktemp -d)"
   export XDG_RUNTIME_DIR="$session/runtime" XDG_DATA_HOME="$session/data"

@@ -183,6 +183,10 @@ Without a connection the app SHALL play offline content on this device with its 
 - **WHEN** a user quits the app during a track and starts it again, both without a connection
 - **THEN** the player shows that track at its position, paused
 
+#### Scenario: Proxy without an exception for this computer
+- **WHEN** the system sends all requests through a proxy, without an exception for this computer, and a user plays an offline track
+- **THEN** the track plays, and the proxy receives no request for it
+
 ### Requirement: Return to the server
 When the connection returns after the user has played without it, the music SHALL play on without interruption, and the queue of the app SHALL replace the queue of this device on the server.
 

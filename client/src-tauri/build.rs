@@ -19,6 +19,19 @@ fn main() {
         "update_state",
         "update_download",
         "update_install",
+        "offline_address",
+        "offline_refresh",
+        "offline_list",
+        "offline_download",
+        "offline_cancel",
+        "offline_remove",
+        "offline_free_space",
+        "offline_clear",
+        "offline_account_list_get",
+        "offline_account_list_set",
+        "offline_other_lists_remove",
+        "offline_outbox_get",
+        "offline_outbox_set",
     ];
     tauri_build::try_build(
         tauri_build::Attributes::new()

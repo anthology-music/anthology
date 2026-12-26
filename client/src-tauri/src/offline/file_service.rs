@@ -133,7 +133,7 @@ pub fn is_file_name(name: &str) -> bool {
 }
 
 /// The lowercase form the server writes.
-fn is_uuid(text: &str) -> bool {
+pub fn is_uuid(text: &str) -> bool {
     text.bytes().enumerate().all(|(at, byte)| match at {
         8 | 13 | 18 | 23 => byte == b'-',
         _ => byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte),

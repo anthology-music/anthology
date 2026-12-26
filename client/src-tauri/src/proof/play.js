@@ -2,7 +2,7 @@
 // every audio file of the file service and shows its cover, as the player and the interface will.
 // Injected by the proof (proof.rs); tools/desktop-check/proof.py judges the result.
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- called by proof.rs
-async function proofPlay({ audio, cover, canary }) {
+async function proofPlay({ audio, cover, server }) {
   const LIMIT = 20000;
   const SEEK_TO = 40;
 
@@ -68,11 +68,31 @@ async function proofPlay({ audio, cover, canary }) {
       'the picture',
     ).catch(() => [0, 0]);
 
-  // A request to a host that does not exist: it arrives only at a proxy, and shows that the web
-  // engine uses the one that is configured.
-  if (canary) await show(canary);
+  // What the page says to its server: with a proxy, it has to go through it.
+  const health = () =>
+    limited(
+      fetch(`${server}/api/v1/health`).then((response) => response.json()),
+      'health',
+    ).then((body) => body.status, String);
+  const socket = () =>
+    limited(
+      new Promise((resolve, reject) => {
+        const opened = new WebSocket(`${server.replace(/^http/, 'ws')}/api/v1/proof`);
+        opened.onmessage = (event) => {
+          opened.close();
+          resolve(event.data);
+        };
+        opened.onerror = () => reject(new Error('the WebSocket failed'));
+      }),
+      'the WebSocket',
+    ).catch(String);
 
   const played = {};
   for (const [name, url] of Object.entries(audio)) played[name] = await play(url);
-  return { done: true, audio: played, cover: await show(cover) };
+  const result = { done: true, audio: played, cover: await show(cover) };
+  if (server) {
+    result.health = await health();
+    result.socket = await socket();
+  }
+  return result;
 }

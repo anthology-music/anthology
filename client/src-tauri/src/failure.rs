@@ -22,6 +22,16 @@ impl Failure {
     /// An update that the app will not install: its signature, its version or its address.
     pub const UPDATE_REFUSED: Failure = Failure::new("update_refused");
 
+    /// The download would leave too little free space.
+    pub const DISK_FULL: Failure = Failure::new("disk_full");
+    /// The server names no length yet: the file is still being made.
+    pub const NOT_READY: Failure = Failure::new("not_ready");
+    /// The file on the server is not the one a download started with.
+    pub const CHANGED: Failure = Failure::new("changed");
+    /// This file is being downloaded already.
+    pub const BUSY: Failure = Failure::new("busy");
+    pub const CANCELLED: Failure = Failure::new("cancelled");
+
     const fn new(code: &'static str) -> Self {
         Self { code }
     }

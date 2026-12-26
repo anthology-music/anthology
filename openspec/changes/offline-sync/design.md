@@ -89,7 +89,30 @@ The web engine on Linux does not play audio from an address scheme of the app (W
 
 It uses the server part of `hyper`, no parser of our own.
 
-This is the way audio reaches the web engine today, so range requests and seeking are known to work. Open are two things: whether WebView2 restricts requests to the loopback address, and whether a proxy of the system gets them (it would see the secret). A proof on all three systems, with audio, covers and a configured proxy, comes first (task 1.1); if it fails, the design is revised before anything is built on it.
+This is the way audio reaches the web engine today, so range requests and seeking are known to work. A proof on all three systems, with audio, covers and a configured proxy, comes first (task 1.1); if it fails, the design is revised before anything is built on it.
+
+**Proxy.** The address holds the secret, so it must not be sent to a proxy that is configured when the address is handed out. The proof showed that WebKitGTK sends requests for the loopback address to the proxy when the settings of the system name no exception for it (`http_proxy` without `no_proxy`, or an emptied list of exceptions in GNOME; GNOME's own default has the exception). On Linux one function, `refresh(server)`, takes care of it. It asks the resolver of the system (`gio::ProxyResolver`), off the main thread and for at most 2 s, for `http://127.0.0.1:<port>/` (never with the secret: a resolver may be another process) and for the origin of the server, and decides:
+
+| Loopback address | Server | Settings of the web engine |
+|---|---|---|
+| nothing but `direct://` | – | those of the system (the ordinary case) |
+| anything else | first entry is a proxy | that proxy, exception `127.0.0.1` |
+| anything else | first entry is `direct://` | no proxy |
+| error or timeout | – | the last known proxy for this server, or none, exception `127.0.0.1` |
+
+A resolver without a network must not keep offline content from playing, therefore an error leads to settings of our own and not to a refusal. The address is withheld only when the settings could not be applied (no window, no data manager, no answer of the main thread); offline content then does not play and the app says so.
+
+`refresh` runs one at a time and applies only what differs from the last time, because the web engine may cut running requests when its proxy changes. It is called:
+
+- before the address is handed out; the client asks for it before each track, not once per start;
+- once the address was handed out, before the probes of decision 8 (interval, "network is back", loss of the live connection), so that a computer that left the network of its proxy finds the server again; its time does not count towards the time limit of the probe;
+- while settings of our own are active, by `check_server` for the address it found, before the page asks the new server; if the change is given up, the next call uses the stored server again.
+
+The page talks to one server only, so one proxy is enough; it applies to the WebSocket too. If the system gets a proxy without the exception while a track plays, that track may still ask it; the secret is worth nothing to another computer, because the service listens on the loopback address only. An address of a proxy may hold a password: it is passed on unchanged and never logged.
+
+The HTTP client of the native part never asks for the loopback address, but on Linux it knows only the proxy of the environment. For the downloads of offline content it gets the one the resolver names for the server, so that what can be streamed can also be kept.
+
+Rejected: setting `no_proxy` for the own process (covers only settings in the environment); settings of our own in every case (automatic configuration would be lost for users who have no problem); only withholding the address (as safe and simpler, but nobody with such settings could play offline; it is the fallback if the WebSocket does not work through settings of our own).
 
 ### 8. Connection state
 

@@ -20,7 +20,7 @@ use crate::{
     commands::{self, AppState},
     config::{ConfigFile, Server},
     link::ConnectLink,
-    offline::file_service::FileService,
+    offline::{self, Offline},
 };
 
 /// The entry of the test value in the credential store. It is not the server's, so the
@@ -41,7 +41,8 @@ struct Instructions {
     /// Update from the configured server.
     #[serde(default)]
     update: bool,
-    /// Serve files of a folder through the file service and let the page play them.
+    /// Put files of a folder into the offline store and let the page play them from the file
+    /// service.
     #[serde(default)]
     play: Option<Play>,
 }
@@ -52,9 +53,10 @@ struct Play {
     /// A name for each audio file and its name in the folder.
     audio: BTreeMap<String, String>,
     cover: String,
-    /// An address that only a proxy can receive.
+    /// The configured server, whose `/health` and a WebSocket the page asks for, if it
+    /// answers.
     #[serde(default)]
-    canary: Option<String>,
+    server: Option<String>,
 }
 
 fn folder<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
@@ -98,54 +100,95 @@ pub fn start(app: &AppHandle) {
     tauri::async_runtime::spawn(async move { act(app, instructions).await });
 }
 
-/// The page plays from the file service: the same code, started the same way, as the app's.
-/// The service keeps running, so the process has to be ended from outside.
+/// The loaded page of the app, not the empty one before it.
+const LOADED: &str = "document.readyState === 'complete' && location.protocol !== 'about:'";
+
+/// The value of a script in the page, asked for until it is `done`.
+async fn wait_for(app: &AppHandle, script: &str, done: fn(&Value) -> bool) -> Option<Value> {
+    let found: Arc<Mutex<Option<Value>>> = Arc::default();
+    for _ in 0..LOOKS {
+        if let Some(window) = app.get_webview_window(crate::MAIN_WINDOW) {
+            let answer = found.clone();
+            // Ignored: the next look asks again.
+            let _ = window.eval_with_callback(script, move |value| {
+                if let Ok(value) = serde_json::from_str::<Value>(&value) {
+                    if done(&value) {
+                        *answer.lock().unwrap_or_else(PoisonError::into_inner) = Some(value);
+                    }
+                }
+            });
+        }
+        tokio::time::sleep(LOOK).await;
+        let value = found.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if value.is_some() {
+            return value;
+        }
+    }
+    None
+}
+
+/// The page plays from the file service: the files are put where the store keeps them and the
+/// address comes from the function the command uses, with its care for a proxy.
 async fn play(app: &AppHandle, instructions: &Instructions, play: &Play) {
     let failed = |what: &str| report(app, instructions, json!({"event": "play", "failed": what}));
-    let Ok(service) = FileService::start(play.folder.clone()).await else {
-        return failed("the file service does not start");
+    let Some(server) = app.state::<Arc<AppState>>().config.server() else {
+        return failed("no server is configured");
     };
-    let base = service.base();
+    let store = app.state::<Offline>().store(&server.url);
+    let mut names = play.audio.values().chain([&play.cover]);
+    let copied = store.create().is_ok()
+        && names
+            .all(|name| std::fs::copy(play.folder.join(name), store.folder().join(name)).is_ok());
+    if !copied {
+        return failed("the files cannot be put into the store");
+    }
+    if wait_for(app, LOADED, |value| *value == true)
+        .await
+        .is_none()
+    {
+        return failed("the page did not load");
+    }
+    let Some(window) = app.get_webview_window(crate::MAIN_WINDOW) else {
+        return failed("there is no window");
+    };
+    // The web engine has spoken to the server before it may get other settings.
+    if let Some(server) = &play.server {
+        let before = format!(
+            "fetch({}).catch(() => {{}})",
+            json!(format!("{server}/before"))
+        );
+        if window.eval(before).is_err() {
+            return failed("the page takes no script");
+        }
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+    let base = match offline::address(app).await {
+        Ok(base) => base,
+        Err(failure) => return failed(failure.code),
+    };
     let url = |name: &String| format!("{base}{name}");
     let files = json!({
         "audio": play.audio.iter().map(|(name, file)| (name, url(file))).collect::<BTreeMap<_, _>>(),
         "cover": url(&play.cover),
-        "canary": play.canary,
+        "server": play.server,
     });
-    // Only the loaded page of the app, and only once.
+    // At once: the files are asked for right after the address is handed out.
     let start = format!(
-        "if (!window.__proof && document.readyState === 'complete' && \
-         location.protocol !== 'about:') {{ window.__proof = {{}}; {PLAY}\n proofPlay({files})\
+        "window.__proof = {{}}; {PLAY}\n proofPlay({files})\
          .then((result) => {{ window.__proof = result; }}, \
-         (error) => {{ window.__proof = {{ done: true, failed: String(error) }}; }}); }}"
+         (error) => {{ window.__proof = {{ done: true, failed: String(error) }}; }});"
     );
-    let found: Arc<Mutex<Option<Value>>> = Arc::default();
-    for _ in 0..LOOKS {
-        tokio::time::sleep(LOOK).await;
-        let Some(window) = app.get_webview_window(crate::MAIN_WINDOW) else {
-            continue;
-        };
-        if window.eval(start.as_str()).is_err() {
-            continue;
-        }
-        let answer = found.clone();
-        // Ignored: the next look asks again.
-        let _ = window.eval_with_callback("window.__proof || {}", move |value| {
-            if let Ok(value) = serde_json::from_str::<Value>(&value) {
-                if value["done"] == true {
-                    *answer.lock().unwrap_or_else(PoisonError::into_inner) = Some(value);
-                }
-            }
-        });
-        let result = found.lock().unwrap_or_else(PoisonError::into_inner).take();
-        if let Some(mut result) = result {
+    if window.eval(start).is_err() {
+        return failed("the page takes no script");
+    }
+    let done = |value: &Value| value["done"] == true;
+    match wait_for(app, "window.__proof || {}", done).await {
+        Some(mut result) => {
             result["event"] = "play".into();
             report(app, instructions, result);
-            // Dropping the service would stop it: it stays until the app is ended.
-            std::future::pending::<()>().await;
         }
+        None => failed("the page did not finish"),
     }
-    failed("the page did not finish");
 }
 
 async fn act(app: AppHandle, instructions: Instructions) {

@@ -197,6 +197,8 @@ pub struct Request {
     pub path: String,
     pub origin: Option<String>,
     pub authorization: Option<String>,
+    pub range: Option<String>,
+    pub if_range: Option<String>,
 }
 
 type Handler = Arc<dyn Fn(&Request) -> Answer + Send + Sync>;
@@ -344,6 +346,8 @@ async fn respond(
         path: head.split(' ').nth(1).unwrap_or_default().to_owned(),
         origin: header("origin"),
         authorization: header("authorization"),
+        range: header("range"),
+        if_range: header("if-range"),
     };
     log.lock().unwrap().push(request.clone());
     handler(&request).send(&mut stream).await;
