@@ -10,5 +10,16 @@ The system SHALL store streaming bitrate, offline bitrate, maximum video resolut
 - **THEN** each device uses its own setting
 
 #### Scenario: Offline bitrate
-- **WHEN** a user sets the phone's offline bitrate to 256 kbit/s
-- **THEN** offline copies on the phone use 256 kbit/s while streaming keeps its own bitrate
+- **WHEN** a user sets the offline bitrate of a device to 256 kbit/s
+- **THEN** its streaming bitrate stays as it was
+
+### Requirement: Server not reachable
+If the server cannot be reached when a client starts, the client SHALL say so, SHALL offer to try again and SHALL keep the stored sign-in; an installed app with offline content of this user SHALL show that content instead (see offline). An answer that arrives after signing out SHALL NOT sign the user in again.
+
+#### Scenario: Server restarts
+- **WHEN** a signed-in user opens the client while the server is restarting, and tries again afterwards
+- **THEN** the user is signed in without entering the password
+
+#### Scenario: Signing out during a renewal
+- **WHEN** a user signs out while the client is renewing the sign-in
+- **THEN** the user stays signed out, also after a restart
