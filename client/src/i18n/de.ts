@@ -875,6 +875,76 @@ export default {
     loading: 'Wird geladen …',
     unavailable: 'Die Lizenzliste ist auf diesem Server nicht vorhanden.',
   },
+  apps: {
+    title: 'Apps',
+    intro:
+      'Anthology gibt es auch als App für deinen Computer, passend zur Version deines Servers.',
+    forYou: 'Für diesen Computer',
+    others: 'Weitere Pakete',
+    all: 'Alle Pakete',
+    android: 'Für Android gibt es noch keine App. Du kannst Anthology hier im Browser nutzen.',
+    ios: 'Für iPhone und iPad gibt es keine App. Anthology läuft hier im Browser.',
+    linuxQuestion: 'Welches Linux nutzt du?',
+    linuxTypes: { 'linux-deb': 'Debian, Ubuntu', 'linux-rpm': 'Fedora, openSUSE' },
+    packages: {
+      'linux-deb': 'Linux (Debian, Ubuntu)',
+      'linux-rpm': 'Linux (Fedora, openSUSE)',
+      'windows-nsis': 'Windows',
+      'macos-dmg': 'macOS',
+    },
+    download: 'Herunterladen',
+    downloadPackage: 'Paket für {name} herunterladen',
+    fetch: 'Vom Server holen',
+    fetchPackage: 'Paket für {name} vom Server holen',
+    fetching: 'Dein Server holt das Paket. Du kannst die Seite verlassen.',
+    progressOf: 'Fortschritt beim Holen des Pakets für {name}',
+    retry: 'Erneut versuchen',
+    retryPackage: 'Paket für {name} erneut holen',
+    failed: 'Das hat nicht geklappt:',
+    unavailable: 'Nicht verfügbar:',
+    retryAt: 'Ein neuer Versuch ist ab {time} Uhr möglich.',
+    releases: 'Alle Pakete gibt es auch auf der Versionsseite des Projekts.',
+    releasesInstead: 'Stattdessen von der Versionsseite laden',
+    noRelease:
+      'Auf diesem Server läuft keine veröffentlichte Version. Deshalb gibt es hier keine Pakete.',
+    noReleaseKey:
+      'Dieser Version fehlt der Schlüssel, mit dem die Pakete geprüft werden. Deshalb gibt es hier keine Pakete.',
+    loadFailed: 'Die Pakete konnten nicht geladen werden.',
+    actionFailed: 'Das hat nicht geklappt. Bitte versuche es noch einmal.',
+    reasons: {
+      unreachable:
+        'Dein Server erreicht die Versionsseite nicht. Vielleicht hat er keinen Zugang zum Internet.',
+      not_available_yet:
+        'Die Datei steht auf der Versionsseite noch nicht bereit. Kurz nach einer neuen Version kann das vorkommen.',
+      redirect_refused:
+        'Der Download wurde auf eine fremde Adresse umgeleitet. Dein Server hat ihn deshalb abgebrochen.',
+      too_large: 'Die Datei ist größer als angekündigt. Dein Server hat den Download abgebrochen.',
+      no_space: 'Auf dem Server ist nicht genug Speicherplatz frei.',
+      not_listed: 'Diese Version bietet dieses Paket nicht an.',
+      check_failed: 'Die Datei hat die Prüfung nicht bestanden und wird nicht angeboten.',
+      other_version: 'Die Dateien auf dem Server gehören zu einer anderen Version.',
+      unknown_format: 'Der Server kann die Liste der Pakete nicht deuten.',
+      unreadable: 'Der Server kann die Dateien nicht lesen.',
+      switched_off:
+        'Auf diesem Server ist das Holen von Paketen ausgeschaltet. Frag die Person, die deinen Server betreibt.',
+      failed: 'Das Paket konnte nicht geholt werden.',
+    },
+    authority: {
+      title: 'Zertifikat des Betreibers',
+      text: 'Wer diesen Server betreibt, hat eine eigene Zertifizierungsstelle. Fügst du ihr Zertifikat deinem Computer hinzu, vertrauen Browser und App dem Server. Wie das geht, steht im Handbuch unter „Die Desktop-App“.',
+      name: 'Name',
+      validUntil: 'Gültig bis',
+      fingerprint: 'Fingerabdruck (SHA-256)',
+      advice:
+        'Vergleiche den Fingerabdruck auf einem anderen Weg mit der Person, die den Server betreibt, zum Beispiel am Telefon. Eine Verbindung, vor der dein Browser warnt, kann ihr eigenes Zertifikat nicht bestätigen.',
+      expired:
+        'Dieses Zertifikat ist abgelaufen. Sag der Person Bescheid, die den Server betreibt.',
+      download: 'Zertifikat herunterladen',
+      copy: 'Fingerabdruck kopieren',
+      copied: 'Kopiert',
+      copyFailed: 'Kopieren hat nicht geklappt. Markiere den Fingerabdruck und kopiere ihn selbst.',
+    },
+  },
   covers: {
     alt: 'Cover von {title} ({artist})',
     upload: 'Cover hochladen',

@@ -55,6 +55,8 @@ trap 'kill "$FAKE_SOURCE_PID" "$FAKE_DEVICE_PID" "$FAKE_RAUMFELD_PID" "$FAKE_PUB
 export ANTHOLOGY_RAUMFELD_HOSTS="127.0.0.1:$FAKE_RAUMFELD_PORT"
 SERVER_PORT="${ANTHOLOGY_E2E_SERVER_PORT:-8490}"
 export ANTHOLOGY_OUTPUT_MEDIA_URL="http://127.0.0.1:$SERVER_PORT"
+# The server of this source tree as a release, so that it offers packages of the apps: they are
+# generated and come from a fake release (server/tests/client_apps_helpers.py), never GitHub.
 # The walkthrough of the manual serves without the developer demo (it only seeds with it).
 ANTHOLOGY_DEV_DEMO="${ANTHOLOGY_E2E_SERVE_DEMO:-true}" \
-  uv run uvicorn anthology.api.app:create_app --factory --port "$SERVER_PORT"
+  uv run uvicorn tests.client_apps_helpers:create_app --factory --port "$SERVER_PORT"

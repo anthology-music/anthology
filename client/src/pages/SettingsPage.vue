@@ -6,6 +6,7 @@
       <LanguageSettings />
       <PlaybackSettings />
       <OutputSettings />
+      <AppsSettings />
       <UserAdministration v-if="auth.isAdmin" />
       <SourceSettings v-if="auth.isAdmin" />
       <PublisherSettings v-if="auth.isAdmin" />
@@ -29,6 +30,7 @@ import AboutSettings from '@/components/AboutSettings.vue';
 import LanguageSettings from '@/components/LanguageSettings.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import ServiceOverview from '@/components/ServiceOverview.vue';
+import AppsSettings from '@/features/client-apps/components/AppsSettings.vue';
 import ServerSettings from '@/features/client-apps/components/ServerSettings.vue';
 import AdoptionSettings from '@/features/library/components/AdoptionSettings.vue';
 import SupersededSettings from '@/features/library/components/SupersededSettings.vue';

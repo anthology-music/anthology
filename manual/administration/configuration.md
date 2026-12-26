@@ -15,6 +15,9 @@ The server is configured with environment variables starting with `ANTHOLOGY_`. 
 | `ANTHOLOGY_SOURCE_SERVICES` | – | URLs of source services, comma-separated |
 | `ANTHOLOGY_PUBLISHERS_PRIVATE_HOSTS` | – | hosts of [publishers](./publishers) that may have internal addresses (`host` or `host:port`, comma-separated); link-local addresses stay refused |
 | `ANTHOLOGY_PLUGINS_DIR` | `<data>/plugins` | folder of [publisher plugins](./publishers#plugins), read at the start of the server |
+| `ANTHOLOGY_APPS_DOWNLOAD` | `true` | whether the server fetches the [packages of the apps](./installation#the-apps-for-your-users) from the project's release |
+| `ANTHOLOGY_APPS_DIR` | `<data>/apps` | folder with packages you provide yourself, only read |
+| `ANTHOLOGY_TLS_CA_FILE` | – | the certificate of [your own certificate authority](#https-and-access-from-outside), offered to users for download |
 | `ANTHOLOGY_RAUMFELD_HOSTS` | – | Raumfeld host addresses when discovery cannot find them |
 | `ANTHOLOGY_OUTPUT_MEDIA_URL` | – | the server's address as the speakers see it |
 | `ANTHOLOGY_TRANSCODE_CACHE_GB` | `20` | size of the transcode cache |
@@ -76,7 +79,7 @@ In Compose, mount the file as the database password is mounted (`./secrets/llm_a
 | `anthology-db` | PostgreSQL | the database | yes (`pg_dump`) |
 | `anthology-keys` | `/data/keys` | signing keys; losing them signs out every device | yes |
 | `anthology-imports` | `/data/imports` | incoming files | optional |
-| `anthology-cache` | `/data/cache` | transcodes, tagged copies, thumbnails | no |
+| `anthology-cache` | `/data/cache` | transcodes, tagged copies, thumbnails, fetched packages of the apps | no |
 
 An existing collection can replace the library volume with a bind mount of a host folder (`Volume=/srv/music:/data/library:Z`); the server and the tagger need the same path.
 
@@ -85,3 +88,7 @@ An existing collection can replace the library volume with a bind mount of a hos
 The server speaks plain HTTP on port 8400. For access beyond your network, put a reverse proxy with TLS in front (for example Caddy, Traefik or nginx) and forward WebSocket upgrades for `/api/v1/ws`. The server trusts `X-Forwarded-*` headers from `127.0.0.1` only; set `FORWARDED_ALLOW_IPS` to the proxy's address if it runs elsewhere.
 
 The [desktop app](/guide/desktop-app) connects over HTTPS to certificates its computer trusts; with an authority of your own, [add it there](/guide/desktop-app#a-certificate-of-your-own-authority).
+
+**Recommended: a certificate every computer already trusts**, for example from [Let's Encrypt](https://letsencrypt.org/), which Caddy and Traefik can get on their own. Then nobody has to install anything.
+
+If you use an authority of your own instead, the server can offer its certificate to signed-in users under **Settings › Apps**. Mount the PEM file read-only into the server and name it in `ANTHOLOGY_TLS_CA_FILE` (see the commented lines in the unit files and in `compose.yaml`). The file must hold exactly one certificate of an authority and **no private key**, or the server refuses to start. Users see the certificate's SHA-256 fingerprint and are told to compare it with you over another way; give it to them on the phone or in person. They then [add the certificate to their system](/guide/desktop-app#a-certificate-of-your-own-authority).

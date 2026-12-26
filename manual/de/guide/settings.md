@@ -12,6 +12,7 @@
 | Wiedergabe auf diesem Gerät | die Bitrate zum Hören |
 | Meine Geräte | deine angemeldeten Geräte; melde die ab, die du nicht mehr nutzt |
 | Lautsprecher | die Raumfeld-Systeme und ob sie erreichbar sind |
+| Apps | nur im Browser: [die App für deinen Computer](./desktop-app#von-deinem-server) und das Zertifikat des Betreibers, falls es eines gibt |
 | Über Anthology | Versionen, Lizenz und die Lizenzen aller Komponenten |
 
 ## Für Redaktion und Administratoren

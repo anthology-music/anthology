@@ -12,6 +12,7 @@
 | Playback on this device | the bitrate for listening |
 | My devices | your signed-in devices; sign out the ones you no longer use |
 | Speakers | the Raumfeld systems and whether they are reachable |
+| Apps | only in the browser: [the app for your computer](./desktop-app#from-your-server), and the operator's certificate if there is one |
 | About Anthology | versions, license and the licenses of all components |
 
 ## For editors and admins

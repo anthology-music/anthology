@@ -51,6 +51,28 @@ Der Ordner `secrets` ist privat (`chmod 700`). Die Datei selbst bleibt lesbar: S
 
 Öffne `http://<host>:8400`. Eine neue Installation öffnet die Einrichtung, in der du das erste Konto anlegst – siehe [Erste Schritte](./first-steps). Der Server meldet seinen Zustand unter `/api/v1/health` und `/api/v1/ready`.
 
+## Die Apps für deine Benutzer
+
+Angemeldete Benutzer bekommen die [Desktop-App](/de/guide/desktop-app) unter **Einstellungen › Apps** von deinem Server, in seiner eigenen Version. Das geht nur mit veröffentlichten Versionen: Images mit dem Tag `edge` bieten keine Pakete an.
+
+Standardmäßig lädt der Server ein Paket aus dem Release des Projekts auf GitHub, sobald zum ersten Mal jemand danach fragt, und behält es im Cache-Volume. Die Anfrage verrät die angefragte Version und sonst nichts. Ein Proxy wird aus `HTTPS_PROXY` übernommen. `ANTHOLOGY_APPS_DOWNLOAD=false` schaltet das ab.
+
+Für einen Server ohne Internetzugang oder mit abgeschaltetem Herunterladen stellst du die Dateien selbst bereit:
+
+1. Lege auf dem Host einen Ordner an.
+2. Lade aus dem [Release](https://github.com/anthology-music/anthology/releases) genau der Version deines Servers `packages.json`, `packages.json.sig` und die Pakete, die du anbieten willst, hinein. Behalte die Dateinamen.
+3. Mache die Dateien lesbar (`chmod -R a+rX apps`), binde den Ordner schreibgeschützt unter `/data/apps` ein (`ANTHOLOGY_APPS_DIR`) und starte den Server neu:
+
+```
+# Quadlet, in anthology-server.container
+Volume=%h/anthology/apps:/data/apps:ro,z
+
+# Compose, unter den volumes von anthology-server
+- ./apps:/data/apps:ro,z
+```
+
+In diesem Ordner schreibt und löscht der Server nie. Ersetze die Dateien nach einem Update des Servers durch die der neuen Version.
+
 ## Versionen
 
 Solange Anthology unter 1.0 ist, ist jedes Release eine Vorabversion, und `latest` folgt ihr. Um bei einer Version zu bleiben, nimm ihren Tag (`:0.1.0`) oder ein Installationspaket. Einstellungen › Über Anthology zeigt die laufende Version.

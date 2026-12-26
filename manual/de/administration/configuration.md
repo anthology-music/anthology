@@ -15,6 +15,9 @@ Der Server wird mit Umgebungsvariablen eingerichtet, die mit `ANTHOLOGY_` beginn
 | `ANTHOLOGY_SOURCE_SERVICES` | – | URLs der Quelldienste, durch Kommas getrennt |
 | `ANTHOLOGY_PUBLISHERS_PRIVATE_HOSTS` | – | Hosts von [Verlagen](./publishers), die interne Adressen haben dürfen (`host` oder `host:port`, durch Kommas getrennt); Link-Local-Adressen bleiben abgelehnt |
 | `ANTHOLOGY_PLUGINS_DIR` | `<data>/plugins` | Ordner der [Verlags-Plugins](./publishers#plugins), beim Start des Servers gelesen |
+| `ANTHOLOGY_APPS_DOWNLOAD` | `true` | ob der Server die [Pakete der Apps](./installation#die-apps-fur-deine-benutzer) aus dem Release des Projekts holt |
+| `ANTHOLOGY_APPS_DIR` | `<data>/apps` | Ordner mit Paketen, die du selbst bereitstellst, wird nur gelesen |
+| `ANTHOLOGY_TLS_CA_FILE` | – | das Zertifikat [deiner eigenen Zertifizierungsstelle](#https-und-zugriff-von-aussen), das Benutzer herunterladen können |
 | `ANTHOLOGY_RAUMFELD_HOSTS` | – | Adressen von Raumfeld-Hosts, wenn die Suche sie nicht findet |
 | `ANTHOLOGY_OUTPUT_MEDIA_URL` | – | die Adresse des Servers, wie die Lautsprecher sie sehen |
 | `ANTHOLOGY_TRANSCODE_CACHE_GB` | `20` | Grösse des Umwandlungs-Caches |
@@ -76,7 +79,7 @@ In Compose hängst du die Datei ein wie das Datenbankpasswort (`./secrets/llm_ap
 | `anthology-db` | PostgreSQL | die Datenbank | ja (`pg_dump`) |
 | `anthology-keys` | `/data/keys` | Signaturschlüssel; ohne sie sind alle Geräte abgemeldet | ja |
 | `anthology-imports` | `/data/imports` | eingehende Dateien | optional |
-| `anthology-cache` | `/data/cache` | Umwandlungen, getaggte Kopien, Vorschaubilder | nein |
+| `anthology-cache` | `/data/cache` | Umwandlungen, getaggte Kopien, Vorschaubilder, geholte Pakete der Apps | nein |
 
 Eine bestehende Sammlung kann das Bibliotheks-Volume durch einen Bind-Mount eines Host-Ordners ersetzen (`Volume=/srv/music:/data/library:Z`); Server und Tagger brauchen denselben Pfad.
 
@@ -85,3 +88,7 @@ Eine bestehende Sammlung kann das Bibliotheks-Volume durch einen Bind-Mount eine
 Der Server spricht einfaches HTTP auf Port 8400. Für den Zugriff von ausserhalb deines Netzes stelle einen Reverse-Proxy mit TLS davor (etwa Caddy, Traefik oder nginx) und leite WebSocket-Upgrades für `/api/v1/ws` weiter. Der Server vertraut `X-Forwarded-*`-Kopfzeilen nur von `127.0.0.1`; läuft der Proxy anderswo, setze `FORWARDED_ALLOW_IPS` auf seine Adresse.
 
 Die [Desktop-App](/de/guide/desktop-app) verbindet sich per HTTPS mit Zertifikaten, denen ihr Computer vertraut; eine eigene Zertifizierungsstelle [fügst du dort hinzu](/de/guide/desktop-app#ein-zertifikat-deiner-eigenen-zertifizierungsstelle).
+
+**Empfohlen: ein Zertifikat, dem jeder Computer schon vertraut**, zum Beispiel von [Let's Encrypt](https://letsencrypt.org/), das Caddy und Traefik selbst holen können. Dann muss niemand etwas installieren.
+
+Nutzt du stattdessen eine eigene Zertifizierungsstelle, kann der Server deren Zertifikat angemeldeten Benutzern unter **Einstellungen › Apps** anbieten. Binde die PEM-Datei schreibgeschützt in den Server ein und nenne sie in `ANTHOLOGY_TLS_CA_FILE` (siehe die auskommentierten Zeilen in den Unit-Dateien und in `compose.yaml`). Die Datei darf genau ein Zertifikat einer Zertifizierungsstelle enthalten und **keinen privaten Schlüssel**, sonst startet der Server nicht. Benutzer sehen den SHA-256-Fingerabdruck und sollen ihn auf einem anderen Weg mit dir vergleichen; gib ihn am Telefon oder persönlich weiter. Danach [fügen sie das Zertifikat ihrem System hinzu](/de/guide/desktop-app#ein-zertifikat-deiner-eigenen-zertifizierungsstelle).

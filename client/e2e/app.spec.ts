@@ -1171,3 +1171,25 @@ test('setting up a publisher read by a language model and accepting its suggesti
   await expect(page.getByTestId('edition')).toContainText('FP-004');
   await expect(page.getByTestId('work-kind')).toContainText('Grad 5');
 });
+
+// Last: it leaves a job behind, and the tests above count jobs.
+// @scenario client-apps > Getting the apps from the server > Windows computer
+// @scenario client-apps > Source of the packages > First request
+test('getting the app from the server, fetched on first request', async ({ page }) => {
+  await signIn(page);
+  await page.getByRole('link', { name: 'Einstellungen' }).click();
+
+  // Playwright's desktop Chrome says that it runs on Windows.
+  const preferred = page.getByTestId('apps-preferred');
+  const row = preferred.getByTestId('app-package-windows-nsis');
+  await row.getByTestId('app-fetch').click();
+  await expect(row.getByRole('progressbar')).toBeVisible();
+  await expect(row.getByTestId('app-download')).toBeVisible({ timeout: 20_000 });
+
+  const download = page.waitForEvent('download');
+  await row.getByTestId('app-download').click();
+  // The fake release holds the version of the server.
+  expect((await download).suggestedFilename()).toMatch(
+    /^anthology-desktop-\d+\.\d+\.\d+-windows-x86_64-setup\.exe$/,
+  );
+});

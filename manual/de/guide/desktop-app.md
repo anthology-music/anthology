@@ -3,10 +3,26 @@
 Anthology gibt es auch als App für Linux, Windows und macOS. Sie hat dieselbe Oberfläche wie im Browser und verbindet sich mit deinem eigenen Server. Die Musik läuft weiter, wenn du ihr Fenster schließt, und über ein Symbol im Infobereich (Tray) steuerst du sie.
 
 ::: info
-Noch bietet keine Version die App an: Ihre Pakete kommen mit der nächsten Version.
+Noch bietet keine Version die App an: Ihre Pakete kommen mit der nächsten Version. Bis dahin gibt es nichts herunterzuladen.
 :::
 
-## Herunterladen und prüfen
+## Die App bekommen
+
+### Von deinem Server
+
+Am einfachsten geht es über deinen eigenen Server: Öffne Anthology im Browser auf dem Computer, auf dem du die App haben möchtest, und gehe zu **Einstellungen › Apps**.
+
+<Screenshot name="apps" alt="Der Bereich Apps in den Einstellungen mit dem Paket für diesen Computer an erster Stelle" />
+
+- Das Paket für deinen Computer steht oben, in genau der Version deines Servers. Unter Linux wählst du zuerst deine Distribution. Wird dein System nicht erkannt, stehen alle Pakete gleichrangig da. Für Android gibt es noch keine App und für iPhone und iPad keine: Nutze Anthology dort im Browser.
+- Der Server holt ein Paket erst, wenn jemand danach fragt: Wähle **Vom Server holen**, warte, bis der Fortschritt fertig ist, und wähle dann **Herunterladen**.
+- Der Server prüft jede Datei gegen die vom Anthology-Projekt signierte Liste, bevor er sie anbietet. Prüfsummen musst du also nicht selbst vergleichen.
+- Spricht der Server nur HTTP, warnt dein Browser vielleicht vor dem Download oder hält ihn zurück. Behalte die Datei nur, wenn es dein eigener Server in deinem eigenen Netz ist.
+- Klappt etwas nicht, sagt die Seite, warum. Dann kannst du das Paket von der Versionsseite nehmen.
+
+[Installiere](#unter-linux-installieren) es dann wie unten beschrieben; die Dateinamen sind dieselben.
+
+### Von der Versionsseite
 
 Jede [Version](https://github.com/anthology-music/anthology/releases) bietet diese Dateien an, `<version>` steht für die Versionsnummer:
 
@@ -17,7 +33,7 @@ Jede [Version](https://github.com/anthology-music/anthology/releases) bietet die
 | Windows (64-Bit, Intel oder AMD) | `anthology-desktop-<version>-windows-x86_64-setup.exe` |
 | macOS (Intel- und Apple-Prozessoren) | `anthology-desktop-<version>-macos-universal.dmg` |
 
-Die Datei `SHA256SUMS` nennt die Prüfsumme jeder Datei. Die Pakete sind nicht mit einem kostenpflichtigen Zertifikat signiert, dein System kann dir also nicht sagen, von wem sie stammen. Lade sie nur von der Versionsseite herunter und vergleiche vor dem Installieren die Prüfsumme.
+Die Datei `SHA256SUMS` nennt die Prüfsumme jeder Datei. Die Pakete sind nicht mit einem kostenpflichtigen Zertifikat signiert, dein System kann dir also nicht sagen, von wem sie stammen. Lade sie außer von deinem eigenen Server nur von der Versionsseite herunter und vergleiche vor dem Installieren die Prüfsumme.
 
 - **Linux:** Führe im Ordner mit dem Paket und `SHA256SUMS` `sha256sum --check --ignore-missing SHA256SUMS` aus. Die Zeile deiner Datei muss auf `OK` enden.
 - **macOS:** Führe im Terminal in diesem Ordner `shasum -a 256 --check --ignore-missing SHA256SUMS` aus. Die Zeile deiner Datei muss auf `OK` enden.
@@ -64,6 +80,8 @@ Die Anmeldung liegt im Anmeldedatenspeicher deines Systems (Schlüsselbund bzw. 
 ## Ein Zertifikat deiner eigenen Zertifizierungsstelle
 
 Die App akzeptiert die Zertifikate, denen dein System vertraut, und bietet keine Möglichkeit, einen Zertifikatsfehler zu übergehen. Hat dein Server ein Zertifikat einer eigenen Zertifizierungsstelle, füge das Zertifikat dieser Stelle (eine `.crt`- oder `.pem`-Datei, niemals ihren privaten Schlüssel) deinem System hinzu. Starte danach die App neu.
+
+Stellt die Person, die deinen Server betreibt, das Zertifikat bereit, findest du es unter **Einstellungen › Apps** mit seinem Fingerabdruck (SHA-256). **Vergleiche den Fingerabdruck auf einem anderen Weg mit dieser Person**, zum Beispiel am Telefon, bevor du das Zertifikat hinzufügst: Eine Verbindung, vor der dein Browser warnt, kann ihr eigenes Zertifikat nicht bestätigen. **Fingerabdruck kopieren** hilft dir beim Vergleichen oder Weitergeben.
 
 **Windows**
 
