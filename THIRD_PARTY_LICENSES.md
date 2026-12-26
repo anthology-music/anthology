@@ -57,12 +57,12 @@ Production dependencies of `server/uv.lock` (generated).
 | `pydantic_core` | 2.50.1 | MIT | <https://github.com/pydantic> |
 | `PyJWT` | 2.15.1 | MIT | <https://github.com/jpadilla/pyjwt> |
 | `python-dotenv` | 1.2.4 | BSD-3-Clause | <https://github.com/theskumar/python-dotenv> |
-| `PyYAML` | 6.0.3 | MIT | <https://github.com/yaml/pyyaml> |
+| `PyYAML` | 6.0.5 | MIT | <https://github.com/yaml/pyyaml> |
 | `sniffio` | 1.3.1 | MIT OR Apache-2.0 | <https://github.com/python-trio/sniffio> |
 | `soupsieve` | 4.1.6 | MIT | <https://github.com/facelessuser/soupsieve> |
 | `SQLAlchemy` | 2.1.10 | MIT | <https://www.sqlalchemy.org> |
 | `starlette` | 1.7.0 | BSD-3-Clause | <https://github.com/Kludex/starlette> |
-| `tinytag` | 2.3.3 | MIT | <https://github.com/tinytag/tinytag> |
+| `tinytag` | 2.3.4 | MIT | <https://github.com/tinytag/tinytag> |
 | `truststore` | 0.10.5 | MIT | <https://github.com/sethmlarson/truststore> |
 | `typing-inspection` | 0.4.4 | MIT | <https://github.com/pydantic/typing-inspection> |
 | `typing_extensions` | 4.16.0 | PSF-2.0 | <https://github.com/python/typing_extensions> |
