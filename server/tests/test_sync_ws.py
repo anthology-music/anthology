@@ -50,11 +50,14 @@ async def _wait_until_numbered(app: FastAPI) -> None:
             await asyncio.sleep(0.05)
 
 
-async def _delta_for(ws, sub: str, entity_id: str) -> dict:
-    """Receive deltas until the one for ``entity_id`` arrives (earlier ones may repeat)."""
+async def _delta_for(ws, sub: str, entity_id: str, op: str | None = None) -> dict:
+    """Receive deltas until the one for ``entity_id`` arrives (earlier ones may repeat).
+
+    Name ``op`` if the entity changed before the subscription too: that change may repeat.
+    """
     while True:
         delta = await ws.recv_type("delta", sub)
-        if delta["data"]["id"] == entity_id:
+        if delta["data"]["id"] == entity_id and op in (None, delta["data"]["op"]):
             return delta
 
 
@@ -335,7 +338,7 @@ async def test_removed_device_is_sent_as_remove(app: FastAPI, client: AsyncClien
         await ws.subscribe("d", "me.devices")
         await ws.rows("d", 2)
         await client.delete(f"/api/v1/me/devices/{phone.device_id}", headers=admin.headers)
-        delta = await _delta_for(ws, "d", phone.device_id)
+        delta = await _delta_for(ws, "d", phone.device_id, "remove")
 
     assert delta["data"] == {
         "op": "remove",
