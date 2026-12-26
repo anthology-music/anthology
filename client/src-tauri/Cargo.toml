@@ -69,7 +69,7 @@ windows-native-keyring-store = { version = "1", default-features = false }
 webview2-com = "0.39"
 windows-core = "0.62"
 # To delay the end of the session until the app is done.
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ] }
