@@ -11,6 +11,12 @@ on:
       - "tools/fake-raumfeld/**"
       - "tools/fake-publisher/**"
       - "tools/fake-language-model/**"
+      - "tools/release/**"
+      - "tools/licenses/**"
+      - "tools/desktop-check/**"
+      - "client/src-tauri/tauri*.conf.json"
+      - ".github/workflows/desktop.yml"
+      - ".github/workflows/images.yml"
       - ".github/workflows/server.yml"
   # No path filter: the job `changes` decides, so that the required check always reports.
   pull_request:
@@ -48,6 +54,12 @@ jobs:
             tools/fake-raumfeld/**
             tools/fake-publisher/**
             tools/fake-language-model/**
+            tools/release/**
+            tools/licenses/**
+            tools/desktop-check/**
+            client/src-tauri/tauri*.conf.json
+            .github/workflows/desktop.yml
+            .github/workflows/images.yml
             .github/workflows/server.yml
             .github/actions/**
 

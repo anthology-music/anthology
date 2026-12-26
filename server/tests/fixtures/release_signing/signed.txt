@@ -1,0 +1,1 @@
+A file that Tauri's CLI signed, for the tests of the release tool.

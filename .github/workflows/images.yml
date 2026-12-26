@@ -3,8 +3,8 @@ name: images
 # Builds the images for amd64 and arm64, smoke-tests the installation with Docker Compose
 # and with Quadlet/systemd, and publishes to ghcr.io on main (edge, sha-*) and on v* tags.
 # Pull requests build and test only, with read-only permissions.
-# A v* tag also builds the packages of the desktop app (desktop.yml), before anything is
-# published: the release offers them.
+# A v* tag also builds the packages of the desktop app (desktop.yml) and signs them (job `sign`,
+# ADR 0026), before anything is published: the release offers them.
 
 on:
   push:
@@ -84,8 +84,9 @@ jobs:
       push: false
 
   version:
-    # v* tags: the tag must equal the versions of server, client and workspace before anything
-    # is built or published (change first-release).
+    # v* tags: the tag must equal the versions of server, client and workspace (change
+    # first-release), and server and app must carry the release key (change app-delivery),
+    # before anything is built or published.
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -104,6 +105,61 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/desktop.yml
+
+  sign:
+    # v* tags: the signatures of the update files, the list of all packages and its signature
+    # (ADR 0026). The only job with the private key: the environment `release` hands it to
+    # version tags alone. It builds nothing, restores no cache and runs no install script of a
+    # dependency, and only the step that signs sees the key.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [desktop]
+    environment: release
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Install the Tauri CLI of the lock file
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter client
+
+      - name: Download the packages of the desktop app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: desktop-packages-*
+          path: ${{ runner.temp }}/desktop
+
+      - name: Collect the packages under their release names
+        run: |
+          python3 tools/release/release.py collect "$GITHUB_REF_NAME" \
+            "$RUNNER_TEMP/packages" "$RUNNER_TEMP/desktop"
+
+      - name: Sign, and check every signature, version and checksum
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: python3 tools/release/sign.py "$GITHUB_REF_NAME" "$RUNNER_TEMP/packages"
+
+      - name: Upload the signed list
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-signatures
+          path: |
+            ${{ runner.temp }}/packages/packages.json
+            ${{ runner.temp }}/packages/packages.json.sig
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
 
   build:
     # main and v* tags: push by digest; the manifests are created after the smoke tests.
@@ -244,16 +300,17 @@ jobs:
           needs: ${{ toJSON(needs) }}
 
   publish:
-    # Without a status function, a skipped `desktop` (main) would skip this job too; and a
-    # failed one (tags) has to stop it, so that no image of a failed release is published.
+    # Without a status function, a skipped `desktop` or `sign` (main) would skip this job too;
+    # and a failed one (tags) has to stop it, so that no image of a failed release is published.
     if: >-
       !cancelled() && github.event_name == 'push' &&
       needs.build.result == 'success' &&
       needs.smoke-compose.result == 'success' &&
       needs.smoke-quadlet.result == 'success' &&
-      (needs.desktop.result == 'success' ||
-      (needs.desktop.result == 'skipped' && !startsWith(github.ref, 'refs/tags/v')))
-    needs: [build, smoke-compose, smoke-quadlet, desktop]
+      ((needs.desktop.result == 'success' && needs.sign.result == 'success') ||
+      (needs.desktop.result == 'skipped' && needs.sign.result == 'skipped' &&
+      !startsWith(github.ref, 'refs/tags/v')))
+    needs: [build, smoke-compose, smoke-quadlet, desktop, sign]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -301,12 +358,13 @@ jobs:
 
   release:
     # v* tags: the release page with the changelog section, the installation packages for
-    # Compose and Quadlet (images pinned to the release), the packages of the desktop app and
-    # their checksums, after the images are published.
+    # Compose and Quadlet (images pinned to the release), the packages of the desktop app, the
+    # signed list of them and their checksums, after the images are published.
     if: >-
       !cancelled() && startsWith(github.ref, 'refs/tags/v') &&
-      needs.publish.result == 'success' && needs.desktop.result == 'success'
-    needs: [publish, desktop]
+      needs.publish.result == 'success' && needs.desktop.result == 'success' &&
+      needs.sign.result == 'success'
+    needs: [publish, desktop, sign]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -320,13 +378,20 @@ jobs:
           pattern: desktop-packages-*
           path: ${{ runner.temp }}/desktop
 
+      - name: Download the signed list
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-signatures
+          path: ${{ runner.temp }}/signed
+
       - name: Create the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
           python3 tools/release/release.py notes "$TAG" > "${{ runner.temp }}/notes.md"
-          python3 tools/release/release.py package "$TAG" "${{ runner.temp }}/assets" "${{ runner.temp }}/desktop"
+          python3 tools/release/release.py package "$TAG" "${{ runner.temp }}/assets" \
+            "${{ runner.temp }}/desktop" "${{ runner.temp }}/signed"
           prerelease=""
           if [ "$(python3 tools/release/release.py prerelease "$TAG")" = true ]; then
             prerelease="--prerelease"
