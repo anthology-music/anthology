@@ -290,7 +290,7 @@ describe('the return to the server', () => {
   it('does not take its own queue up again if an entry was chosen during the return', async () => {
     const world = await playing();
     await lose(world);
-    let answer = (_ids: Set<string>) => {};
+    let answer: (ids: Set<string>) => void = () => undefined;
     vi.spyOn(OfflineIndex.prototype, 'storedTracks').mockReturnValueOnce(
       new Promise((resolve) => (answer = resolve)) as never,
     );
