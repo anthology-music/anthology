@@ -1,9 +1,10 @@
 """Schemas of personal data: REST bodies and the rows of its streams."""
 
+import uuid
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_validator
 
 from anthology.library.schemas import LibraryTrackRow
 from anthology.personal_data.models import FavoriteTarget, Visibility
@@ -82,6 +83,39 @@ class ImportOut(BaseModel):
     entries: int
     # Entries of the file that are not in the library (as written in the file).
     unmatched: list[str]
+
+
+# What an app sends in one request; it sends the rest with the next.
+MAX_OFFLINE = 500
+
+
+class OfflinePlay(BaseModel):
+    """A play an app counted itself: ``id`` is the app's, ``entry_id`` the queue entry it had
+    on the server, if the connection broke while it played."""
+
+    id: uuid.UUID
+    track_id: uuid.UUID
+    recording_id: uuid.UUID
+    played_at: AwareDatetime
+    entry_id: str | None = None
+
+
+class OfflinePlaysIn(BaseModel):
+    # The client's time now: its clock may be wrong.
+    now: AwareDatetime
+    plays: list[OfflinePlay] = Field(min_length=1, max_length=MAX_OFFLINE)
+
+
+class OfflineFavorite(BaseModel):
+    target_type: FavoriteTarget
+    target_id: uuid.UUID
+    favorite: bool
+    changed_at: AwareDatetime
+
+
+class FavoriteChangesIn(BaseModel):
+    now: AwareDatetime
+    changes: list[OfflineFavorite] = Field(min_length=1, max_length=MAX_OFFLINE)
 
 
 class PlaylistRow(StreamRow):

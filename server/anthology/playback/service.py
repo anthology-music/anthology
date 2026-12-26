@@ -462,10 +462,14 @@ async def set_state(
     current_entry_id: int | None,
     position_ms: int,
     playing: bool,
+    counted: bool = False,
 ) -> None:
+    """``counted`` says that the client has counted the play of this entry itself."""
     if current_entry_id is not None:
         await _entry(session, queue, current_entry_id)
     _current(queue, current_entry_id)
+    if counted:
+        queue.counted_entry_id = current_entry_id
     queue.position_ms = max(position_ms, 0)
     queue.playing = playing and current_entry_id is not None
     await _positioned(session, queue)
@@ -599,6 +603,73 @@ async def copy(
     target.shortened = source.shortened
     _rewritten(target)
     await _queue_changed(session, target)
+
+
+# --- taking over an app's queue ------------------------------------------------------------
+
+
+async def takeover(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    user_device_id: uuid.UUID,
+    device_id: uuid.UUID,
+    *,
+    track_ids: list[uuid.UUID],
+    current: int | None,
+    position_ms: int,
+    playing: bool,
+    counted: bool,
+) -> PlayQueue:
+    """Replace the device's queue with the one an app kept without a connection (spec: playback,
+    Play queue; spec: offline, Return to the server). The device lets go of a zone, which plays
+    on. ``counted`` says that the app has counted the current play: nothing is counted here."""
+    # The user device first: nobody hands the queue to a zone in between.
+    if await users.output_zone(session, user_device_id, lock=True) is not None:
+        await users.set_output_zone(session, user_device_id, None)
+    queue = await queue_of(session, user_id, device_id)
+    await session.execute(delete(PlayQueueEntry).where(PlayQueueEntry.queue_id == queue.id))
+    found = set(await session.scalars(select(Track.id).where(Track.id.in_(set(track_ids)))))
+    # Where each track that still exists was in the app's queue; repeated tracks stay.
+    kept = [(index, track_id) for index, track_id in enumerate(track_ids) if track_id in found]
+    if kept:
+        await session.execute(
+            insert(PlayQueueEntry),
+            [
+                {"queue_id": queue.id, "track_id": track_id, "position": (number + 1) * GAP}
+                for number, (_index, track_id) in enumerate(kept)
+            ],
+        )
+    entry_id, gone = None, False
+    if current is not None:
+        # The current track, or the next one that exists.
+        number = next((n for n, (index, _id) in enumerate(kept) if index >= current), None)
+        if number is not None:
+            gone = kept[number][0] != current
+            entry_id = await session.scalar(
+                select(PlayQueueEntry.id).where(
+                    PlayQueueEntry.queue_id == queue.id,
+                    PlayQueueEntry.position == (number + 1) * GAP,
+                )
+            )
+    queue.current_entry_id = entry_id
+    queue.counted_entry_id = entry_id if counted and not gone else None
+    queue.position_ms = 0 if gone or entry_id is None else position_ms
+    queue.playing = playing and entry_id is not None
+    queue.shortened = False
+    _rewritten(queue)
+    await _queue_changed(session, queue)
+    return queue
+
+
+async def counted_entry(
+    session: AsyncSession, user_id: uuid.UUID, device_id: uuid.UUID
+) -> int | None:
+    """The entry of the device's own queue whose play was counted; the queue stays locked."""
+    return await session.scalar(
+        select(PlayQueue.counted_entry_id)
+        .where(PlayQueue.user_id == user_id, PlayQueue.device_id == device_id)
+        .with_for_update()
+    )
 
 
 # --- outputs ------------------------------------------------------------------------------

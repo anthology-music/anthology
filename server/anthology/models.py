@@ -10,6 +10,7 @@ from anthology.jobs import models as jobs
 from anthology.library import models as library
 from anthology.library_import import models as library_import
 from anthology.metadata_lookup import models as metadata_lookup
+from anthology.offline import models as offline
 from anthology.personal_data import models as personal_data
 from anthology.playback import models as playback
 from anthology.publishers import models as publishers
@@ -33,6 +34,7 @@ __all__ = [
     "library",
     "library_import",
     "metadata_lookup",
+    "offline",
     "personal_data",
     "playback",
     "publishers",

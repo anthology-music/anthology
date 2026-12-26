@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, event, func, insert, select, text, update
+from sqlalchemy import delete, event, func, insert, select, text, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
@@ -114,6 +114,31 @@ async def get(
 def _owner(playlist: Playlist, user_id: uuid.UUID) -> None:
     if playlist.owner_id != user_id:
         raise Forbidden("only the owner may do this")
+
+
+async def by_id(
+    session: AsyncSession, playlist_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, Playlist]:
+    query = select(Playlist).where(Playlist.id.in_(list(playlist_ids)))
+    return {
+        playlist.id: playlist
+        for playlist in await session.scalars(query.execution_options(populate_existing=True))
+    }
+
+
+async def track_page(
+    session: AsyncSession,
+    playlist_id: uuid.UUID,
+    after: tuple[str, uuid.UUID] | None,
+    limit: int,
+) -> list[tuple[uuid.UUID, str, uuid.UUID]]:
+    """Track, position key and entry of the entries after ``after`` in the playlist's order."""
+    key = (PlaylistEntry.position_key, PlaylistEntry.id)
+    query = select(PlaylistEntry.track_id, *key).where(PlaylistEntry.playlist_id == playlist_id)
+    if after is not None:
+        query = query.where(tuple_(*key) > tuple_(*after))
+    rows = await session.execute(query.order_by(*key).limit(limit))
+    return [tuple(row) for row in rows]
 
 
 # --- playlists and folders --------------------------------------------------------------------

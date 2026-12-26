@@ -16,6 +16,7 @@ from anthology.library.schemas import (
     MaintenanceRunRow,
 )
 from anthology.library_import.schemas import LibraryImportRow
+from anthology.offline.schemas import OfflineMarkRow
 from anthology.personal_data.schemas import (
     FavoriteRow,
     PlaylistEntryRow,
@@ -70,6 +71,7 @@ ROW_SCHEMAS: dict[str, type[BaseModel]] = {
     "personal.playlist.entries": PlaylistEntryRow,
     "personal.favorites": FavoriteRow,
     "personal.history": PlayRow,
+    "offline.marks": OfflineMarkRow,
     "sources.services": SourceServiceRow,
     "sources.orders": OrderRow,
     "sources.order.items": OrderItemRow,

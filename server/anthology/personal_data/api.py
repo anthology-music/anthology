@@ -20,10 +20,12 @@ from anthology.personal_data.schemas import (
     EditOut,
     EntriesIn,
     EntryIdsIn,
+    FavoriteChangesIn,
     FolderIn,
     FolderOut,
     ImportOut,
     MoveIn,
+    OfflinePlaysIn,
     PlaylistIn,
     PlaylistOut,
     PlaylistPatch,
@@ -271,6 +273,24 @@ async def _favorite(session, current, target_type: FavoriteTarget, target_id: st
         await personal.set_favorite(session, current.user_id, target_type, _uuid(target_id), on)
     except personal.UnknownTarget as error:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="unknown_target") from error
+    await session.commit()
+
+
+@router.post("/favorites/changes", status_code=status.HTTP_204_NO_CONTENT)
+async def change_favorites(
+    session: Session, current: CurrentSession, body: FavoriteChangesIn
+) -> None:
+    """Favorite changes an app kept without a connection, with their times (spec: offline)."""
+    await personal.change_favorites(session, current.user_id, body.changes, client_now=body.now)
+    await session.commit()
+
+
+@router.post("/plays", status_code=status.HTTP_204_NO_CONTENT)
+async def add_plays(session: Session, current: CurrentSession, body: OfflinePlaysIn) -> None:
+    """Plays an app counted without a connection; sending one again adds nothing."""
+    await personal.add_offline_plays(
+        session, current.user_id, current.device_id, body.plays, client_now=body.now
+    )
     await session.commit()
 
 

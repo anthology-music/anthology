@@ -58,4 +58,4 @@ Invalid tokens are reported per token and left out; the rest of the query still 
 
 ## Offline
 
-Offline search over the offline storage with the same syntax is part of the change `offline-sync`.
+Without a connection an app does not use this syntax: the server is its only parser. The app searches its offline content only, by the beginnings of words in title, artist and album, with the folding described above and without filters, phrases, operators or typo tolerance (spec: offline, Search in offline content; change `offline-sync`).
