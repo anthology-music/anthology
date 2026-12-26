@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from anthology.library.models import AudioFormat
 from anthology.library.schemas import LibraryTrackRow
+from anthology.playback.models import MAX_ENTRIES
 from anthology.sync.messages import StreamRow
 from anthology.tagging.edits import MAX_IDS, EditRule
 
@@ -45,6 +46,9 @@ class StateIn(BaseModel):
     current_entry_id: str | None
     position_ms: int = Field(ge=0)
     playing: bool
+    # The app has counted the play of this entry itself, while the connection was gone (spec:
+    # offline, Plays and favorites without a connection).
+    counted: bool | None = None
 
 
 class SkipIn(BaseModel):
@@ -56,6 +60,31 @@ class SkipIn(BaseModel):
 
 
 class SkipOut(BaseModel):
+    current_entry_id: str | None
+
+
+class TakeoverIn(BaseModel):
+    """The queue an app kept without a connection: its tracks in order, the index of the
+    current one (null only for an empty queue), the position, whether it plays and whether the
+    app has counted the play of the current one."""
+
+    track_ids: list[str] = Field(max_length=MAX_ENTRIES)
+    current: int | None = Field(ge=0)
+    position_ms: int = Field(ge=0)
+    playing: bool
+    counted: bool
+
+    @model_validator(mode="after")
+    def _current_in_queue(self) -> "TakeoverIn":
+        if (self.current is None) != (not self.track_ids) or (
+            self.current is not None and self.current >= len(self.track_ids)
+        ):
+            raise ValueError("current must be the index of a track")
+        return self
+
+
+class TakeoverOut(BaseModel):
+    generation: str
     current_entry_id: str | None
 
 
@@ -77,6 +106,9 @@ class MediaUrl(BaseModel):
     # The delivered format (the original's, or AAC/ALAC for a transcode).
     format: AudioFormat | None
     transcoded: bool = False
+    # Names the delivered audio, so that an app can tell whether it has stored it (spec:
+    # playback, Playback on this device); None without a URL.
+    file_key: str | None = None
 
 
 class PlayQueueEntryRow(StreamRow):

@@ -13,7 +13,12 @@ async def test_health_reports_version(client: AsyncClient) -> None:
     response = await client.get("/api/v1/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "version": __version__, "release": False}
+    assert response.json() == {
+        "status": "ok",
+        "version": __version__,
+        "release": False,
+        "features": ["offline"],
+    }
 
 
 async def test_ready_with_current_migrations(client: AsyncClient) -> None:

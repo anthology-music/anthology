@@ -24,8 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from anthology.core.media_urls import IMAGE_PREFIX
 from anthology.library.models import AudioFile, AudioFormat, OriginalStatus, Recording, Release
 from anthology.library.models import Track as LibraryTrack
-from anthology.playback import service
-from anthology.playback.media import MEDIA_TYPES, TRANSCODE_MEDIA_TYPE
+from anthology.playback import delivery, service
 from anthology.playback.models import OutputSystem, OutputZone, PlayQueue, PlayQueueEntry
 from anthology.playback.outputs.base import (
     OutputAdapter,
@@ -35,7 +34,6 @@ from anthology.playback.outputs.base import (
     ZoneRef,
 )
 from anthology.tagging.writer import context_tags
-from anthology.transcoding import delivery
 from anthology.transcoding import service as transcoding
 from anthology.users.models import BitrateSetting
 
@@ -78,7 +76,7 @@ class Delivery:
     mime_type: str
     duration_ms: int
     metadata: TrackMetadata
-    next_audio: tuple[uuid.UUID, delivery.Variant | None] | None = None
+    next_audio: delivery.Choice | None = None
     # The image ID of the cover in the track's context.
     cover: uuid.UUID | None = None
 
@@ -111,6 +109,7 @@ class ZonePlayer:
         self._adapter = adapter
         self._sessionmaker = sessionmaker
         self._media = media
+        self._deliverer = delivery.Deliverer(media.path_for, media.sign, media.transcoder)
         self._clock = clock
         self.applied: Applied | None = None
         self.handed: Handed | None = None
@@ -196,9 +195,8 @@ class ZonePlayer:
                 await self._write(playing=False)
                 return
             ttl = min(found.duration_ms // 1000 + URL_MARGIN_SECONDS, self._media.max_ttl_seconds)
-            params = self._media.sign(found.path, user_id, self.zone_id, ttl)
             base = await self._media.base_url(ref.address)
-            uri = f"{base}{found.path}?{urlencode(params)}"
+            uri = f"{base}{self._deliverer.url(found.path, user_id, self.zone_id, ttl)}"
             metadata = found.metadata
             if found.cover is not None:
                 # One grant for the image prefix, bound to the zone like the track URL.
@@ -212,16 +210,14 @@ class ZonePlayer:
             )
             self._seen_playing = False
             if found.next_audio is not None:
-                await self._prepare(*found.next_audio)
+                await self._prepare(found.next_audio)
             return
         await self._write(playing=False)
 
-    async def _prepare(self, audio_file_id: uuid.UUID, variant: delivery.Variant | None) -> None:
+    async def _prepare(self, choice: delivery.Choice) -> None:
         """Start the next entry's transcode, so that it is ready (spec: Prepared next track)."""
-        if variant is None:
-            return
         try:
-            await self._media.transcoder.ensure(audio_file_id, variant)
+            await self._deliverer.prepare(choice)
         except transcoding.TranscodeFailed:
             pass
 
@@ -291,28 +287,21 @@ class ZonePlayer:
             if found is None:
                 raise Undeliverable(entry_id)
             track, recording, release, audio = found
-            variant = _variant(audio, formats)
+            choice = _choice(audio, formats)
             following = await service.neighbour(session, queue, 1)
             next_audio = None
             if following is not None:
                 next_entry = await session.get(PlayQueueEntry, following)
                 next_found = await _original(session, next_entry.track_id) if next_entry else None
                 if next_found is not None:
-                    next_audio = (next_found[3].id, _variant(next_found[3], formats))
+                    next_audio = _choice(next_found[3], formats)
             tags = context_tags(recording, track, release)
             user_id = queue.controlled_by
-        if variant is None:
-            path = self._media.path_for("media_original", audio_file_id=str(audio.id))
-            mime = MEDIA_TYPES.get(audio.format, "application/octet-stream")
-        else:
-            try:
-                await self._media.transcoder.ensure(audio.id, variant)
-            except transcoding.TranscodeFailed as error:
-                raise Undeliverable(entry_id) from error
-            path = self._media.path_for(
-                "media_transcode", track_id=str(track.id), variant=variant.name
-            )
-            mime = TRANSCODE_MEDIA_TYPE
+        try:
+            await self._deliverer.prepare(choice)
+        except transcoding.TranscodeFailed as error:
+            raise Undeliverable(entry_id) from error
+        path, mime = self._deliverer.path(track.id, choice), choice.mime_type
         metadata = TrackMetadata(
             title=tags.title or "",
             artist=tags.artist or "",
@@ -326,15 +315,9 @@ class ZonePlayer:
         return user_id, Delivery(path, mime, recording.duration_ms, metadata, next_audio, cover)
 
 
-def _variant(audio: AudioFile, formats) -> delivery.Variant | None:
+def _choice(audio: AudioFile, formats) -> delivery.Choice:
     """The original if the zone reports its format, else a compatibility transcode."""
-    return delivery.decide(
-        delivery.Original(
-            audio.format, audio.bitrate_kbps, audio.declared_quality, audio.effective_quality
-        ),
-        BitrateSetting.ORIGINAL,
-        formats,
-    )
+    return delivery.choose(audio, BitrateSetting.ORIGINAL, formats)
 
 
 async def _original(session: AsyncSession, track_id: uuid.UUID):

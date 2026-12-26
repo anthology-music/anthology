@@ -42,6 +42,8 @@ from anthology.library_import.streams import STREAMS as LIBRARY_IMPORT_STREAMS
 from anthology.metadata_lookup import api as metadata_lookup_api
 from anthology.metadata_lookup import refresh as metadata_refresh
 from anthology.metadata_lookup.service import LookupService, check_mirror
+from anthology.offline import api as offline_api
+from anthology.offline import streams as offline_streams
 from anthology.personal_data import api as personal_data_api
 from anthology.personal_data import service as _personal_data_plays  # noqa: F401
 from anthology.personal_data import streams as personal_data_streams
@@ -317,6 +319,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(outputs_api.router, prefix=API_PREFIX)
     app.include_router(covers_api.router, prefix=API_PREFIX)
     app.include_router(personal_data_api.router, prefix=API_PREFIX)
+    app.include_router(offline_api.router, prefix=API_PREFIX)
     app.include_router(sources_api.router, prefix=API_PREFIX)
     app.include_router(works_api.router, prefix=API_PREFIX)
     app.include_router(publishers_api.router, prefix=API_PREFIX)
@@ -440,6 +443,7 @@ def _streams(
         *playback_streams.STREAMS,
         *outputs_streams.STREAMS,
         *personal_data_streams.STREAMS,
+        *offline_streams.STREAMS,
         *sources_streams.STREAMS,
         *works_streams.STREAMS,
     ):

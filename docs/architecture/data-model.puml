@@ -841,19 +841,17 @@ package "Users & Devices" {
     +viewPrefsJson : String
   }
 
-  class OfflineCopy {
-    +id : UUID
-    +variant : String
-    +sizeBytes : Long
-    +changeSeq : Long
-    +syncedAt : DateTime
-  }
-
-  class OfflineSelection {
+  class OfflineMark {
     +targetType : OfflineTarget
     +targetId : UUID
     +createdAt : DateTime
   }
+  note right of OfflineMark
+    What the user of a device wants to
+    have offline; which files the device
+    has, only its app knows (change
+    offline-sync).
+  end note
 
   enum OfflineTarget {
     RELEASE
@@ -911,6 +909,18 @@ package "Users & Devices" {
     +createdAt : DateTime
   }
 
+  class FavoriteState {
+    +targetType : FavoriteTarget
+    +targetId : UUID
+    +favorite : Boolean
+    +changedAt : DateTime
+  }
+  note right of FavoriteState
+    Last change of a favorite, removals
+    too: an older change that arrives
+    later is ignored.
+  end note
+
   enum FavoriteTarget {
     RECORDING
     RELEASE
@@ -920,6 +930,7 @@ package "Users & Devices" {
 
   class PlayHistory {
     +playedAt : DateTime
+    +clientId : UUID [0..1]
   }
   note right of PlayHistory
     Counted by the server from queue
@@ -1689,9 +1700,7 @@ UserDevice "1" *-- "1" UserDeviceSettings
 User "1" *-- "0..1" SignInCode
 UserDevice "1" *-- "0..1" SignInCode : created >
 UserDevice "0..*" -- "0..1" OutputZone : controls >
-UserDevice "1" *-- "0..*" OfflineCopy
-UserDevice "1" *-- "0..*" OfflineSelection
-OfflineCopy "0..*" -- "1" Recording
+UserDevice "1" *-- "0..*" OfflineMark
 User "1" *-- "0..*" Playlist
 Playlist "1" *-- "0..*" PlaylistEntry
 PlaylistEntry "0..*" -- "1" Track : context >
@@ -1701,6 +1710,7 @@ PlaylistEdit "0..*" -- "0..1" User : by >
 User "1" *-- "0..*" PlaylistFolder
 PlaylistFolder "0..1" o-- "0..*" Playlist
 User "1" -- "0..*" Favorite
+User "1" -- "0..*" FavoriteState
 User "1" -- "0..*" PlayHistory
 PlayHistory "0..*" -- "1" Track
 PlayHistory "0..*" -- "0..1" Device

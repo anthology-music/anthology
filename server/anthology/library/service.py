@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import exists, func, or_, select, update
+from sqlalchemy import exists, func, or_, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from anthology.core.changes import (
@@ -1333,8 +1333,69 @@ async def has_track(session: AsyncSession, release_id: uuid.UUID, recording_id: 
     return found is not None
 
 
-async def get_release(session: AsyncSession, release_id: uuid.UUID) -> Release | None:
-    return await session.get(Release, release_id)
+async def get_release(
+    session: AsyncSession, release_id: uuid.UUID, *, lock: bool = False
+) -> Release | None:
+    return await session.get(Release, release_id, with_for_update=lock)
+
+
+async def releases_by_id(
+    session: AsyncSession, release_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, Release]:
+    query = select(Release).where(Release.id.in_(list(release_ids)))
+    return {
+        release.id: release
+        for release in await session.scalars(query.execution_options(populate_existing=True))
+    }
+
+
+async def release_track_order(
+    session: AsyncSession, release_id: uuid.UUID
+) -> list[tuple[int, int, uuid.UUID]]:
+    """Disc, number and ID of every track of a release, in the release's order."""
+    rows = await session.execute(
+        select(Track.disc_number, Track.track_number, Track.id)
+        .where(Track.release_id == release_id)
+        .order_by(Track.disc_number, Track.track_number, Track.id)
+    )
+    return [tuple(row) for row in rows]
+
+
+async def release_track_page(
+    session: AsyncSession,
+    release_id: uuid.UUID,
+    after: tuple[int, int, uuid.UUID] | None,
+    limit: int,
+) -> list[tuple[int, int, uuid.UUID]]:
+    """One keyset page of ``release_track_order``."""
+    key = (Track.disc_number, Track.track_number, Track.id)
+    query = select(*key).where(Track.release_id == release_id)
+    if after is not None:
+        query = query.where(tuple_(*key) > tuple_(*after))
+    rows = await session.execute(query.order_by(*key).limit(limit))
+    return [tuple(row) for row in rows]
+
+
+async def recordings_of(
+    session: AsyncSession, track_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, uuid.UUID]:
+    """The recording of each of ``track_ids`` that is a track."""
+    query = select(Track.id, Track.recording_id).where(Track.id.in_(list(track_ids)))
+    return dict((await session.execute(query)).all())
+
+
+async def active_originals(
+    session: AsyncSession, recording_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, AudioFile]:
+    """The active original of each recording that has one, by recording."""
+    query = select(AudioFile).where(
+        AudioFile.recording_id.in_(list(recording_ids)),
+        AudioFile.original_status == OriginalStatus.ACTIVE,
+    )
+    return {
+        audio.recording_id: audio
+        for audio in await session.scalars(query.execution_options(populate_existing=True))
+    }
 
 
 async def get_recording(session: AsyncSession, recording_id: uuid.UUID) -> Recording | None:

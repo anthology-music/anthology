@@ -168,6 +168,9 @@ async def test_urls_decide_stream_while_running_and_serve_ranges(
 
     assert [item["transcoded"] for item in signed] == [True, True]
     assert signed[0]["format"] == "aac" and "/media/transcodes/" in signed[0]["url"]
+    assert [item["file_key"] for item in signed] == [
+        f"{original}-aac-128" for original in data["originals"]
+    ]
     # Both entries are prepared: the next one is transcoded before it plays.
     assert len(cached) == 2
     assert streamed.status_code == 200 and streamed.headers["content-type"] == "audio/mp4"

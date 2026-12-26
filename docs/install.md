@@ -87,6 +87,10 @@ Schedules run in the installation's time zone: set `ANTHOLOGY_TIME_ZONE` to an I
 
 The system maintenance (Settings › Systempflege, admins) runs daily at 03:00 by default. It deletes orphaned files and leftovers of interrupted transfers in `/data/library/_originals` that are older than the grace period (24 hours), and lists managed originals whose file is missing; referenced files outside `_originals` are never touched. If a run would delete more than the safety limit (1 % of the managed files, at least 10), it deletes nothing and waits for an admin's confirmation. This protects against a database restored from an older backup or a wrong library mount, where the newer originals would look orphaned: after a restore, check the next result before you confirm a deletion.
 
+## Transcodes
+
+The server runs up to `ANTHOLOGY_TRANSCODE_PARALLEL` transcodes at a time (default 2, per server process). Transcodes for the offline content of the apps wait, so that they leave one of these slots to people who are listening. With a value of 1 there is only one slot and no room left for listeners: a track that needs a transcode then waits until the running offline transcode is done.
+
 ## Database password
 
 The password is a secret, never part of a unit file or environment variable: PostgreSQL reads it from `POSTGRES_PASSWORD_FILE`, the server from `ANTHOLOGY_DATABASE_PASSWORD_FILE` (it replaces the password in `ANTHOLOGY_DATABASE_URL`). PostgreSQL uses the secret only when it creates the database; to change it later, change it in PostgreSQL (`ALTER USER anthology PASSWORD …`) and in the secret.

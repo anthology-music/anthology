@@ -2,6 +2,7 @@
 
 import time
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
@@ -28,6 +29,7 @@ from anthology.users import schemas
 from anthology.users.models import (
     BitrateSetting,
     Device,
+    DeviceType,
     Role,
     SignInCode,
     SystemFlag,
@@ -791,6 +793,28 @@ async def delivery_profile(
         settings.audio_bitrate if settings is not None else BitrateSetting.ORIGINAL,
         device.supported_formats if device is not None else None,
     )
+
+
+async def offline_profile(
+    session: AsyncSession, user_device_id: uuid.UUID, device_id: uuid.UUID
+) -> tuple[BitrateSetting, list[str] | None]:
+    """The bitrate of offline copies of a user device (default: its streaming bitrate) and the
+    formats its device reported (spec: offline, Offline quality)."""
+    settings = await session.get(UserDeviceSettings, user_device_id)
+    streaming, formats = await delivery_profile(session, user_device_id, device_id)
+    offline = settings.offline_bitrate if settings is not None else None
+    return offline or streaming, formats
+
+
+async def device_type(session: AsyncSession, device_id: uuid.UUID) -> DeviceType | None:
+    return await session.scalar(select(Device.type).where(Device.id == device_id))
+
+
+async def display_names(
+    session: AsyncSession, user_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, str]:
+    query = select(User.id, User.display_name).where(User.id.in_(list(user_ids)))
+    return dict((await session.execute(query)).all())
 
 
 async def output_zone(

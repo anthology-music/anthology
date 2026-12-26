@@ -38,6 +38,7 @@ export type ReviewStatus = 'open' | 'accepted' | 'rejected' | 'deferred' | 'obso
 export type ChangeSetKind = 'edit' | 'undo';
 export type Visibility = 'private' | 'shared';
 export type FavoriteTarget = 'recording' | 'release' | 'artist' | 'work';
+export type MarkTarget = 'release' | 'playlist';
 /**
  * Why a configured service is unavailable (spec: Source status).
  */
@@ -93,6 +94,7 @@ export interface SyncProtocol {
     'personal.playlist.entries'?: PlaylistEntryRow;
     'personal.favorites'?: FavoriteRow;
     'personal.history'?: PlayRow;
+    'offline.marks'?: OfflineMarkRow;
     'sources.services'?: SourceServiceRow;
     'sources.orders'?: OrderRow;
     'sources.order.items'?: OrderItemRow;
@@ -549,6 +551,21 @@ export interface PlayRow {
   played_at: string;
   track: LibraryTrackRow;
   zone: string | null;
+}
+/**
+ * A mark of this account on this device (spec: offline, Marking for offline use).
+ */
+export interface OfflineMarkRow {
+  id: string;
+  key: unknown[];
+  target_type: MarkTarget;
+  target_id: string;
+  title: string;
+  artist?: string | null;
+  owner?: string | null;
+  cover?: string | null;
+  track_count: number;
+  created_at: string;
 }
 /**
  * A configured source service; ``problem`` explains why it is unavailable (spec: Source
