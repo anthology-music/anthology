@@ -32,6 +32,11 @@ tauri = { version = "2.13", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
+# Without features of its own: TLS and the certificate verifier come from `reqwest` above.
+# Read before raising the minor version: `src/update.rs` relies on what it refuses.
+tauri-plugin-updater = { version = "~2.14", default-features = false, features = [
+  "system-proxy",
+] }
 
 # Signals of the end of a session.
 [target.'cfg(unix)'.dependencies]
@@ -49,6 +54,8 @@ zbus-secret-service-keyring-store = { version = "2", default-features = false, f
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1", features = ["keychain"] }
+# Links of the scheme `anthology` arrive as events of the system here (elsewhere as arguments).
+tauri-plugin-deep-link = "2"
 # The web engine of Tauri, to clear its data and wait for it; the versions are Tauri's.
 block2 = "0.6"
 objc2 = "0.6"
@@ -74,7 +81,20 @@ windows-sys = { version = "0.61", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 
+[features]
+# Lets the installed app act without a person, for the proof of updates and links
+# (tools/desktop-check/proof.py). Never part of a release.
+proof = []
+
+# The mock runtime of Tauri, for the tests of the updater. Not on Windows, where a test binary
+# that uses it lacks the manifest the system's common controls need.
+[target.'cfg(not(windows))'.dev-dependencies]
+tauri = { version = "2.13", features = ["test"] }
+
 [dev-dependencies]
+# Signs the packages of the updater tests with a key made for each run.
+minisign = "0.9"
+base64 = "0.23"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto", "pem"] }
 time = "0.3"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }

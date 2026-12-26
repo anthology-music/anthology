@@ -15,6 +15,12 @@ impl Failure {
     pub const REDIRECTED: Failure = Failure::new("redirected");
     pub const HTTP_STATUS: Failure = Failure::new("http_status");
     pub const CONNECTION_LOST: Failure = Failure::new("connection_lost");
+    /// This app cannot replace itself; `update_state` says why.
+    pub const NOT_INSTALLABLE: Failure = Failure::new("not_installable");
+    /// The server gave no update, or its download broke off.
+    pub const UPDATE_FAILED: Failure = Failure::new("update_failed");
+    /// An update that the app will not install: its signature, its version or its address.
+    pub const UPDATE_REFUSED: Failure = Failure::new("update_refused");
 
     const fn new(code: &'static str) -> Self {
         Self { code }

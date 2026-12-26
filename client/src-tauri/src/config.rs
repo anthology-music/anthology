@@ -28,6 +28,9 @@ struct Content {
     #[serde(skip_serializing_if = "Option::is_none")]
     device_id: Option<String>,
     insecure_confirmed: bool,
+    /// The installer of an update is about to start the app again, with the same arguments.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    updating: bool,
     /// Servers whose entry in the credential store could be neither replaced nor deleted.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     invalid_sign_ins: Vec<String>,
@@ -97,6 +100,23 @@ impl ConfigFile {
             content.device_id = server.and_then(|server| server.device_id.clone());
             content.insecure_confirmed = server.is_some_and(|server| server.insecure_confirmed);
         })
+    }
+
+    /// Note that the next start is the one after an update, or that it is not.
+    pub fn set_updating(&self, updating: bool) -> Result<(), Failure> {
+        self.change(|content| content.updating = updating)
+    }
+
+    /// Whether this start is the one after an update; asking once clears the note.
+    // macOS takes links as events, not from the arguments of a start.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    pub fn take_updating(&self) -> bool {
+        let updating = self.read().updating;
+        if updating {
+            // Failing keeps the note: the next start drops a link once more.
+            let _ = self.set_updating(false);
+        }
+        updating
     }
 
     pub fn is_sign_in_invalid(&self, server: &str) -> bool {
@@ -170,6 +190,16 @@ mod tests {
             let folder = TempDir::new("config-none");
             assert_eq!(config(&folder, content).server(), None);
         }
+    }
+
+    #[test]
+    fn the_note_of_an_update_is_read_once() {
+        let folder = TempDir::new("config-updating");
+        let file = config(&folder, None);
+        assert!(!file.take_updating());
+        file.set_updating(true).unwrap();
+        assert!(file.take_updating());
+        assert!(!file.take_updating());
     }
 
     #[test]

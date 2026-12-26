@@ -283,6 +283,7 @@ bindings for Rust (MIT OR Apache-2.0). It is not listed in the table.
 | `fastrand` | 2.5.0 | Apache-2.0 OR MIT | <https://github.com/smol-rs/fastrand> |
 | `fdeflate` | 0.3.7 | MIT OR Apache-2.0 | <https://github.com/image-rs/fdeflate> |
 | `field-offset` | 0.3.7 | MIT OR Apache-2.0 | <https://github.com/Diggsey/rust-field-offset> |
+| `filetime` | 0.2.30 | MIT OR Apache-2.0 | <https://github.com/alexcrichton/filetime> |
 | `flate2` | 1.1.11 | MIT OR Apache-2.0 | <https://github.com/rust-lang/flate2-rs> |
 | `fnv` | 1.0.7 | Apache-2.0 OR MIT | <https://github.com/servo/rust-fnv> |
 | `foldhash` | 0.2.0 | Zlib | <https://github.com/orlp/foldhash> |
@@ -375,6 +376,7 @@ bindings for Rust (MIT OR Apache-2.0). It is not listed in the table.
 | `memchr` | 2.8.4 | Unlicense OR MIT | <https://github.com/BurntSushi/memchr> |
 | `memoffset` | 0.9.1 | MIT | <https://github.com/Gilnaa/memoffset> |
 | `mime` | 0.3.18 | MIT OR Apache-2.0 | <https://github.com/hyperium/mime> |
+| `minisign-verify` | 0.3.2 | MIT | <https://github.com/jedisct1/rust-minisign-verify> |
 | `miniz_oxide` | 0.8.9 | MIT OR Zlib OR Apache-2.0 | <https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide> |
 | `miniz_oxide` | 0.9.1 | MIT OR Zlib OR Apache-2.0 | <https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide> |
 | `mio` | 1.2.6 | MIT | <https://github.com/tokio-rs/mio> |
@@ -396,6 +398,7 @@ bindings for Rust (MIT OR Apache-2.0). It is not listed in the table.
 | `objc2-exception-helper` | 0.1.1 | Zlib OR Apache-2.0 OR MIT | <https://github.com/madsmtm/objc2> |
 | `objc2-foundation` | 0.3.2 | MIT | <https://github.com/madsmtm/objc2> |
 | `objc2-io-surface` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | <https://github.com/madsmtm/objc2> |
+| `objc2-osa-kit` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | <https://github.com/madsmtm/objc2> |
 | `objc2-quartz-core` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | <https://github.com/madsmtm/objc2> |
 | `objc2-uniform-type-identifiers` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | <https://github.com/madsmtm/objc2> |
 | `objc2-web-kit` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | <https://github.com/madsmtm/objc2> |
@@ -404,6 +407,7 @@ bindings for Rust (MIT OR Apache-2.0). It is not listed in the table.
 | `openssl-probe` | 0.2.2 | MIT OR Apache-2.0 | <https://github.com/rustls/openssl-probe> |
 | `option-ext` | 0.2.0 | MPL-2.0 | <https://github.com/soc/option-ext.git> |
 | `ordered-stream` | 0.2.1 | MIT OR Apache-2.0 | <https://github.com/z-galaxy/ordered-stream> |
+| `osakit` | 0.3.1 | MIT OR Apache-2.0 | <https://github.com/mdevils/rust-osakit> |
 | `pango` | 0.22.9 | MIT | <https://github.com/gtk-rs/gtk-rs-core> |
 | `pango-sys` | 0.22.11 | MIT | <https://github.com/gtk-rs/gtk-rs-core> |
 | `parking` | 2.2.1 | Apache-2.0 OR MIT | <https://github.com/smol-rs/parking> |
@@ -489,16 +493,20 @@ bindings for Rust (MIT OR Apache-2.0). It is not listed in the table.
 | `system-configuration` | 0.8.0 | MIT OR Apache-2.0 | <https://github.com/mullvad/system-configuration-rs> |
 | `system-configuration-sys` | 0.6.0 | MIT OR Apache-2.0 | <https://github.com/mullvad/system-configuration-rs> |
 | `tao` | 0.38.0 | Apache-2.0 | <https://github.com/tauri-apps/tao> |
+| `tar` | 0.4.47 | MIT OR Apache-2.0 | <https://github.com/composefs/tar-rs> |
 | `tauri` | 2.13.1 | Apache-2.0 OR MIT | <https://github.com/tauri-apps/tauri> |
 | `tauri-codegen` | 2.8.1 | Apache-2.0 OR MIT | <https://github.com/tauri-apps/tauri> |
 | `tauri-macros` | 2.8.1 | Apache-2.0 OR MIT | <https://github.com/tauri-apps/tauri> |
+| `tauri-plugin-deep-link` | 2.6.3 | Apache-2.0 OR MIT | <https://github.com/tauri-apps/plugins-workspace> |
 | `tauri-plugin-dialog` | 2.9.0 | Apache-2.0 OR MIT | <https://github.com/tauri-apps/plugins-workspace> |
 | `tauri-plugin-fs` | 2.8.0 | Apache-2.0 OR MIT | <https://github.com/tauri-apps/plugins-workspace> |
 | `tauri-plugin-opener` | 2.7.3 | Apache-2.0 OR MIT | <https://github.com/tauri-apps/plugins-workspace> |
 | `tauri-plugin-single-instance` | 2.5.5 | Apache-2.0 OR MIT | <https://github.com/tauri-apps/plugins-workspace> |
+| `tauri-plugin-updater` | 2.14.1 | Apache-2.0 OR MIT | <https://github.com/tauri-apps/plugins-workspace> |
 | `tauri-runtime` | 2.13.1 | Apache-2.0 OR MIT | <https://github.com/tauri-apps/tauri> |
 | `tauri-runtime-wry` | 2.14.0 | Apache-2.0 OR MIT | <https://github.com/tauri-apps/tauri> |
 | `tauri-utils` | 2.11.1 | Apache-2.0 OR MIT | <https://github.com/tauri-apps/tauri> |
+| `tempfile` | 3.27.0 | MIT OR Apache-2.0 | <https://github.com/Stebalien/tempfile> |
 | `tendril` | 0.5.1 | MIT OR Apache-2.0 | <https://github.com/servo/html5ever> |
 | `thiserror` | 2.0.24 | MIT OR Apache-2.0 | <https://github.com/dtolnay/thiserror> |
 | `thiserror-impl` | 2.0.24 | MIT OR Apache-2.0 | <https://github.com/dtolnay/thiserror> |
@@ -571,6 +579,7 @@ bindings for Rust (MIT OR Apache-2.0). It is not listed in the table.
 | `wry` | 0.58.2 | Apache-2.0 OR MIT | <https://github.com/tauri-apps/wry> |
 | `x11` | 2.21.0 | MIT | <https://github.com/AltF02/x11-rs.git> |
 | `x11-dl` | 2.21.0 | MIT | <https://github.com/AltF02/x11-rs.git> |
+| `xattr` | 1.7.0 | MIT OR Apache-2.0 | <https://github.com/Stebalien/xattr> |
 | `yoke` | 0.8.4 | Unicode-3.0 | <https://github.com/unicode-org/icu4x> |
 | `yoke-derive` | 0.8.4 | Unicode-3.0 | <https://github.com/unicode-org/icu4x> |
 | `zbus` | 5.19.0 | MIT | <https://github.com/z-galaxy/zbus/> |

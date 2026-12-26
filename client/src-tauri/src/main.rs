@@ -10,13 +10,17 @@ mod device;
 mod download;
 mod failure;
 mod lifecycle;
+mod link;
 mod navigation;
 mod net;
+#[cfg(feature = "proof")]
+mod proof;
 mod server_check;
 mod session_end;
 #[cfg(test)]
 mod testing;
 mod tray;
+mod update;
 mod web_data;
 
 use std::sync::Arc;
@@ -85,13 +89,64 @@ fn create_main_window(app: &App) -> tauri::Result<()> {
     Ok(())
 }
 
+/// A second start of the app: show the window, and take the link it was started with.
+fn second_start(app: &AppHandle, arguments: Vec<String>) {
+    show_main_window(app);
+    // macOS delivers links as events, to the running app (`watch_links`).
+    if let Some(link) = link::from_arguments(arguments.into_iter().map(Into::into)) {
+        link::receive(app, link);
+    }
+}
+
+/// The link the app was started with, and on macOS every later one.
+fn watch_links(app: &App) {
+    #[cfg(not(target_os = "macos"))]
+    {
+        // The installer of an update starts the app with the arguments it had: a link that
+        // was already read must not come back.
+        let after_update = app.state::<Arc<AppState>>().config.take_updating();
+        if let Some(link) = link::from_arguments(std::env::args_os()) {
+            if !after_update {
+                link::receive(app.handle(), link);
+            }
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use tauri_plugin_deep_link::DeepLinkExt;
+
+        let take = |app: &AppHandle, urls: Vec<Url>| {
+            for url in urls {
+                if let Some(link) = link::parse(url.as_str()) {
+                    show_main_window(app);
+                    link::receive(app, link);
+                }
+            }
+        };
+        let handle = app.handle().clone();
+        app.deep_link()
+            .on_open_url(move |event| take(&handle, event.urls()));
+        // One that arrived before anyone listened.
+        if let Ok(Some(urls)) = app.deep_link().get_current() {
+            take(app.handle(), urls);
+        }
+    }
+}
+
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         // First, so that a second start ends before anything else happens: two instances
         // would exchange the same refresh token.
         .plugin(tauri_plugin_single_instance::init(
-            |app, _arguments, _folder| show_main_window(app),
+            |app, arguments, _folder| second_start(app, arguments),
         ))
+        // Its commands are in no capability: the interface has no access to the updater.
+        .plugin(tauri_plugin_updater::Builder::new().build());
+    // Only macOS needs it at run time; the other systems pass a link as an argument, and the
+    // packages of all three register the scheme from the configuration.
+    #[cfg(target_os = "macos")]
+    let builder = builder.plugin(tauri_plugin_deep_link::init());
+    builder
         .plugin(tauri_plugin_dialog::init())
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -110,6 +165,11 @@ fn main() {
                 credentials: Credentials::system(),
             }));
             app.manage(Lifecycle::default());
+            app.manage(link::Pending::default());
+            app.manage(commands::PendingUpdate::default());
+            #[cfg(feature = "proof")]
+            proof::start(app.handle());
+            watch_links(app);
             create_main_window(app)?;
             // Without a tray icon the app still works; a second start shows the window.
             if let Err(error) = tray::create(app) {
@@ -133,6 +193,10 @@ fn main() {
             commands::window_hide,
             commands::window_show,
             commands::app_quit,
+            commands::link_take,
+            commands::update_state,
+            commands::update_download,
+            commands::update_install,
         ])
         .build(tauri::generate_context!())
         .expect("failed to run the app")
