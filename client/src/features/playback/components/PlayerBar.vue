@@ -128,6 +128,15 @@
       {{ t(`playback.message.${player.message}`) }}
     </p>
   </div>
+  <!-- Said also while nothing is loaded, where the bar is not there. -->
+  <p
+    v-if="!player.current && player.message"
+    class="player-bar__message"
+    role="status"
+    data-testid="player-message"
+  >
+    {{ t(`playback.message.${player.message}`) }}
+  </p>
 </template>
 
 <script setup lang="ts">

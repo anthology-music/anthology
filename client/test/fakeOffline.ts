@@ -20,6 +20,8 @@ export function fakeFiles(): FakeFiles {
     /** Names in the order they were downloaded. */
     downloads: [] as string[],
     removed: [] as string[],
+    cancellers: new Map<string, () => void>(),
+    cancelled: [] as string[],
     refreshes: 0,
     addresses: 0,
     free: 50 * 1024 ** 3,
@@ -49,12 +51,19 @@ export function fakeFiles(): FakeFiles {
       if (code) throw { code } as unknown as Error;
       const size = files.sizes.get(name) ?? 100;
       progress?.(0, size);
-      await files.hold;
+      const cancelled = new Promise<never>((_resolve, reject) =>
+        files.cancellers.set(name, () => reject({ code: 'cancelled' } as unknown as Error)),
+      );
+      await Promise.race([files.hold, cancelled]);
       files.complete.set(name, size);
       files.downloads.push(name);
       progress?.(size, size);
     },
-    cancel: () => Promise.resolve(),
+    cancel: (name: string) => {
+      files.cancelled.push(name);
+      files.cancellers.get(name)?.();
+      return Promise.resolve();
+    },
     remove: (playing: string[]) => {
       const used = new Set(playing);
       for (const list of files.lists.values()) {
@@ -112,6 +121,9 @@ export interface FakeFiles extends OfflineFiles {
   /** Names in the order they were downloaded. */
   downloads: string[];
   removed: string[];
+  cancellers: Map<string, () => void>;
+  /** Names of the downloads that were cancelled. */
+  cancelled: string[];
   refreshes: number;
   addresses: number;
   free: number;

@@ -81,14 +81,24 @@ export function offlineDatabaseName(serverBase: string): string {
   return `anthology-offline|${serverBase}`;
 }
 
+export interface IndexedQueue {
+  account: string;
+  current: number | null;
+  positionMs: number;
+  used: boolean;
+  counted: boolean;
+}
+
 export class OfflineIndex extends Dexie {
   profile!: Table<Profile & { slot: string }, string>;
   marks!: Table<IndexedMark, [string, string]>;
   tracks!: Table<IndexedTrack, [string, string, number]>;
   keys!: Table<TrackKeys, [string, string]>;
   favorites!: Table<IndexedFavorite, [string, string]>;
-  /** The local queue of an account (features/playback). */
-  queues!: Table<{ account: string; queue: unknown }, string>;
+  /** The local queue of an account (features/playback): where it is, written often ... */
+  queues!: Table<IndexedQueue, string>;
+  /** ... and its entries, up to 10,000, written only when they change. */
+  queueEntries!: Table<{ account: string; entries: unknown[] }, string>;
 
   constructor(serverBase: string) {
     super(offlineDatabaseName(serverBase));
@@ -99,6 +109,7 @@ export class OfflineIndex extends Dexie {
       keys: '[account+track_id], account',
       favorites: '[account+name], account',
       queues: 'account',
+      queueEntries: 'account',
     });
   }
 

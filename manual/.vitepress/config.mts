@@ -54,6 +54,7 @@ export const parts: Part[] = [
       { path: '', title: { en: 'Overview', de: 'Überblick' } },
       { path: 'signing-in', title: { en: 'Signing in', de: 'Anmelden' } },
       { path: 'desktop-app', title: { en: 'The desktop app', de: 'Die Desktop-App' } },
+      { path: 'offline', title: { en: 'Listening offline', de: 'Offline hören' } },
       { path: 'library', title: { en: 'Browsing the library', de: 'Die Bibliothek durchsuchen' } },
       { path: 'listening', title: { en: 'Listening', de: 'Hören' } },
       { path: 'speakers', title: { en: 'Playing on speakers', de: 'Auf Lautsprechern abspielen' } },

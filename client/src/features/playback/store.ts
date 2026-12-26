@@ -37,6 +37,13 @@ export const RENEW_MS = 5 * 60_000;
 export const RESTART_MS = 3_000;
 /** While a zone plays, the shown position advances this often between server reports. */
 export const REMOTE_TICK_MS = 500;
+/** While playing, the app stores where it is this often (spec: offline). */
+export const SAVE_MS = 15_000;
+
+/** An answer that stays the same however often the request is sent. */
+function refusedForGood(status: number): boolean {
+  return status >= 400 && status < 500 && ![401, 403, 408, 429].includes(status);
+}
 /** A stream that ends this much before its track is over has broken off. */
 const BROKEN_OFF_MS = 2_000;
 
@@ -68,7 +75,7 @@ export const usePlayerStore = defineStore('player', () => {
   const durationMs = ref(0);
   const volume = ref(1);
   const problems = reactive(new Map<string, Problem>());
-  const message = ref<'shortened' | 'output_offline' | 'output_failed' | null>(null);
+  const message = ref<'shortened' | 'notStored' | 'output_offline' | 'output_failed' | null>(null);
 
   let audio: AudioLike | null = null;
   let subscription: Subscription | null = null;
@@ -93,6 +100,7 @@ export const usePlayerStore = defineStore('player', () => {
   let mirrored: string | null = null;
   /** The audio is streamed from the server and not read from a file. */
   let streaming = false;
+  let savedAt = 0;
   /** The audio element was emptied on purpose; an error event it reports then says nothing. */
   let silenced = false;
   /** The stream has run out of data or failed. */
@@ -141,6 +149,8 @@ export const usePlayerStore = defineStore('player', () => {
       positionMs.value = Math.round(element.currentTime * 1000);
       starved = false;
       countIfPlayed();
+      // A crash costs no more than this.
+      if (support && now() - savedAt >= SAVE_MS) persist();
     });
     element.addEventListener('waiting', () => {
       starved = true;
@@ -616,6 +626,7 @@ export const usePlayerStore = defineStore('player', () => {
 
   function persist(): void {
     if (!support) return;
+    savedAt = now();
     if (local.value) support.save({ ...local.value, positionMs: positionMs.value });
     else if (copy && !awaited) {
       const queue = fromCopy();
@@ -778,9 +789,12 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function localPlay(id: string): Promise<void> {
+    // Asked first: the queue may change or be handed back meanwhile.
+    const stored = await support?.stored();
     const queue = local.value;
     const index = queue?.entries.findIndex((entry) => entry.id === id) ?? -1;
     if (!queue || index < 0) return;
+    message.value = stored?.has(queue.entries[index]!.track.id) ? null : 'notStored';
     if (queue.current !== index) leaveEntry();
     change({ ...queue, current: index, positionMs: 0, counted: false, used: true });
     await localLoad(0);
@@ -791,9 +805,19 @@ export const usePlayerStore = defineStore('player', () => {
     const tracks = await support.tracks(
       body.ids ? { ids: body.ids } : { rule: body.rule as PlayRule },
     );
+    const stored = await support.stored();
     const queue = local.value;
-    if (!queue || !tracks.length) return;
-    message.value = tracks.length > MAX_ENTRIES ? 'shortened' : null;
+    if (!queue) return;
+    // What the user chose to start with, if it is not here: say so.
+    const first = body.start ?? body.ids?.[0];
+    const missing =
+      !tracks.some((track) => stored.has(track.id)) ||
+      (first !== undefined && first !== null && !stored.has(first));
+    if (!tracks.length) {
+      message.value = 'notStored';
+      return;
+    }
+    message.value = missing ? 'notStored' : tracks.length > MAX_ENTRIES ? 'shortened' : null;
     if (body.mode === 'next' || body.mode === 'append') {
       change(inserted(queue, body.mode, tracks), true);
       if (queue.current === null) await localLoad(0);
@@ -871,7 +895,8 @@ export const usePlayerStore = defineStore('player', () => {
         onState();
         return true;
       }
-      if (answer?.response.status !== 404) return false;
+      // A refusal that stays, such as an entry that is gone: hand over the whole queue.
+      if (!answer || !refusedForGood(answer.response.status)) return false;
     } else if (!queue.used) {
       // Nothing was played: the server's queue stays as it is.
       handedBack(queue);
@@ -882,6 +907,22 @@ export const usePlayerStore = defineStore('player', () => {
       return true;
     }
     return handOver();
+  }
+
+  /** The server will never take the app's queue: it is given up for the server's. */
+  function giveUp(queue: LocalQueue): void {
+    handedBack(queue);
+    local.value = null;
+    takeOver = false;
+    lostEntry = null;
+    const row = subscription?.rows.get(0) as PlayQueueStateRow | undefined;
+    if (row?.current_entry_id !== loaded.value) {
+      intent.value = false;
+      playing.value = false;
+      loaded.value = null;
+      silence();
+    }
+    onState();
   }
 
   /** The server has the queue again: a later start must not send it once more. */
@@ -905,9 +946,14 @@ export const usePlayerStore = defineStore('player', () => {
           counted: queue.counted,
         },
       });
-      answer = (await support.ask(sent))?.data;
+      const result = await support.ask(sent);
       handing = false;
-      if (!answer) return false;
+      answer = result?.data;
+      if (!answer) {
+        if (!result || !refusedForGood(result.response.status)) return false;
+        giveUp(queue);
+        return true;
+      }
     } while (changed);
     const track = current.value?.id ?? null;
     handed = local.value;

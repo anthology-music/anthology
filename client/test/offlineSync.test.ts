@@ -468,3 +468,77 @@ describe('the index', () => {
     expect(rows.map((row) => row.position)).toEqual([...Array(100).keys()]);
   });
 });
+
+describe('what a run asks and writes', () => {
+  it('has the server prepare at most three files at a time', async () => {
+    const { server, files, sync } = world();
+    const tracks = Array.from({ length: 12 }, (_, i) => `t${i}`);
+    server.mark('list', tracks);
+    for (const track of tracks) server.preparing.set(track, 2);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    const run = sync([album('list')]);
+    let done = false;
+    void run.then(() => (done = true));
+    for (let i = 0; i < 100 && !done; i += 1) {
+      await vi.advanceTimersByTimeAsync(PREPARING_MS);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    expect(onDisk(files)).toHaveLength(12);
+    // Asked for and not delivered yet: the files the server is writing.
+    const waiting = new Set<string>();
+    const answered = new Map<string, number>();
+    let most = 0;
+    for (const request of server.requests) {
+      if (request.path !== '/api/v1/offline/files') continue;
+      for (const track of (request.body as { track_ids: string[] }).track_ids) {
+        const times = (answered.get(track) ?? 0) + 1;
+        answered.set(track, times);
+        if (times <= 2) waiting.add(track);
+        else waiting.delete(track);
+      }
+      most = Math.max(most, waiting.size);
+    }
+    expect(most).toBe(3);
+  });
+
+  /** How often the native list of the account is written. */
+  function counted(files: FakeFiles): () => number {
+    let writes = 0;
+    const write = files.setAccountList.bind(files);
+    files.setAccountList = (account, list) => {
+      writes += 1;
+      return write(account, list);
+    };
+    return () => writes;
+  }
+
+  it('writes the list at the start and the end, not after every file', async () => {
+    const { server, files, sync } = world();
+    server.mark('polarnacht', ['a', 'b', 'c', 'd', 'e']);
+    const writes = counted(files);
+
+    await sync([album('polarnacht')]);
+
+    expect(onDisk(files)).toHaveLength(5);
+    expect(writes()).toBe(2);
+  });
+
+  it('writes the list at once if the server delivers another file than listed', async () => {
+    const { server, files, sync } = world();
+    server.mark('polarnacht', ['a', 'b']);
+    const answer = server.files.bind(server);
+    // Changed between reading the tracks and asking for the file.
+    server.files = (request) => {
+      server.keys.set('b', 'b-new');
+      return answer(request);
+    };
+    const writes = counted(files);
+
+    await sync([album('polarnacht')]);
+
+    expect(onDisk(files)).toEqual(['a-original', 'b-new']);
+    expect(writes()).toBe(3);
+  });
+});

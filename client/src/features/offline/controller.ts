@@ -21,10 +21,11 @@ import { getServices } from '@/services';
 import type { ConnectionState } from '@/sync/connection';
 import { type Mirror, mirrorRows } from '@/sync/mirror';
 
-import { type IndexedMark, markName, OfflineIndex, type Profile } from './db';
+import { type IndexedMark, type IndexedTrack, markName, OfflineIndex, type Profile } from './db';
 import { Outbox, playId } from './outbox';
 import { Reachability } from './reachability';
 import { useOfflineState } from './state';
+import type { MarkStatus } from './status';
 import { runSync } from './sync';
 
 /** The live connection has to be down this long before the server is asked. */
@@ -35,6 +36,8 @@ export const RETURN_MS = 15_000;
 export const RENEWAL_MS = 5_000;
 /** A request of the player that takes longer makes the app ask the server. */
 export const SLOW_MS = 5_000;
+/** While files are downloaded, the interface hears of it this often. */
+export const PUBLISH_MS = 1_000;
 /** A sync run also starts this often. */
 export const SYNC_MS = 15 * 60_000;
 
@@ -60,6 +63,7 @@ export const useOffline = defineStore('offlineController', () => {
   let begun: Promise<void> | null = null;
   let linkTimer: ReturnType<typeof setTimeout> | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let publishTimer: ReturnType<typeof setTimeout> | null = null;
   /** How often the server has said who is signed in, or that nobody is. */
   let signIns = 0;
   let returnTimer: ReturnType<typeof setInterval> | null = null;
@@ -67,9 +71,13 @@ export const useOffline = defineStore('offlineController', () => {
   let entered: (() => void) | null = null;
   const cleanup: (() => void)[] = [];
 
+  /** The entries of the local queue as they are stored, so that they are written once. */
+  let savedEntries: { account: string; entries: LocalQueue['entries'] } | null = null;
+  /** The track IDs of each mark, as the last full reading of the index found them. */
+  let trackIds = new Map<string, string[]>();
   let marks: Mirror | null = null;
   let markRows: OfflineMarkRow[] | null = null;
-  let marksKey = '';
+  let marksKey: string | null = null;
   let run: Promise<void> | null = null;
   let again = false;
   let abort: AbortController | null = null;
@@ -109,6 +117,13 @@ export const useOffline = defineStore('offlineController', () => {
     window.addEventListener('online', back);
     cleanup.push(() => window.removeEventListener('online', back));
     syncTimer = setInterval(() => void syncNow(), SYNC_MS);
+    cleanup.push(
+      watch(
+        () => state.settings,
+        () => void restartSync(),
+      ),
+    );
+    void countUnsent();
     const player = usePlayerStore();
     if (await hasContent()) player.useOffline(support);
     if (session.state.user) signIn(session.state.user);
@@ -130,8 +145,12 @@ export const useOffline = defineStore('offlineController', () => {
 
   async function keptQueue(): Promise<LocalQueue | null> {
     if (!index || !profile) return null;
-    const kept = await orElse(index.queues.get(profile.id), undefined);
-    return (kept?.queue as LocalQueue | undefined) ?? null;
+    const row = await orElse(index.queues.get(profile.id), undefined);
+    const list = await orElse(index.queueEntries.get(profile.id), undefined);
+    if (!row || !list) return null;
+    const { current, positionMs, used, counted } = row;
+    const entries = list.entries as LocalQueue['entries'];
+    return { entries, current, positionMs, used, counted };
   }
 
   const account = (): string | null => useAuthStore().account?.id ?? null;
@@ -192,7 +211,17 @@ export const useOffline = defineStore('offlineController', () => {
     },
     save: (queue) => {
       const user = account();
-      if (user) void index?.queues.put({ account: user, queue }).catch(() => undefined);
+      const found = index;
+      if (!user || !found) return;
+      const { entries, ...rest } = queue;
+      const changed = savedEntries?.account !== user || savedEntries.entries !== entries;
+      if (changed) savedEntries = { account: user, entries };
+      void found
+        .transaction('rw', found.queues, found.queueEntries, async () => {
+          if (changed) await found.queueEntries.put({ account: user, entries });
+          await found.queues.put({ account: user, ...rest });
+        })
+        .catch(() => (savedEntries = null));
     },
     counted: ({ track, entryId, playedAt }) => {
       const user = account();
@@ -205,6 +234,7 @@ export const useOffline = defineStore('offlineController', () => {
           played_at: playedAt.toISOString(),
           entry_id: entryId,
         })
+        .then(countUnsent)
         .catch(() => undefined);
     },
   };
@@ -214,7 +244,9 @@ export const useOffline = defineStore('offlineController', () => {
   /** Without a connection the app holds the favorites itself (decision 10). */
   async function keepFavorites(user: string): Promise<void> {
     const marked = reactive(new Set<string>());
-    const known = await index!.favorites.where('account').equals(user).toArray();
+    const known = index
+      ? await orElse(index.favorites.where('account').equals(user).toArray(), [])
+      : [];
     for (const favorite of known) marked.add(favorite.name);
     const waiting = (await outbox!.read(user).catch(() => null))?.favorites ?? {};
     for (const [name, change] of Object.entries(waiting)) {
@@ -228,11 +260,12 @@ export const useOffline = defineStore('offlineController', () => {
         const name = `${type}:${id}`;
         if (on) {
           marked.add(name);
-          await index?.favorites.put({ account: user, name });
+          await index?.favorites.put({ account: user, name }).catch(() => undefined);
         } else {
           marked.delete(name);
-          await index?.favorites.delete([user, name]);
+          await index?.favorites.delete([user, name]).catch(() => undefined);
         }
+        // The outbox is what counts: without the index the change is not lost.
         await outbox?.setFavorite(user, {
           target_type: type,
           target_id: id,
@@ -310,7 +343,9 @@ export const useOffline = defineStore('offlineController', () => {
     abort?.abort();
     usePlayerStore().detach(true, kept);
     returnTimer = setInterval(() => void tryReturn(), RETURN_MS);
-    await keepFavorites(profile!.id);
+    await publish();
+    // Signed out meanwhile.
+    if (profile) await keepFavorites(profile.id);
   }
 
   /** The offline mode ends when a probe and the renewal of the session succeed. */
@@ -345,6 +380,8 @@ export const useOffline = defineStore('offlineController', () => {
     useFavoritesStore().keep(null);
     profile = null;
     void index?.removeProfile();
+    state.content = false;
+    state.status = {};
     if (state.offline) {
       leave();
       void router?.replace({ name: 'login' });
@@ -355,7 +392,8 @@ export const useOffline = defineStore('offlineController', () => {
     const { id, display_name, role } = user;
     if (profile && profile.id !== id) stopSync();
     profile = { id, display_name, role };
-    await index?.saveProfile(profile);
+    await index?.saveProfile(profile).catch(() => undefined);
+    await publish();
   }
 
   /** After a connection to the server: what has to happen then, one run at a time. */
@@ -369,7 +407,10 @@ export const useOffline = defineStore('offlineController', () => {
     const { session } = getServices();
     if (state.offline || !session.signedIn) return;
     // The queue only after the plays: the takeover forgets what the server has counted.
-    if (!(await send())) {
+    const sent = await send();
+    // Lost again meanwhile (the app's queue and favorites stay), or disposed of.
+    if (state.offline || !reach) return;
+    if (!sent) {
       retry();
       return;
     }
@@ -388,7 +429,27 @@ export const useOffline = defineStore('offlineController', () => {
     const { session, api } = getServices();
     const user = session.state.user?.id;
     if (!outbox || !user) return false;
-    return outbox.flush(user, api, () => session.state.user?.id === user).catch(() => false);
+    const flushed = await outbox
+      .flush(user, api, () => session.state.user?.id === user)
+      .catch(() => false);
+    await countUnsent();
+    return flushed;
+  }
+
+  /** The plays of every account that has used offline content here: an outbox outlives it. */
+  async function countUnsent(): Promise<void> {
+    if (!index || !outbox) return;
+    const accounts = new Set<string>(profile ? [profile.id] : []);
+    const keys = await orElse(index.keys.toCollection().primaryKeys(), []);
+    for (const [user] of keys) accounts.add(user);
+    for (const user of await orElse(index.queues.toCollection().primaryKeys(), [])) {
+      accounts.add(user);
+    }
+    let plays = 0;
+    for (const user of accounts) {
+      plays += (await outbox.read(user).catch(() => null))?.plays.length ?? 0;
+    }
+    state.unsent = plays;
   }
 
   /** The server has not taken what was sent: try again. */
@@ -405,10 +466,16 @@ export const useOffline = defineStore('offlineController', () => {
     followFavorites();
     marks ??= mirrorRows(getServices().sync, 'offline.marks', {}, (rows) => {
       markRows = rows as unknown as OfflineMarkRow[];
-      const key = JSON.stringify(markRows);
-      if (key === marksKey) return;
+      const key = markRows
+        .map((row) => `${row.target_type}:${row.target_id}:${row.track_count}`)
+        .sort()
+        .join();
+      // Other marks or another number of tracks: what the running run stores is out of date.
+      // Any other news of a mark is read by a run after it.
+      const changed = marksKey !== null && key !== marksKey;
       marksKey = key;
-      void syncNow();
+      state.marked = markRows.map((row) => markName(row.target_type, row.target_id));
+      void (changed ? restartSync() : syncNow());
     });
   }
 
@@ -438,10 +505,18 @@ export const useOffline = defineStore('offlineController', () => {
     marks?.close();
     marks = null;
     markRows = null;
-    marksKey = '';
+    marksKey = null;
+    state.marked = null;
   }
 
-  /** Run a sync now, or again after the one that runs: after a change of marks or settings. */
+  /** What the sync stores has changed: stop the running run, which removes nothing, and start
+   * again. Its partial files go on where they were. */
+  function restartSync(): Promise<void> {
+    abort?.abort();
+    return syncNow();
+  }
+
+  /** Run a sync now, or again after the one that runs, which is not disturbed. */
   function syncNow(): Promise<void> {
     again = true;
     run ??= (async () => {
@@ -457,9 +532,9 @@ export const useOffline = defineStore('offlineController', () => {
     const { session, api } = getServices();
     const user = session.state.user;
     if (!files || !index || !user || !markRows || !state.available || state.offline) return;
+    const controller = (abort = new AbortController());
     const { data: settings } = await api.GET('/api/v1/me/device-settings');
-    if (!settings) return;
-    abort = new AbortController();
+    if (!settings || controller.signal.aborted) return;
     state.syncing = true;
     try {
       const outcome = await runSync({
@@ -470,28 +545,131 @@ export const useOffline = defineStore('offlineController', () => {
         marks: markRows,
         limit: settings.offline_limit_bytes ?? null,
         coverPath,
-        playing: () => [usePlayerStore().playingFile()].filter((name) => name !== null),
-        signal: abort.signal,
-        progress: (progress) => (state.progress = progress),
+        playing,
+        signal: controller.signal,
+        progress: (progress) => {
+          // The first report follows the writing of the index: the pages read it again.
+          if (!state.progress) void publish();
+          else if (progress.done !== state.progress.done) publishSoon();
+          state.progress = progress;
+        },
       });
       if (outcome.completed || outcome.problem) state.problem = outcome.problem;
     } finally {
       state.syncing = false;
       state.progress = null;
-      state.revision += 1;
+      await publish();
     }
   }
+
+  /** How often the pages hear of a running download. */
+  function publishSoon(): void {
+    publishTimer ??= setTimeout(() => {
+      publishTimer = null;
+      // Only the status: the pages do not read all rows again for every file.
+      void publish(false);
+    }, PUBLISH_MS);
+  }
+
+  /** Tell the interface what the index holds for the account that is shown. */
+  async function publish(rows = true): Promise<void> {
+    const user = account();
+    const found = index;
+    const status: Record<string, MarkStatus> = {};
+    // Downloads change what is stored, not which tracks there are.
+    if (rows) trackIds = new Map();
+    const listed = trackIds;
+    if (found && user) {
+      const marked = await orElse(found.marksOf(user), []);
+      const stored = await orElse(found.storedTracks(user), new Set<string>());
+      for (const mark of marked) {
+        let ids = listed.get(mark.mark);
+        if (!ids) {
+          const tracks = await orElse(found.tracksOf(user, mark.mark), []);
+          ids = tracks.map((track) => track.track_id);
+          listed.set(mark.mark, ids);
+        }
+        status[mark.mark] = {
+          total: ids.length,
+          stored: ids.filter((id) => stored.has(id)).length,
+          missingBytes: mark.missingBytes,
+          outdated: mark.outdated,
+          unavailable: mark.unavailable,
+        };
+      }
+    }
+    state.status = status;
+    state.content = Object.keys(status).length > 0;
+    if (rows) state.revision += 1;
+  }
+
+  /** The offline content of the account that is shown, as the index has it. */
+  async function content(): Promise<{
+    marks: IndexedMark[];
+    tracks: Map<string, IndexedTrack[]>;
+    stored: Set<string>;
+  }> {
+    const user = account();
+    const tracks = new Map<string, IndexedTrack[]>();
+    if (!index || !user) return { marks: [], tracks, stored: new Set() };
+    const marked = await orElse(index.marksOf(user), []);
+    marked.sort((a, b) => a.created_at.localeCompare(b.created_at));
+    for (const mark of marked) {
+      tracks.set(mark.mark, await orElse(index.tracksOf(user, mark.mark), []));
+    }
+    return { marks: marked, tracks, stored: await orElse(index.storedTracks(user), new Set()) };
+  }
+
+  /** The bytes all offline content of this computer takes, and what downloads may still use. */
+  async function storage(): Promise<{ used: number; free: number }> {
+    if (!files) return { used: 0, free: 0 };
+    const list = await files.list();
+    const used = [...list.complete, ...list.partial].reduce((sum, file) => sum + file.size, 0);
+    return { used, free: await files.freeSpace() };
+  }
+
+  /**
+   * End all marks of this account on this device and delete the files nobody else needs. The
+   * outboxes and the content of other accounts stay. False if the server was not reached.
+   */
+  async function removeAll(): Promise<boolean> {
+    const { api } = getServices();
+    if (state.offline || !markRows) return false;
+    for (const row of markRows) {
+      const sent = await api
+        .DELETE('/api/v1/offline/marks/{target_type}/{target_id}', {
+          params: { path: { target_type: row.target_type, target_id: row.target_id } },
+        })
+        .catch(() => null);
+      if (!sent || (!sent.response.ok && sent.response.status !== 404)) return false;
+    }
+    markRows = [];
+    marksKey = '';
+    state.marked = [];
+    await restartSync();
+    return true;
+  }
+
+  /** Delete the offline content of every other account of this computer; outboxes stay. */
+  async function removeOthers(): Promise<void> {
+    const user = account();
+    if (!files || !index || !user) return;
+    await files.removeOtherLists(user);
+    await files.remove(playing());
+    const found = index;
+    await found.transaction('rw', found.marks, found.tracks, found.keys, async () => {
+      for (const table of [found.marks, found.tracks, found.keys]) {
+        await table.where('account').notEqual(user).delete();
+      }
+    });
+  }
+
+  const playing = (): string[] => [usePlayerStore().playingFile()].filter((name) => name !== null);
 
   async function coverPath(imageId: string): Promise<string | null> {
     const grant = useImageGrant();
     if (!grant.grant) await grant.refresh();
     return grant.url(imageId, 600)?.slice(platform().serverBase().length) ?? null;
-  }
-
-  /** The marks of the account that is shown, as the index has them. */
-  async function marksOfAccount(): Promise<IndexedMark[]> {
-    const account = useAuthStore().account?.id;
-    return index && account ? index.marksOf(account) : [];
   }
 
   /** Stop everything for good: the app leaves its server, or a test ends. */
@@ -500,6 +678,8 @@ export const useOffline = defineStore('offlineController', () => {
     usePlayerStore().useOffline(null);
     if (retryTimer) clearTimeout(retryTimer);
     retryTimer = null;
+    if (publishTimer) clearTimeout(publishTimer);
+    publishTimer = null;
     for (const undo of cleanup.splice(0)) undo();
     if (linkTimer) clearTimeout(linkTimer);
     if (returnTimer) clearInterval(returnTimer);
@@ -525,7 +705,10 @@ export const useOffline = defineStore('offlineController', () => {
     check,
     tryReturn,
     syncNow,
-    marks: marksOfAccount,
+    content,
+    storage,
+    removeAll,
+    removeOthers,
     dispose,
     discard,
   };

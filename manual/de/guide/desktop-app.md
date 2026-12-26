@@ -1,6 +1,6 @@
 # Die Desktop-App
 
-Anthology gibt es auch als App für Linux, Windows und macOS. Sie hat dieselbe Oberfläche wie im Browser und verbindet sich mit deinem eigenen Server. Die Musik läuft weiter, wenn du ihr Fenster schließt, und über ein Symbol im Infobereich (Tray) steuerst du sie.
+Anthology gibt es auch als App für Linux, Windows und macOS. Sie hat dieselbe Oberfläche wie im Browser und verbindet sich mit deinem eigenen Server. Die Musik läuft weiter, wenn du ihr Fenster schließt, und über ein Symbol im Infobereich (Tray) steuerst du sie. Außerdem kannst du [offline hören](./offline).
 
 ::: info
 Noch bietet keine Version die App an: Ihre Pakete kommen mit der nächsten Version. Bis dahin gibt es nichts herunterzuladen.

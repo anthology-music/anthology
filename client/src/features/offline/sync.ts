@@ -359,13 +359,12 @@ class Run {
         }),
       );
       if (!data) throw new Interrupted();
-      let preparing = 0;
+      const preparing: Wanted[] = [];
       const results = await Promise.allSettled(
         batch.map(async (item) => {
           const file = data.find((entry) => entry.track_id === item.trackIds[0]);
           if (file?.status === 'preparing') {
-            preparing += 1;
-            queue.push(item);
+            preparing.push(item);
             return;
           }
           if (!file || file.status !== 'ready' || !file.url || !file.file_key) {
@@ -394,8 +393,11 @@ class Run {
       for (const result of results) {
         if (result.status === 'rejected') throw result.reason as Error;
       }
-      // Every request is paused for: the server is writing them.
-      if (preparing === batch.length) await this.pause(PREPARING_MS);
+      // Asked again first: the server never writes more than one batch for this app, and its
+      // copies are fetched before it removes them again.
+      queue.unshift(...preparing);
+      // Everything asked for is being written.
+      if (preparing.length === batch.length) await this.pause(PREPARING_MS);
     }
     this.deps.signal.removeEventListener('abort', cancel);
   }
@@ -422,6 +424,8 @@ class Run {
 
   private async downloaded(item: Wanted, name: string): Promise<void> {
     const { account, index, files } = this.deps;
+    // The file the server named when the tracks were read is on the list since the start.
+    const listed = item.trackIds.every((id) => this.wanted.get(id) === name);
     for (const id of item.trackIds) {
       this.stored.set(id, name);
       this.wanted.set(id, name);
@@ -429,7 +433,7 @@ class Run {
     await index.keys.bulkPut(
       item.trackIds.map((id) => ({ account, track_id: id, stored: name, wanted: name })),
     );
-    await files.setAccountList(account, this.list(true));
+    if (!listed) await files.setAccountList(account, this.list(true));
   }
 
   private async failed(item: Wanted, reason: string): Promise<void> {

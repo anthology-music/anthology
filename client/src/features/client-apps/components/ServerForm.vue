@@ -33,9 +33,20 @@
         @click="accept(insecure)"
       />
     </template>
+    <template v-if="losing">
+      <OfflineLoss :loss="losing" />
+      <q-btn
+        outline
+        no-caps
+        :label="t('offline.leaving.confirm')"
+        :loading="busy"
+        data-testid="server-confirm-loss"
+        @click="accept(chosen!, true)"
+      />
+    </template>
     <div class="server-form__buttons">
       <q-btn
-        v-if="!insecure"
+        v-if="!insecure && !losing"
         type="submit"
         color="primary"
         text-color="dark"
@@ -64,6 +75,9 @@ import { useI18n } from 'vue-i18n';
 
 import { platform } from '@/platform/platform';
 
+import OfflineLoss from '@/features/offline/components/OfflineLoss.vue';
+import { type Loss, offlineLoss } from '@/features/offline/loss';
+
 import { type ChosenServer, chooseServer } from '../server';
 
 const emit = defineEmits<{ done: [] }>();
@@ -75,17 +89,21 @@ const address = ref('');
 const busy = ref(false);
 const problem = ref<string | null>(null);
 const insecure = ref<ChosenServer | null>(null);
+/** What changing to `chosen` would remove from this computer. */
+const losing = ref<Loss | null>(null);
+const chosen = ref<ChosenServer | null>(null);
 /** A failed change may have signed out already: leaving then needs a fresh start. */
 let interrupted = false;
 
 function reset(): void {
   problem.value = null;
   insecure.value = null;
+  losing.value = null;
 }
 
 async function submit(): Promise<void> {
   // Enter in the field must not skip the confirmation.
-  if (busy.value || insecure.value || !address.value.trim()) return;
+  if (busy.value || insecure.value || losing.value || !address.value.trim()) return;
   busy.value = true;
   reset();
   try {
@@ -109,10 +127,19 @@ async function submit(): Promise<void> {
   }
 }
 
-async function accept(next: ChosenServer): Promise<void> {
+async function accept(next: ChosenServer, confirmed = false): Promise<void> {
   busy.value = true;
   problem.value = null;
   try {
+    if (!confirmed && current && current.url !== next.url) {
+      const loss = await offlineLoss();
+      if (loss) {
+        chosen.value = next;
+        losing.value = loss;
+        insecure.value = null;
+        return;
+      }
+    }
     if ((await chooseServer(next)) === 'unchanged') emit('done');
   } catch {
     interrupted = true;

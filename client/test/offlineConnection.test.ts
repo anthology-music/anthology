@@ -246,7 +246,7 @@ describe('losing the connection', () => {
     await world.app.router.push('/local/albums');
     await flushPromises();
     expect(world.app.route()).toBe('offline');
-    expect(world.app.wrapper.text()).toContain('Album polarnacht');
+    await vi.waitFor(() => expect(world.app.wrapper.text()).toContain('Album polarnacht'));
     await world.app.router.push('/settings');
     expect(world.app.route()).toBe('settings');
     expect(world.net.requests.filter((request) => request.includes('/auth/login'))).toEqual([]);

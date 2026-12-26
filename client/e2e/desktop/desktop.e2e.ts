@@ -1,10 +1,23 @@
 /**
  * The built desktop app, driven by WebDriver (tauri-driver and WebKitWebDriver), against the
  * real server on SQLite with generated media. The steps build on each other. The window is
- * closed and looked at through the X server (window.py).
+ * closed and looked at through the X server (window.py). Offline content is tested through a
+ * proxy that can break off (breakableProxy.ts).
  */
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statfsSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -12,6 +25,8 @@ import { fileURLToPath } from 'node:url';
 
 import { Builder, By, Capabilities, type WebDriver, type WebElement } from 'selenium-webdriver';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+
+import { breakableProxy } from './breakableProxy';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const APP =
@@ -480,5 +495,275 @@ describe('desktop app', () => {
     expect(await shown(PASSWORD)).toBe(false);
     const { items } = await api<{ items: { type: string }[] }>('/me/devices', undefined, token);
     expect(items.filter((device) => device.type === 'desktop')).not.toHaveLength(0);
+  });
+
+  // It leaves the app at the proxy's address. The steps build on each other.
+  describe('offline content', () => {
+    const PROXY_PORT = SERVER_PORT + 1;
+    const proxyHost = `${lanAddress()}:${PROXY_PORT}`;
+    /** One album of two tracks of eight seconds, and one of a single track. */
+    const CASSETTE = 'Kassette 1985';
+    const REMASTER = 'Remaster 1999';
+    /** Where the app keeps offline files. */
+    const offline = () =>
+      join(process.env.XDG_DATA_HOME!, 'io.github.anthology-music.anthology', 'offline');
+    let proxy: Awaited<ReturnType<typeof breakableProxy>>;
+    let shm: string | undefined;
+
+    beforeAll(async () => {
+      proxy = await breakableProxy(PROXY_PORT, SERVER_PORT);
+    });
+
+    afterAll(async () => {
+      await proxy?.close();
+      if (shm) rmSync(shm, { recursive: true, force: true });
+    });
+
+    /** Rows of the server's database. */
+    function database<T>(sql: string, ...values: string[]): T[] {
+      const script = [
+        'import json, sqlite3, sys',
+        'db = sqlite3.connect(sys.argv[1])',
+        'db.row_factory = sqlite3.Row',
+        'print(json.dumps([dict(row) for row in db.execute(sys.argv[2], sys.argv[3:])]))',
+      ].join('\n');
+      const file = join(folder, 'server', 'anthology.db');
+      const out = execFileSync('python3', ['-c', script, file, sql, ...values], {
+        encoding: 'utf8',
+      });
+      return JSON.parse(out) as T[];
+    }
+
+    const releaseId = (title: string): string =>
+      database<{ id: string }>('select id from releases where title = ?', title)[0]!.id;
+
+    /** The original of the only track of an album: its ID and its file on the server. */
+    function original(title: string): { id: string; file: string } {
+      const [found] = database<{ id: string; path: string }>(
+        `select a.id, a.path from audio_files a
+           join tracks t on t.recording_id = a.recording_id
+           join releases r on r.id = t.release_id
+          where r.title = ? and a.original_status = 'active'`,
+        title,
+      );
+      const file = [found!.path, join(folder, 'server', 'library', found!.path)].find(existsSync);
+      if (!file) throw new Error(`no file at ${found!.path}`);
+      // The database writes its IDs without hyphens.
+      const id = found!.id.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+      return { id, file };
+    }
+
+    /** Every offline file of the app with its size. */
+    function stored(at = offline()): Map<string, { path: string; size: number }> {
+      const found = new Map<string, { path: string; size: number }>();
+      if (!existsSync(at)) return found;
+      for (const entry of readdirSync(at, { withFileTypes: true })) {
+        const path = join(at, entry.name);
+        if (entry.isDirectory() || entry.isSymbolicLink()) {
+          for (const [name, file] of stored(path)) found.set(name, file);
+        } else {
+          found.set(entry.name, { path, size: statSync(path).size });
+        }
+      }
+      return found;
+    }
+
+    async function openAlbum(title: string): Promise<string> {
+      const id = releaseId(title);
+      const release = id.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+      await driver!.executeScript(`location.hash = '#/local/releases/${release}'`);
+      await find(`[data-testid="offline-toggle-${release}"]:not([disabled])`);
+      return release;
+    }
+
+    async function toggleOffline(title: string): Promise<string> {
+      const release = await openAlbum(title);
+      await click(`[data-testid="offline-toggle-${release}"]`);
+      return release;
+    }
+
+    const AVAILABLE = /Offline verfügbar|Available offline/;
+
+    /** The file is there as a whole and is the server's. */
+    async function complete(id: string, file: string): Promise<void> {
+      const name = `${id}-original`;
+      await until(`${name} is complete`, () => Promise.resolve(stored().has(name) || undefined));
+      expect(readFileSync(stored().get(name)!.path).equals(readFileSync(file))).toBe(true);
+      expect(stored().has(`${name}.part`)).toBe(false);
+    }
+
+    /** Starts the download of the second album and resolves when half of it is stored. */
+    async function halfDownloaded(id: string, start: () => Promise<unknown>): Promise<number> {
+      const held = new Promise<void>((resolve) => proxy.stopHalfway(resolve));
+      proxy.downloads.length = 0;
+      await start();
+      await held;
+      return until('a part is stored', () => {
+        const size = stored().get(`${id}-original.part`)?.size ?? 0;
+        const whole = statSync(original(REMASTER).file).size;
+        return Promise.resolve(size === Math.floor(whole / 2) ? size : undefined);
+      });
+    }
+
+    /** The mark is removed and its file with it, so that marking downloads it again. */
+    async function unmark(id: string): Promise<void> {
+      await toggleOffline(REMASTER);
+      await until('the file is gone', () =>
+        Promise.resolve(stored().has(`${id}-original`) ? undefined : true),
+      );
+    }
+
+    // @scenario offline > Marking for offline use > Album marked
+    it('downloads an album that the user marks', async () => {
+      await quit();
+      rmSync(configFile);
+      await launch();
+      await type('[data-testid="server-address"]', proxyHost);
+      await click('button[type="submit"]');
+      await click('[data-testid="server-confirm"]');
+      await type('input[autocomplete="username"]', ADMIN.username);
+      await type(PASSWORD, ADMIN.password);
+      await click('button[type="submit"]');
+      await find(ALBUM);
+
+      const release = await toggleOffline(CASSETTE);
+      await text(`[data-testid="offline-status-${release}"]`, AVAILABLE);
+      expect([...stored().keys()].filter((name) => name.endsWith('-original'))).toHaveLength(2);
+    });
+
+    // @scenario offline > Using the app without a connection > Start without a connection
+    // @scenario offline > Using the app without a connection > Connection returns
+    it('plays it after a restart without the server and brings the plays back', async () => {
+      const appPlays = () =>
+        database<{ title: string }>(
+          `select r.title from play_history h
+             join tracks t on t.id = h.track_id join releases r on r.id = t.release_id
+            where h.client_id is not null`,
+        );
+      const before = appPlays().length;
+      await quit();
+      await stop(server);
+      await launch();
+      await find('[data-testid="offline-notice"]');
+      const release = await until('the album is listed', async () => {
+        const row = await driver!.findElement(By.css('[data-testid^="offline-mark-"]'));
+        return (await row.getAttribute('data-testid'))?.replace('offline-mark-', '');
+      });
+      await click(`[data-testid="offline-play-${release}"]`);
+      await playing('Frühling');
+      await text('[data-testid="player-position"]', /^0:0[1-9]$/);
+      // Both tracks are heard and counted here.
+      await playing('Sommer');
+      await text('[data-testid="player-position"]', /^0:0[5-7]$/);
+      expect(appPlays()).toHaveLength(before);
+
+      await startServer();
+      await until('the app is back', async () =>
+        (await shown('[data-testid="offline-notice"]')) ? undefined : true,
+      );
+      await until('the plays are in the history', () =>
+        Promise.resolve(appPlays().length === before + 2 ? true : undefined),
+      );
+      expect(appPlays().slice(before)).toEqual([{ title: CASSETTE }, { title: CASSETTE }]);
+      const queue = await until('the queue is on the server', () => {
+        const rows = database<{ release: string; playing: number }>(
+          `select r.title as release, q.playing from play_queues q
+             join devices d on d.id = q.device_id
+             join play_queue_entries e on e.queue_id = q.id
+             join tracks t on t.id = e.track_id join releases r on r.id = t.release_id
+            where d.type = 'desktop' and q.id =
+              (select id from play_queues order by updated_at desc limit 1)
+            order by e.position`,
+        );
+        return Promise.resolve(rows.length ? rows : undefined);
+      });
+      expect(queue.map((row) => row.release)).toEqual([CASSETTE, CASSETTE]);
+      await driver!.executeScript("location.hash = '#/local'");
+      await find(ALBUM);
+    });
+
+    // @scenario offline > Storage space > Disk almost full
+    it('stops downloading on a disk with less than 5 GB free', async () => {
+      await quit();
+      // A file system of the container that is small by itself.
+      shm = mkdtempSync('/dev/shm/anthology-e2e-');
+      const { bavail, bsize } = statfsSync(shm);
+      expect(bavail * bsize).toBeLessThan(5 * 1024 ** 3);
+      cpSync(offline(), shm, { recursive: true });
+      rmSync(offline(), { recursive: true });
+      symlinkSync(shm, offline());
+      const before = [...stored().keys()].sort();
+      proxy.downloads.length = 0;
+      await launch();
+      await find(ALBUM);
+
+      await toggleOffline(REMASTER);
+      await click('a[href$="#/offline"]');
+      await text('[data-testid="offline-disk"]', /5 GB/);
+      expect(proxy.downloads).toEqual([]);
+      expect([...stored().keys()].filter((name) => name.endsWith('-original'))).toEqual(
+        before.filter((name) => name.endsWith('-original')),
+      );
+
+      // Back onto the large disk.
+      await quit();
+      rmSync(offline());
+      cpSync(shm, offline(), { recursive: true });
+    });
+
+    // @scenario offline > Downloading in the background > Connection breaks
+    it('goes on with the missing part of a file after the connection broke', async () => {
+      const { id, file } = original(REMASTER);
+      // The album is marked: the next start downloads it.
+      const part = await halfDownloaded(id, launch);
+      proxy.breakOff();
+      await sleep(5_000);
+      proxy.mend();
+
+      await complete(id, file);
+      expect(proxy.downloads).toHaveLength(2);
+      expect(proxy.downloads[1]).toMatchObject({ range: `bytes=${part}-`, status: 206 });
+    });
+
+    // @scenario offline > Downloading in the background > App closed
+    it('goes on with a download after the app was quit', async () => {
+      const { id, file } = original(REMASTER);
+      await find(ALBUM);
+      await unmark(id);
+      const part = await halfDownloaded(id, () => toggleOffline(REMASTER));
+      // Nothing plays: closing the window quits the app.
+      closeWindow();
+      await windowBecomes('none');
+      await quit().catch(() => undefined);
+      driver = undefined;
+      proxy.drop();
+
+      await launch();
+      await complete(id, file);
+      expect(proxy.downloads).toHaveLength(2);
+      expect(proxy.downloads[1]).toMatchObject({ range: `bytes=${part}-`, status: 206 });
+    });
+
+    // @scenario offline > Downloading in the background > Server file changed in between
+    it('starts again if the file on the server changed meanwhile', async () => {
+      const { id, file } = original(REMASTER);
+      await find(ALBUM);
+      await unmark(id);
+      await halfDownloaded(id, () => toggleOffline(REMASTER));
+      proxy.breakOff();
+      // One byte in each half, so that a mixture of both files would equal neither.
+      const bytes = readFileSync(file);
+      for (const at of [Math.floor(bytes.length / 4), Math.floor((bytes.length * 3) / 4)]) {
+        bytes[at] = bytes[at]! ^ 0xff;
+      }
+      writeFileSync(file, bytes);
+      await sleep(5_000);
+      proxy.mend();
+
+      await complete(id, file);
+      expect(proxy.downloads).toHaveLength(2);
+      expect(proxy.downloads[1]!.ifRange).toBeDefined();
+      expect(proxy.downloads[1]!.status).toBe(200);
+    });
   });
 });

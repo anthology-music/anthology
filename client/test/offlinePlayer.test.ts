@@ -8,6 +8,7 @@ import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { SLOW_MS } from '@/features/offline/controller';
+import { OfflineIndex } from '@/features/offline/db';
 import { useOfflineState } from '@/features/offline/state';
 import { setAudioFactory } from '@/features/playback/audio';
 import { usePlayerStore } from '@/features/playback/store';
@@ -197,6 +198,30 @@ describe('losing the connection while playing', () => {
     expect(world.audio.paused).toBe(false);
   });
 
+  it('stays with its own queue if the loss comes while the last connection is handled', async () => {
+    const world = await playingWorld();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const read = world.native.offline.outbox;
+    let reads = 0;
+    // The handling of the first connection waits for the outbox.
+    world.native.offline.outbox = async (account) => {
+      if ((reads += 1) === 1) await held;
+      return read(account);
+    };
+    await connect(world.net);
+    await world.serve(stateRow('1', { zone: 'kitchen', playing: true }));
+    await world.serveQueue();
+    await vi.waitFor(() => expect(reads).toBeGreaterThan(0));
+
+    await lose(world);
+    release();
+    await flushPromises();
+
+    expect(world.player.local).not.toBeNull();
+    expect(world.player.outputZone).toBeNull();
+  });
+
   it('plays a list from the index, adds to the queue and seeks without requests', async () => {
     const world = await playing();
     await lose(world);
@@ -260,6 +285,23 @@ describe('the return to the server', () => {
       plays,
       false,
     ]);
+  });
+
+  it('does not take its own queue up again if an entry was chosen during the return', async () => {
+    const world = await playing();
+    await lose(world);
+    let answer = (_ids: Set<string>) => {};
+    vi.spyOn(OfflineIndex.prototype, 'storedTracks').mockReturnValueOnce(
+      new Promise((resolve) => (answer = resolve)) as never,
+    );
+    const chosen = world.player.playEntry('2');
+
+    await regain(world);
+    await vi.waitFor(() => expect(world.player.local).toBeNull());
+    answer(new Set(['a', 'b', 'c']));
+    await chosen;
+
+    expect(world.player.local).toBeNull();
   });
 
   // @scenario offline > Return to the server > Nothing played
@@ -493,5 +535,77 @@ describe('an album without a connection', () => {
     }
     // The last track has ended.
     await flushPromises();
+  });
+});
+
+describe('what is kept of the app’s queue', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Writes into the index, by table. */
+  function writes() {
+    const counts = { entries: 0, queues: 0 };
+    const put = IDBObjectStore.prototype.put;
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      ...args: Parameters<IDBObjectStore['put']>
+    ) {
+      if (this.name === 'queueEntries') counts.entries += 1;
+      if (this.name === 'queues') counts.queues += 1;
+      return put.apply(this, args);
+    });
+    return counts;
+  }
+
+  it('writes the entries only when they change', async () => {
+    const world = await playing();
+    await flushPromises();
+    const counts = writes();
+
+    await world.serve(stateRow('2', { playing: true }));
+    await world.serve(stateRow('3', { playing: true, position: 1_000 }));
+    await vi.waitFor(() => expect(counts.queues).toBeGreaterThan(0));
+
+    expect(counts.entries).toBe(0);
+    await lose(world);
+    await world.player.enqueue('append', ['a']);
+    await vi.waitFor(() => expect(counts.entries).toBe(1));
+  });
+
+  it('stores the position every 15 seconds while playing', async () => {
+    const world = await playing();
+    await lose(world);
+    heard(world.audio, 10);
+    await vi.advanceTimersByTimeAsync(15_000);
+    heard(world.audio, 25);
+    await flushPromises();
+    // The app is killed: nothing is written on the way out.
+    await cleanUp({ keep: true });
+
+    const restarted = await playingWorld({ native: world.native, path: '/', down: true });
+    await vi.waitFor(() => expect(restarted.audio.src).toBe(own('a')), { timeout: 10_000 });
+    restarted.audio.loaded();
+
+    expect(restarted.audio.currentTime).toBe(25);
+  }, 20_000);
+});
+
+describe('a queue the server refuses for good', () => {
+  it('gives its own queue up and follows that of the server', async () => {
+    const world = await playing();
+    await lose(world);
+    await world.player.next();
+    await vi.waitFor(() => expect(world.audio.src).toBe(own('b')));
+    world.answers.takeover = () => json({ detail: 'too_many' }, 422);
+
+    await regain(world);
+    await vi.waitFor(() => expect(world.player.local).toBeNull());
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(world.sent(TAKEOVER)).toHaveLength(1);
+    // The server's queue is shown, and a later start sends nothing again.
+    expect(world.player.current?.id).toBe('a');
+    await connect(world.net);
+    await world.serve(stateRow('3'));
+    await vi.waitFor(() => expect(world.player.current?.id).toBe('c'));
   });
 });

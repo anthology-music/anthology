@@ -130,6 +130,12 @@
             data-testid="release-to-playlist"
             @click="addingToPlaylist = true"
           />
+          <OfflineAction
+            v-if="release && release.track_count"
+            target-type="release"
+            :target-id="releaseId"
+            class="library-header__play"
+          />
           <router-link
             v-if="release"
             :to="{ name: 'search', query: { q: '', release_id: releaseId, in: release.title } }"
@@ -232,6 +238,7 @@ import { useI18n } from 'vue-i18n';
 import { type CoverProblem, removeReleaseCover, uploadReleaseCover } from '@/features/covers/api';
 import CoverGallery from '@/features/covers/components/CoverGallery.vue';
 import CoverImage from '@/features/covers/components/CoverImage.vue';
+import OfflineAction from '@/features/offline/components/OfflineAction.vue';
 import AddToPlaylist from '@/features/personal-data/components/AddToPlaylist.vue';
 import FavoriteButton from '@/features/personal-data/components/FavoriteButton.vue';
 import PlayableTrackRow from '@/features/playback/components/PlayableTrackRow.vue';

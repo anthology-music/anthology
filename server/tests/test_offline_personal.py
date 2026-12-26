@@ -162,6 +162,41 @@ async def test_a_play_counted_by_the_app_is_not_counted_from_its_report(
     assert len(await _history(app, lena)) == 1
 
 
+@pytest.mark.scenario(
+    "offline > Plays and favorites without a connection > Track played across the return"
+)
+async def test_a_track_played_across_the_return_is_counted_once(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    lena, tracks, _release = await _setup(app, client)
+    # Back in the middle of the track, which the app has not counted: it sends no play.
+    taken = await client.post(
+        f"{API}/playback/queue/takeover",
+        headers=lena.headers,
+        json={
+            "track_ids": [str(tracks[0].id)],
+            "current": 0,
+            "position_ms": 60_000,
+            "playing": True,
+            "counted": False,
+        },
+    )
+    assert taken.status_code == 200, taken.text
+    entry = taken.json()["current_entry_id"]
+    assert await _history(app, lena) == []
+
+    for position_ms in (150_000, 170_000):
+        answer = await client.put(
+            f"{API}/playback/state",
+            headers=lena.headers,
+            json={"current_entry_id": entry, "position_ms": position_ms, "playing": True},
+        )
+        assert answer.status_code == 204
+
+    assert len(await _history(app, lena)) == 1
+    assert [stats.play_count for stats in await _stats(app)] == [1]
+
+
 @pytest.mark.scenario("offline > Plays and favorites without a connection > Wrong clock")
 async def test_a_wrong_clock_does_no_harm(app: FastAPI, client: AsyncClient) -> None:
     lena, tracks, _release = await _setup(app, client)

@@ -4,7 +4,10 @@
  */
 import { defineStore } from 'pinia';
 
+import type { MarkStatus } from './status';
 import type { SyncProblem, SyncProgress } from './sync';
+
+const statuses = (): Record<string, MarkStatus> => ({});
 
 export const useOfflineState = defineStore('offlineState', {
   state: () => ({
@@ -12,10 +15,25 @@ export const useOfflineState = defineStore('offlineState', {
     offline: false,
     /** The server knows offline content, so it is offered. */
     available: false,
+    /** The account shown has offline content on this computer. */
+    content: false,
+    /** Plays that no account has sent yet. */
+    unsent: 0,
+    /** The marks of the account on this device by `<type>:<id>`, once they are known. */
+    marked: null as string[] | null,
+    /** What the index says about each mark. */
+    status: statuses(),
     syncing: false,
     problem: null as SyncProblem | null,
     progress: null as SyncProgress | null,
-    /** Raised by every sync run, so that pages read the index again. */
+    /** Raised when the index has other rows, so that pages read it again. */
     revision: 0,
+    /** Raised when the user changes what the sync stores: it starts again. */
+    settings: 0,
   }),
+  actions: {
+    settingsChanged() {
+      this.settings += 1;
+    },
+  },
 });

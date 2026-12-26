@@ -27,6 +27,7 @@
               data-testid="playlist-play"
               @click="player.playList({ list: 'playlist', playlist_id: playlistId })"
             />
+            <OfflineAction v-if="playlist" target-type="playlist" :target-id="playlistId" />
             <q-btn
               v-if="playlist"
               outline
@@ -145,6 +146,7 @@ import { useDownloadStore } from '@/features/library/downloads';
 import LibraryList from '@/features/library/components/LibraryList.vue';
 import MissingEntry from '@/features/library/components/MissingEntry.vue';
 import { formatDuration } from '@/features/library/format';
+import OfflineAction from '@/features/offline/components/OfflineAction.vue';
 import { useCounts } from '@/features/library/numbers';
 import { usePlayerStore } from '@/features/playback/store';
 

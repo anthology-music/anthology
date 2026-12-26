@@ -30,6 +30,7 @@
             no-caps
             align="left"
             class="sidebar__user"
+            data-testid="user-menu"
             :aria-label="t('userMenu')"
           >
             <div class="sidebar__user-text">
@@ -38,7 +39,7 @@
             </div>
             <q-menu anchor="top left" self="bottom left">
               <q-list>
-                <q-item v-close-popup clickable @click="logout">
+                <q-item v-close-popup clickable data-testid="logout" @click="logout">
                   <q-item-section avatar><q-icon name="logout" /></q-item-section>
                   <q-item-section>{{ t('auth.logout') }}</q-item-section>
                 </q-item>
@@ -49,6 +50,23 @@
         </div>
       </div>
     </q-drawer>
+
+    <q-dialog v-model="confirmLogout">
+      <q-card data-testid="logout-confirm">
+        <q-card-section>{{ t('offline.logout.text') }}</q-card-section>
+        <q-card-actions align="right">
+          <q-btn v-close-popup flat no-caps autofocus :label="t('offline.logout.cancel')" />
+          <q-btn
+            v-close-popup
+            outline
+            no-caps
+            :label="t('offline.logout.confirm')"
+            data-testid="logout-confirm-yes"
+            @click="signOut"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
 
     <q-page-container>
       <OfflineNotice v-if="offline.offline" />
@@ -80,6 +98,7 @@ import { useOfflineState } from '@/features/offline/state';
 import PlayerBar from '@/features/playback/components/PlayerBar.vue';
 import ReviewNavCount from '@/features/review/components/ReviewNavCount.vue';
 import { useAuthStore } from '@/features/users/store';
+import { platform } from '@/platform/platform';
 import { useSyncStore } from '@/sync/store';
 
 const { t } = useI18n();
@@ -89,7 +108,21 @@ const versions = useVersionStore();
 const offline = useOfflineState();
 const router = useRouter();
 
+const confirmLogout = ref(false);
+
+/** Without a connection, signing out cannot be taken back before the server is there again. */
 async function logout() {
+  if (platform().offlineFiles) {
+    const { useOffline } = await import('@/features/offline/controller');
+    if (await useOffline().check()) {
+      confirmLogout.value = true;
+      return;
+    }
+  }
+  await signOut();
+}
+
+async function signOut() {
   await auth.logout();
   await router.replace({ name: 'login' });
 }
@@ -101,12 +134,17 @@ const navigation = [
   { name: 'works', icon: 'queue_music' },
   { name: 'review', icon: 'fact_check', editors: true },
   { name: 'conflicts', icon: 'compare_arrows', editors: true },
+  { name: 'offline', icon: 'offline_pin' },
   { name: 'settings', icon: 'settings' },
   ...(import.meta.env.DEV ? [{ name: 'demo', icon: 'science' } as const] : []),
 ] as const;
 // The review list is offered to editors and admins only (spec: review, Access).
+// The offline page only where there is offline content.
 const visibleNavigation = computed(() =>
-  navigation.filter((item) => !('editors' in item) || auth.canEdit),
+  navigation.filter(
+    (item) =>
+      (!('editors' in item) || auth.canEdit) && (item.name !== 'offline' || offline.content),
+  ),
 );
 </script>
 

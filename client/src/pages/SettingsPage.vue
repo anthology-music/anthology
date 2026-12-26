@@ -19,6 +19,7 @@
         <MaintenanceSettings v-if="auth.isAdmin" />
         <ServiceOverview v-if="auth.isAdmin" />
       </template>
+      <OfflineSettings v-if="platform().offlineFiles && (offline.available || offline.content)" />
       <ServerSettings v-if="platform().server" />
       <AboutSettings />
     </div>
@@ -26,7 +27,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, defineAsyncComponent } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import AboutSettings from '@/components/AboutSettings.vue';
@@ -50,6 +51,11 @@ import MyDevices from '@/features/users/components/MyDevices.vue';
 import UserAdministration from '@/features/users/components/UserAdministration.vue';
 import { useAuthStore } from '@/features/users/store';
 import { platform } from '@/platform/platform';
+
+// Loaded only where the app keeps offline content.
+const OfflineSettings = defineAsyncComponent(
+  () => import('@/features/offline/components/OfflineSettings.vue'),
+);
 
 const { t } = useI18n();
 const auth = useAuthStore();

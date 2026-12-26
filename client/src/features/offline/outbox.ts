@@ -72,38 +72,67 @@ export class Outbox {
 
   /**
    * Send what the account has, which must be the signed-in one. False if something is left
-   * because the server did not take it.
+   * because the server did not take it for now.
    */
   async flush(account: string, api: Api, signedIn: () => boolean): Promise<boolean> {
     for (;;) {
       const plays = (await this.read(account)).plays.slice(0, OUTBOX_BATCH);
       if (!plays.length) break;
-      if (!signedIn()) return false;
-      const sent = await api
-        .POST('/api/v1/plays', { body: { now: new Date().toISOString(), plays } })
-        .catch(() => null);
-      if (!sent?.response.ok) return false;
-      const ids = new Set(plays.map((play) => play.id));
+      const sent = await deliver(plays, signedIn, (batch) =>
+        api.POST('/api/v1/plays', { body: { now: new Date().toISOString(), plays: batch } }),
+      );
+      const ids = new Set(sent.done.map((play) => play.id));
       await this.update(account, (data) => {
         data.plays = data.plays.filter((play) => !ids.has(play.id));
       });
+      if (!sent.all) return false;
     }
     for (;;) {
       const changes = Object.entries((await this.read(account)).favorites).slice(0, OUTBOX_BATCH);
       if (!changes.length) return true;
-      if (!signedIn()) return false;
-      const sent = await api
-        .POST('/api/v1/favorites/changes', {
-          body: { now: new Date().toISOString(), changes: changes.map(([, change]) => change) },
-        })
-        .catch(() => null);
-      if (!sent?.response.ok) return false;
+      const sent = await deliver(changes, signedIn, (batch) =>
+        api.POST('/api/v1/favorites/changes', {
+          body: { now: new Date().toISOString(), changes: batch.map(([, change]) => change) },
+        }),
+      );
       await this.update(account, (data) => {
-        for (const [name, change] of changes) {
+        // By the name it is kept under, so that every round removes what it has sent.
+        for (const [name, change] of sent.done) {
           // Changed again meanwhile: the newer change is still to be sent.
           if (data.favorites[name]?.changed_at === change.changed_at) delete data.favorites[name];
         }
       });
+      if (!sent.all) return false;
     }
   }
+}
+
+/** The server finds something in the request that it will never take. */
+const INVALID = [400, 422];
+
+/**
+ * Send a batch. If the server refuses it as invalid, its entries go one by one, so that only
+ * those refused are lost. `done`: what needs not be sent again; `all`: nothing is left.
+ */
+async function deliver<T>(
+  batch: T[],
+  signedIn: () => boolean,
+  post: (entries: T[]) => Promise<{ response: Response }>,
+): Promise<{ done: T[]; all: boolean }> {
+  const send = async (entries: T[]) => {
+    if (!signedIn()) return 'later';
+    const answer = await post(entries).catch(() => null);
+    if (answer?.response.ok) return 'taken';
+    return answer && INVALID.includes(answer.response.status) ? 'refused' : 'later';
+  };
+  const whole = await send(batch);
+  if (whole === 'taken') return { done: batch, all: true };
+  if (whole === 'later') return { done: [], all: false };
+  if (batch.length === 1) return { done: batch, all: true };
+  const done: T[] = [];
+  for (const entry of batch) {
+    if ((await send([entry])) === 'later') return { done, all: false };
+    done.push(entry);
+  }
+  return { done, all: true };
 }

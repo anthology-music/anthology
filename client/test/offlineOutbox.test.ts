@@ -260,6 +260,25 @@ describe('plays without a connection', () => {
   });
 });
 
+describe('a damaged outbox', () => {
+  it('is emptied although a change is kept under another name', async () => {
+    const native = signedIn();
+    await stored(native);
+    await native.offline.setOutbox(ME, {
+      plays: [],
+      favorites: {
+        wrong: { target_type: 'release', target_id: 'x', favorite: true, changed_at: 'then' },
+      },
+    });
+
+    const world = await playingWorld({ native });
+    await connect(world.net);
+
+    await vi.waitFor(() => expect(native.offline.outboxes.has(ME)).toBe(false));
+    expect(world.sent(CHANGES)).toHaveLength(1);
+  });
+});
+
 describe('favorites without a connection', () => {
   const marked = () => useFavoritesStore().has('release', 'polarnacht');
 
@@ -328,5 +347,47 @@ describe('favorites without a connection', () => {
     await lose(world);
 
     await vi.waitFor(() => expect(marked()).toBe(true));
+  });
+});
+
+describe('what the server refuses for good', () => {
+  it('drops only the refused entries and goes on with the queue', async () => {
+    const world = await playing();
+    await lose(world);
+    await world.player.enqueue('append', ['a']);
+    for (const next of ['b', 'c', 'a']) await finish(world, next);
+    await vi.waitFor(() => expect(outbox(world)?.plays).toHaveLength(3));
+    const bad = outbox(world)!.plays[1]!.id;
+    const added: string[] = [];
+    world.net.routes[`POST ${SERVER}${PLAYS}`] = async (request) => {
+      const body = (await request.json()) as { plays: SentPlay[] };
+      if (body.plays.some((play) => play.id === bad)) return json({}, 422);
+      added.push(...body.plays.map((play) => play.track_id));
+      return new Response(null, { status: 204 });
+    };
+
+    await regain(world);
+
+    await vi.waitFor(() => expect(world.sent(TAKEOVER)).toHaveLength(1));
+    expect(added).toEqual(['a', 'c']);
+    expect(outbox(world)).toBeUndefined();
+  });
+
+  it('keeps everything on an answer that may be different later', async () => {
+    const world = await playing();
+    await lose(world);
+    heard(world.audio, 120);
+    await vi.waitFor(() => expect(outbox(world)?.plays).toHaveLength(1));
+    let requests = 0;
+    world.net.routes[`POST ${SERVER}${PLAYS}`] = () => {
+      requests += 1;
+      return json({}, 429);
+    };
+
+    await regain(world);
+    await vi.waitFor(() => expect(requests).toBe(1));
+
+    expect(outbox(world)?.plays).toHaveLength(1);
+    expect(world.sent(TAKEOVER)).toEqual([]);
   });
 });
