@@ -6,7 +6,8 @@ name: desktop
 # with the packages installed, the Linux ones in containers of four distributions. For other
 # changes of the client only a plain build on Linux. With the native part also the proof
 # (tools/desktop-check/proof.py): the installed app takes links, and on Windows and macOS replaces
-# itself with a newer version signed with a key made for the run. Callable: a release requires it (images.yml)
+# itself with a newer version signed with a key made for the run, and it plays from its file service
+# (tools/desktop-check/play.py). Callable: a release requires it (images.yml)
 # and takes the packages from its artifacts.
 
 on:
@@ -373,6 +374,13 @@ jobs:
           docker run --rm -v "$PWD:/work:ro" docker.io/library/debian:13 \
             sh /work/tools/desktop-check/proof.sh link
 
+      # The file service of the offline content (change offline-sync, ADR 0027).
+      - name: The installed app plays from its file service, also with a proxy
+        run: |
+          for image in docker.io/library/debian:13 docker.io/library/ubuntu:24.04; do
+            docker run --rm -v "$PWD:/work:ro" "$image" sh /work/tools/desktop-check/proof.sh play
+          done
+
   native-proof:
     name: ${{ matrix.system }} proof
     needs: [changes, native-package]
@@ -502,6 +510,23 @@ jobs:
           PYTHON: ${{ matrix.system == 'windows' && 'python' || 'python3' }}
         run: |
           "$PYTHON" tools/desktop-check/proof.py link --app "$APP" --on-throwaway-machine
+
+      # Makes the media of the next step; a tool of the run, nothing of it is shipped.
+      - name: Install FFmpeg
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          if [ "$SYSTEM" = windows ]; then
+            choco install ffmpeg --yes --no-progress
+          else
+            brew install ffmpeg
+          fi
+
+      - name: The installed app plays from its file service, also with a proxy
+        env:
+          PYTHON: ${{ matrix.system == 'windows' && 'python' || 'python3' }}
+        run: |
+          "$PYTHON" tools/desktop-check/play.py --app "$APP" --on-throwaway-machine
 
   desktop-checks:
     # The name of the required status; keep it stable.

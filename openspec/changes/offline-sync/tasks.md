@@ -3,7 +3,7 @@
 ## 1. Native file store and file service (pull request "native")
 
 - [ ] 1.1 Build the file service and prove in `tools/desktop-check` that the installed app plays and seeks in a FLAC, an MP3 and an M4A file and shows a cover from it on Linux, Windows and macOS, also with a proxy configured in the system; stop and revise the design if one of them fails. Write ADR 0027
-- [ ] 1.2 Test the service in Rust: ranges, wrong secret, wrong host, other methods, names outside the pattern, bound to the loopback address only
+- [x] 1.2 Test the service in Rust: ranges, wrong secret, wrong host, other methods, names outside the pattern, bound to the loopback address only
 - [ ] 1.3 Build the file store with its commands: resuming with entity tag, completeness, free space, cancelling, lists of keys per account, removing, outbox file, clearing at a change of the server and at the next start; verify with Rust tests against a local server, including the answers 200, 206 and 416, a broken connection, an answer without a length, a full disk (settable minimum of free space) and the files of a second account
 - [ ] 1.4 Update `THIRD_PARTY_LICENSES.md` and `client/AGENTS.md` (which expects SQLite for offline content)
 - [ ] 1.5 Add the ability `offlineFiles` to `client/src/platform/` (absent in the web client); verify with unit tests and that the web build contains none of it

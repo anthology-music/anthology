@@ -13,6 +13,10 @@ mod lifecycle;
 mod link;
 mod navigation;
 mod net;
+// Only the proof and the tests start the file service until the file store and its commands use
+// it (change offline-sync, task 1.3).
+#[allow(dead_code)]
+mod offline;
 #[cfg(feature = "proof")]
 mod proof;
 mod server_check;

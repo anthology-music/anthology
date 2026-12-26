@@ -333,6 +333,7 @@ bindings for Rust (MIT OR Apache-2.0). It is not listed in the table.
 | `http-body` | 1.1.0 | MIT | <https://github.com/hyperium/http-body> |
 | `http-body-util` | 0.1.5 | MIT | <https://github.com/hyperium/http-body> |
 | `httparse` | 1.10.1 | MIT OR Apache-2.0 | <https://github.com/seanmonstar/httparse> |
+| `httpdate` | 1.0.3 | MIT OR Apache-2.0 | <https://github.com/pyfisch/httpdate> |
 | `hybrid-array` | 0.4.16 | MIT OR Apache-2.0 | <https://github.com/RustCrypto/hybrid-array> |
 | `hyper` | 1.13.1 | MIT | <https://github.com/hyperium/hyper> |
 | `hyper-rustls` | 0.27.11 | Apache-2.0 OR ISC OR MIT | <https://github.com/rustls/hyper-rustls> |
