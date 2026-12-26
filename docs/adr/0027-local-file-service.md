@@ -1,6 +1,6 @@
 # ADR 0027: The app serves its offline files on the loopback address
 
-- Status: Accepted; the proof on Windows and macOS is open
+- Status: Accepted
 - Date: 2026-12-26
 - Amends: [ADR 0025](0025-desktop-app.md)
 
@@ -43,8 +43,8 @@ ordinary M4A and a fragmented M4A file and shows a cover from the service
 |---|---|
 | Debian 13 | passed without a proxy and with one in the environment, in GNOME's settings and from automatic configuration |
 | Ubuntu 24.04 | the same |
-| Windows | open |
-| macOS | open |
+| Windows (CI runner) | passed without a proxy and with one in the system settings |
+| macOS (CI runner, Apple processor) | the same |
 | `.rpm` distributions | not tried |
 
 With a proxy, a server that only the proxy can reach answers `/health` and a WebSocket of the
