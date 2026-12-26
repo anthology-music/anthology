@@ -265,6 +265,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/favorites/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Favorites
+         * @description Favorite changes an app kept without a connection, with their times (spec: offline).
+         */
+        post: operations["change_favorites_api_v1_favorites_changes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/favorites/{target_type}/{target_id}": {
         parameters: {
             query?: never;
@@ -863,6 +883,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/offline/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Files
+         * @description The files of up to three tracks: a signed address, or that they are being prepared.
+         */
+        post: operations["files_api_v1_offline_files_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/offline/marks/{target_type}/{target_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add Mark
+         * @description Mark an album or playlist for offline use on this device.
+         */
+        put: operations["add_mark_api_v1_offline_marks__target_type___target_id__put"];
+        post?: never;
+        /** Remove Mark */
+        delete: operations["remove_mark_api_v1_offline_marks__target_type___target_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/offline/marks/{target_type}/{target_id}/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mark Tracks
+         * @description The tracks of a mark in the order of the album or playlist, ``after`` the ``next_after``
+         *     of the page before; without rows if the page still has the version ``known``.
+         */
+        get: operations["mark_tracks_api_v1_offline_marks__target_type___target_id__tracks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/persons/{person_id}": {
         parameters: {
             query?: never;
@@ -970,6 +1052,27 @@ export interface paths {
         put?: never;
         /** Move */
         post: operations["move_api_v1_playback_queue_entries__entry_id__move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/queue/takeover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Takeover
+         * @description Replace this device's queue with the one its app kept without a connection (spec:
+         *     offline, Return to the server).
+         */
+        post: operations["takeover_api_v1_playback_queue_takeover_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1310,6 +1413,26 @@ export interface paths {
         get: operations["export_playlist_api_v1_playlists__playlist_id__export_m3u8_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Plays
+         * @description Plays an app counted without a connection; sending one again adds nothing.
+         */
+        post: operations["add_plays_api_v1_plays_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2722,6 +2845,16 @@ export interface components {
             /** Ids */
             ids: string[];
         };
+        /** FavoriteChangesIn */
+        FavoriteChangesIn: {
+            /** Changes */
+            changes: components["schemas"]["OfflineFavorite"][];
+            /**
+             * Now
+             * Format: date-time
+             */
+            now: string;
+        };
         /**
          * FavoriteTarget
          * @enum {string}
@@ -2757,6 +2890,11 @@ export interface components {
             mixed: boolean;
             /** Value */
             value?: unknown;
+        };
+        /** FilesIn */
+        FilesIn: {
+            /** Track Ids */
+            track_ids: string[];
         };
         /** FolderIn */
         FolderIn: {
@@ -2804,6 +2942,11 @@ export interface components {
         };
         /** Health */
         Health: {
+            /**
+             * Features
+             * @default []
+             */
+            features: string[];
             /** Release */
             release: boolean;
             /** Status */
@@ -3120,6 +3263,11 @@ export interface components {
             /** Job Id */
             job_id: string;
         };
+        /**
+         * MarkTarget
+         * @enum {string}
+         */
+        MarkTarget: "release" | "playlist";
         /** MeUpdate */
         MeUpdate: {
             /** Current Password */
@@ -3135,6 +3283,8 @@ export interface components {
             entry_id: string;
             /** Expires At */
             expires_at: string | null;
+            /** File Key */
+            file_key?: string | null;
             format: components["schemas"]["AudioFormat"] | null;
             /**
              * Transcoded
@@ -3167,6 +3317,146 @@ export interface components {
             lossless: boolean;
             /** Sample Rate Hz */
             sample_rate_hz?: number | null;
+        };
+        /** OfflineFavorite */
+        OfflineFavorite: {
+            /**
+             * Changed At
+             * Format: date-time
+             */
+            changed_at: string;
+            /** Favorite */
+            favorite: boolean;
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
+            target_type: components["schemas"]["FavoriteTarget"];
+        };
+        /**
+         * OfflineFile
+         * @description ``ready`` with the key and a signed address, ``preparing`` (ask again after a pause),
+         *     or ``unavailable`` with a reason.
+         */
+        OfflineFile: {
+            /** Expires At */
+            expires_at?: string | null;
+            /** File Key */
+            file_key?: string | null;
+            /** Reason */
+            reason?: ("unknown_track" | "no_original" | "missing_file" | "transcode_failed") | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "preparing" | "unavailable";
+            /** Track Id */
+            track_id: string;
+            /** Url */
+            url?: string | null;
+        };
+        /**
+         * OfflinePlay
+         * @description A play an app counted itself: ``id`` is the app's, ``entry_id`` the queue entry it had
+         *     on the server, if the connection broke while it played.
+         */
+        OfflinePlay: {
+            /** Entry Id */
+            entry_id?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Played At
+             * Format: date-time
+             */
+            played_at: string;
+            /**
+             * Recording Id
+             * Format: uuid
+             */
+            recording_id: string;
+            /**
+             * Track Id
+             * Format: uuid
+             */
+            track_id: string;
+        };
+        /** OfflinePlaysIn */
+        OfflinePlaysIn: {
+            /**
+             * Now
+             * Format: date-time
+             */
+            now: string;
+            /** Plays */
+            plays: components["schemas"]["OfflinePlay"][];
+        };
+        /**
+         * OfflineTrack
+         * @description A track of a mark with what this device would store for it.
+         */
+        OfflineTrack: {
+            /** Album */
+            album: string;
+            /** Album Artist */
+            album_artist: string;
+            /** Artist */
+            artist: string;
+            /** Bit Depth */
+            bit_depth: number | null;
+            /** Bitrate Kbps */
+            bitrate_kbps: number | null;
+            /** Cover */
+            cover?: string | null;
+            /** Disc Number */
+            disc_number: number;
+            /** Duration Ms */
+            duration_ms: number;
+            effective_quality: components["schemas"]["QualityTier"] | null;
+            /** File Key */
+            file_key: string | null;
+            format: components["schemas"]["AudioFormat"] | null;
+            /** Id */
+            id: string;
+            /** Key */
+            key: unknown[];
+            quality_status: components["schemas"]["QualityStatus"] | null;
+            /** Recording Id */
+            recording_id: string;
+            /** Release Id */
+            release_id: string;
+            /** Retrieved At */
+            retrieved_at?: string | null;
+            /** Sample Rate Hz */
+            sample_rate_hz: number | null;
+            /** Size Bytes */
+            size_bytes: number | null;
+            /** Source */
+            source?: string | null;
+            /** Source Short */
+            source_short?: string | null;
+            /** Title */
+            title: string;
+            /** Track Number */
+            track_number: number;
+        };
+        /**
+         * OfflineTracks
+         * @description One page of the tracks of a mark, in the order of the album or playlist.
+         */
+        OfflineTracks: {
+            /** Next After */
+            next_after: string | null;
+            /** Revision */
+            revision: string;
+            /** Tracks */
+            tracks: components["schemas"]["OfflineTrack"][] | null;
+            /** Version */
+            version: string;
         };
         /** OrderOut */
         OrderOut: {
@@ -3503,6 +3793,12 @@ export interface components {
             /** Website */
             website?: string | null;
         };
+        /**
+         * QualityStatus
+         * @description Outcome of the quality analysis (spec: quality-analysis, Confidence instead of verdict).
+         * @enum {string}
+         */
+        QualityStatus: "genuine" | "suspicious" | "upscaled" | "confirmed_genuine";
         /**
          * QualityTier
          * @enum {string}
@@ -3874,6 +4170,8 @@ export interface components {
         };
         /** StateIn */
         StateIn: {
+            /** Counted */
+            counted?: boolean | null;
             /** Current Entry Id */
             current_entry_id: string | null;
             /** Playing */
@@ -3895,6 +4193,31 @@ export interface components {
         SystemOut: {
             /** Id */
             id: string;
+        };
+        /**
+         * TakeoverIn
+         * @description The queue an app kept without a connection: its tracks in order, the index of the
+         *     current one (null only for an empty queue), the position, whether it plays and whether the
+         *     app has counted the play of the current one.
+         */
+        TakeoverIn: {
+            /** Counted */
+            counted: boolean;
+            /** Current */
+            current: number | null;
+            /** Playing */
+            playing: boolean;
+            /** Position Ms */
+            position_ms: number;
+            /** Track Ids */
+            track_ids: string[];
+        };
+        /** TakeoverOut */
+        TakeoverOut: {
+            /** Current Entry Id */
+            current_entry_id: string | null;
+            /** Generation */
+            generation: string;
         };
         /** TestIn */
         TestIn: {
@@ -4578,6 +4901,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["JobOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_favorites_api_v1_favorites_changes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FavoriteChangesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -5622,6 +5976,135 @@ export interface operations {
             };
         };
     };
+    files_api_v1_offline_files_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflineFile"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_mark_api_v1_offline_marks__target_type___target_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_type: components["schemas"]["MarkTarget"];
+                target_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_mark_api_v1_offline_marks__target_type___target_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_type: components["schemas"]["MarkTarget"];
+                target_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_tracks_api_v1_offline_marks__target_type___target_id__tracks_get: {
+        parameters: {
+            query?: {
+                after?: string | null;
+                limit?: number;
+                known?: string | null;
+            };
+            header?: never;
+            path: {
+                target_type: components["schemas"]["MarkTarget"];
+                target_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflineTracks"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     rename_person_api_v1_persons__person_id__patch: {
         parameters: {
             query?: never;
@@ -5822,6 +6305,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    takeover_api_v1_playback_queue_takeover_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TakeoverIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakeoverOut"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -6495,6 +7011,37 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_plays_api_v1_plays_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfflinePlaysIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

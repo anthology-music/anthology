@@ -15,6 +15,7 @@ from anthology.db.migrations import current_revisions, head_revisions
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["operations"])
+FEATURES = ["offline"]
 
 
 class Health(BaseModel):
@@ -23,6 +24,9 @@ class Health(BaseModel):
     version: str
     # False: this build is no release, so there are no packages of the apps for it.
     release: bool
+    # Abilities an app has to ask for: the version is no reliable sign (spec: offline,
+    # Installed apps only).
+    features: list[str] = []
 
 
 class Readiness(BaseModel):
@@ -36,7 +40,9 @@ class Readiness(BaseModel):
 @router.get("/health")
 async def health(request: Request) -> Health:
     release = request.app.state.settings.release_version
-    return Health(status="ok", version=release or __version__, release=bool(release))
+    return Health(
+        status="ok", version=release or __version__, release=bool(release), features=FEATURES
+    )
 
 
 @router.get("/ready", responses={503: {"model": Readiness}})

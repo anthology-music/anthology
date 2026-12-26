@@ -10,13 +10,13 @@
 
 ## 2. Server (pull request "server")
 
-- [ ] 2.1 Migration 0034, models and the updated `docs/architecture/data-model.puml` (`OfflineSelection` becomes `OfflineMark`, `OfflineCopy` is removed, `FavoriteState` is new); verify the migration on SQLite and PostgreSQL
-- [ ] 2.2 Move the delivery of a track (decision, address, file key) into `playback/delivery.py`, use it in the route and in the zone player, and return the key from `/playback/urls`; verify with the existing tests plus the key
-- [ ] 2.3 Module `offline`: marks, their stream, their tracks and preparing files; verify with tests per scenario, including access to playlists, deleted targets, the refused web client, the offline bitrate, a change between two pages, `known` after a replaced original, another quality, other formats and a corrected title, two devices of one account, and with 10,000 entries without `OFFSET`; name the feature in `/health`
-- [ ] 2.4 Low priority for transcodes of offline use; verify with tests for a listener next to a full background queue, for a listener who wants a waiting transcode, and with two `Transcoder` instances; say in `docs/install.md` that one slot leaves no room for listeners
-- [ ] 2.5 Queue takeover in `playback`; verify with tests for order, repeated tracks, missing tracks, position, the counted play and a controlled zone
-- [ ] 2.6 Plays and favorite changes with their time in `personal_data`; verify with tests for repeated requests, a play already counted by the queue, wrong clocks, deleted tracks, and favorite changes that arrive out of order or after the retention of the change log
-- [ ] 2.7 Generate the API types; update `docs/architecture/sync-protocol.md`, `docs/architecture/search-syntax.md` (which promises the full syntax offline) and `server/AGENTS.md`
+- [x] 2.1 Migration 0034, models and the updated `docs/architecture/data-model.puml` (`OfflineSelection` becomes `OfflineMark`, `OfflineCopy` is removed, `FavoriteState` is new); verify the migration on SQLite and PostgreSQL
+- [x] 2.2 Move the delivery of a track (decision, address, file key) into `playback/delivery.py`, use it in the route and in the zone player, and return the key from `/playback/urls`; verify with the existing tests plus the key
+- [x] 2.3 Module `offline`: marks, their stream, their tracks and preparing files; verify with tests per scenario, including access to playlists, deleted targets, the refused web client, the offline bitrate, a change between two pages, `known` after a replaced original, another quality, other formats and a corrected title, two devices of one account, and with 10,000 entries without `OFFSET`; name the feature in `/health`
+- [x] 2.4 Low priority for transcodes of offline use; verify with tests for a listener next to a full background queue, for a listener who wants a waiting transcode, and with two `Transcoder` instances; say in `docs/install.md` that one slot leaves no room for listeners
+- [x] 2.5 Queue takeover in `playback`; verify with tests for order, repeated tracks, missing tracks, position, the counted play and a controlled zone
+- [x] 2.6 Plays and favorite changes with their time in `personal_data`; verify with tests for repeated requests, a play already counted by the queue, wrong clocks, deleted tracks, and favorite changes that arrive out of order or after the retention of the change log
+- [x] 2.7 Generate the API types; update `docs/architecture/sync-protocol.md`, `docs/architecture/search-syntax.md` (which promises the full syntax offline) and `server/AGENTS.md`
 
 ## 3. Client (pull request "client", after 1 and 2)
 

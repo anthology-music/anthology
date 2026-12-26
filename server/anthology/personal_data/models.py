@@ -5,7 +5,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, ForeignKey, Identity, Index, Integer, String, Text, Uuid
+from sqlalchemy import BigInteger, Boolean, ForeignKey, Identity, Index, Integer, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from anthology.core.changes import IdType
@@ -114,11 +114,32 @@ class Favorite(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
+class FavoriteState(Base):
+    """The last change of a user to a favorite, removals too, so that a change made without a
+    connection does not override a later one (spec: offline, Plays and favorites without a
+    connection). Rows of deleted targets are removed before the commit."""
+
+    __tablename__ = "favorite_states"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    target_type: Mapped[FavoriteTarget] = mapped_column(
+        str_enum(FavoriteTarget, "target_type"), primary_key=True
+    )
+    target_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, index=True)
+    favorite: Mapped[bool] = mapped_column(Boolean)
+    changed_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
 class PlayHistory(Base):
     """A counted play (spec: Play history): on a device, or on an output zone."""
 
     __tablename__ = "play_history"
-    __table_args__ = (Index("ix_play_history_user_played", "user_id", "played_at", "id"),)
+    __table_args__ = (
+        Index("ix_play_history_user_played", "user_id", "played_at", "id"),
+        Index("ix_play_history_user_client", "user_id", "client_id", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(IdType, Identity(), primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
@@ -135,6 +156,8 @@ class PlayHistory(Base):
         ForeignKey("recordings.id", ondelete="CASCADE"), index=True
     )
     played_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    # The ID an app gave a play it counted itself, so that sending it again adds nothing.
+    client_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
 
 
 class PlayStats(Base):

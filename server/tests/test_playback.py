@@ -343,12 +343,15 @@ async def test_media_urls_serve_originals_with_ranges(
     assert signed.status_code == 200
     assert first["format"] == "flac" and first["expires_at"]
     assert first["transcoded"] is False
+    original_id = path.rsplit("/", 1)[1]
+    assert first["file_key"] == f"{original_id}-original"
     assert unknown == {
         "entry_id": "999999",
         "url": None,
         "expires_at": None,
         "format": None,
         "transcoded": False,
+        "file_key": None,
     }
     assert whole.status_code == 200 and whole.content == payload
     assert whole.headers["content-type"] == "audio/flac"

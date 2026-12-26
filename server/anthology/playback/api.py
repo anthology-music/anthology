@@ -7,7 +7,6 @@ import os
 import uuid
 from datetime import timedelta
 from typing import Annotated
-from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse, StreamingResponse
@@ -18,9 +17,9 @@ from anthology.api.deps import CurrentSession, MediaAccess
 from anthology.db import get_session
 from anthology.db.types import utcnow
 from anthology.library import service as library
-from anthology.library.models import AudioFile, AudioFormat, OriginalStatus, Track
+from anthology.library.models import AudioFile, OriginalStatus, Track
 from anthology.personal_data import playlists
-from anthology.playback import service
+from anthology.playback import delivery, service
 from anthology.playback.media import MEDIA_TYPES
 from anthology.playback.models import PlayQueueEntry
 from anthology.playback.schemas import (
@@ -31,10 +30,12 @@ from anthology.playback.schemas import (
     StartIn,
     StartOut,
     StateIn,
+    TakeoverIn,
+    TakeoverOut,
     UrlsIn,
 )
-from anthology.transcoding import delivery
 from anthology.transcoding import service as transcoding
+from anthology.transcoding.delivery import Variant
 from anthology.transcoding.models import CacheStatus
 from anthology.users import service as users
 
@@ -43,9 +44,6 @@ router = APIRouter(tags=["playback"])
 Session = Annotated[AsyncSession, Depends(get_session)]
 
 CACHE_HEADERS = {"Cache-Control": "private, max-age=3600"}
-FORMATS = frozenset(audio_format.value for audio_format in AudioFormat)
-# Client URLs live at most an hour (spec: sync-protocol, Short-lived client media URLs).
-URL_TTL_SECONDS = 3_600
 
 
 def _invalid(detail: str) -> HTTPException:
@@ -96,6 +94,29 @@ async def start(session: Session, current: CurrentSession, body: StartIn) -> Sta
     return StartOut(entries=started.entries, shortened=started.shortened)
 
 
+@router.post("/playback/queue/takeover")
+async def takeover(session: Session, current: CurrentSession, body: TakeoverIn) -> TakeoverOut:
+    """Replace this device's queue with the one its app kept without a connection (spec:
+    offline, Return to the server)."""
+    queue = await service.takeover(
+        session,
+        current.user_id,
+        current.user_device_id,
+        current.device_id,
+        track_ids=[_uuid(value) for value in body.track_ids],
+        current=body.current,
+        position_ms=body.position_ms,
+        playing=body.playing,
+        counted=body.counted,
+    )
+    await session.commit()
+    entry_id = queue.current_entry_id
+    return TakeoverOut(
+        generation=str(queue.generation),
+        current_entry_id=str(entry_id) if entry_id is not None else None,
+    )
+
+
 @router.put("/playback/state", status_code=status.HTTP_204_NO_CONTENT)
 async def set_state(session: Session, current: CurrentSession, body: StateIn) -> None:
     """The client's report of the current entry, its position and whether it plays."""
@@ -108,6 +129,7 @@ async def set_state(session: Session, current: CurrentSession, body: StateIn) ->
             current_entry_id=entry_id,
             position_ms=body.position_ms,
             playing=body.playing,
+            counted=bool(body.counted),
         )
     except service.QueueError as error:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="unknown_entry") from error
@@ -177,42 +199,36 @@ async def urls(
     setting, reported = await users.delivery_profile(
         session, current.user_device_id, current.device_id
     )
-    formats = frozenset(AudioFormat(value) for value in reported or () if value in FORMATS)
-    signer = request.app.state.media_signer
-    transcoder = request.app.state.transcoder
-    expires_at = utcnow() + timedelta(seconds=URL_TTL_SECONDS)
+    formats = delivery.known_formats(reported)
+    deliverer = delivery.Deliverer(
+        request.app.url_path_for, request.app.state.media_signer.sign, request.app.state.transcoder
+    )
+    expires_at = utcnow() + timedelta(seconds=delivery.URL_TTL_SECONDS)
     result = []
     for entry_id in ids:
         if entry_id not in originals:
             result.append(missing[entry_id])
             continue
         track_id, audio = originals[entry_id]
-        variant = delivery.decide(
-            delivery.Original(
-                audio.format, audio.bitrate_kbps, audio.declared_quality, audio.effective_quality
-            ),
-            setting,
-            formats,
-        )
-        if variant is None:
-            path = request.app.url_path_for("media_original", audio_file_id=str(audio.id))
-        else:
-            try:
-                await transcoder.ensure(audio.id, variant)
-            except transcoding.TranscodeFailed:
-                result.append(missing[entry_id])
-                continue
-            path = request.app.url_path_for(
-                "media_transcode", track_id=str(track_id), variant=variant.name
-            )
-        params = signer.sign(path, current.user_id, current.user_device_id, URL_TTL_SECONDS)
+        choice = delivery.choose(audio, setting, formats)
+        try:
+            await deliverer.prepare(choice)
+        except transcoding.TranscodeFailed:
+            result.append(missing[entry_id])
+            continue
         result.append(
             MediaUrl(
                 entry_id=str(entry_id),
-                url=f"{path}?{urlencode(params)}",
+                url=deliverer.url(
+                    deliverer.path(track_id, choice),
+                    current.user_id,
+                    current.user_device_id,
+                    delivery.URL_TTL_SECONDS,
+                ),
                 expires_at=expires_at,
-                format=audio.format if variant is None else variant.format,
-                transcoded=variant is not None,
+                format=choice.format,
+                transcoded=choice.variant is not None,
+                file_key=choice.file_key,
             )
         )
     return result
@@ -224,7 +240,7 @@ async def media_transcode(
 ) -> FileResponse | StreamingResponse:
     """A transcode of a track's original: complete with range requests, or streamed while
     FFmpeg writes it (spec: transcoding, Streaming while transcoding)."""
-    wanted = delivery.Variant.parse(variant)
+    wanted = Variant.parse(variant)
     track = await session.get(Track, _uuid(track_id))
     original = await library.active_original(session, track.recording_id) if track else None
     if wanted is None or original is None:

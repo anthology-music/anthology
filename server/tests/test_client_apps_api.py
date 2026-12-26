@@ -114,7 +114,12 @@ async def test_health_says_which_release_runs(
     ):
         health = await client.get("/api/v1/health")
 
-    assert health.json() == {"status": "ok", "version": version, "release": release}
+    assert health.json() == {
+        "status": "ok",
+        "version": version,
+        "release": release,
+        "features": ["offline"],
+    }
 
 
 async def test_a_candidate_is_fetched_from_its_release(settings: Settings, tmp_path: Path) -> None:

@@ -5,6 +5,11 @@ file, which is streamed while it grows and renamed when FFmpeg is done. One cach
 variant (``variant_key`` is unique) lets exactly one process create it; the others follow the
 file on the shared data volume. A row left ``running`` by a process that died is taken over
 once its file stops growing.
+
+Listeners come first (spec: offline, Downloading in the background): transcodes in the
+background wait at a gate with one place less than ``transcode_parallel`` (at least one) before
+their row is written. A listener who wants a waiting one finds no row and starts it at once, and
+no process takes a waiting transcode for a stuck one.
 """
 
 import asyncio
@@ -119,7 +124,10 @@ class Transcoder:
         self.tagger = tagger
         self.root = settings.transcodes_dir
         self._slots = asyncio.Semaphore(max(1, settings.transcode_parallel))
+        self._background = asyncio.Semaphore(max(1, settings.transcode_parallel - 1))
         self._tasks: dict[uuid.UUID, asyncio.Task] = {}
+        # Transcodes in the background that wait for their turn or run, by variant key.
+        self._queued: dict[str, asyncio.Task] = {}
         self.ffmpeg_runs = 0
         # The front cover to embed in tagged copies, as a file below the cache root (spec:
         # covers, Covers in files): set by the app; None embeds nothing.
@@ -133,12 +141,14 @@ class Transcoder:
         return path.with_name(path.name + ".part")
 
     async def aclose(self) -> None:
-        for task in list(self._tasks.values()):
+        tasks = {*self._tasks.values(), *self._queued.values()}
+        for task in tasks:
             task.cancel()
-        for task in list(self._tasks.values()):
+        for task in tasks:
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await task
         self._tasks.clear()
+        self._queued.clear()
 
     # --- entries ----------------------------------------------------------------------------
 
@@ -153,9 +163,61 @@ class Transcoder:
         postgresql = session.bind.dialect.name == "postgresql"
         return (pg_insert if postgresql else sqlite_insert)(TranscodeCacheEntry)
 
-    async def ensure(self, audio_file_id: uuid.UUID, variant: Variant) -> TranscodeCacheEntry:
+    async def ensure(
+        self, audio_file_id: uuid.UUID, variant: Variant, *, background: bool = False
+    ) -> TranscodeCacheEntry | None:
         """The cache entry of a transcode, started if it does not exist (or failed long ago, or
-        its process died). Raises ``TranscodeFailed`` for a recent failure."""
+        its process died). Raises ``TranscodeFailed`` for a recent failure.
+
+        In the ``background`` nothing is started here: the transcode waits for its turn, and
+        None is returned until there is an entry."""
+        if background:
+            return await self._ensure_later(audio_file_id, variant)
+        entry, start = await self._claim(audio_file_id, variant)
+        # After the commit, so that the task sees the entry.
+        if start is not None:
+            self._start(entry, *start)
+        return entry
+
+    async def _ensure_later(
+        self, audio_file_id: uuid.UUID, variant: Variant
+    ) -> TranscodeCacheEntry | None:
+        key = variant_key(CacheKind.TRANSCODE, audio_file_id, variant)
+        async with self.sessionmaker() as session:
+            entry = await self._entry(session, key)
+        if entry is not None:
+            if entry.status == CacheStatus.FAILED:
+                if utcnow() - entry.created_at < RETRY_AFTER:
+                    raise TranscodeFailed(key)
+            elif entry.status != CacheStatus.RUNNING or not self._stuck(entry):
+                return entry
+        if key not in self._queued:
+            task = asyncio.create_task(
+                self._run_later(audio_file_id, variant), name="transcode-background"
+            )
+            self._queued[key] = task
+            task.add_done_callback(lambda _task: self._queued.pop(key, None))
+        return None
+
+    async def _run_later(self, audio_file_id: uuid.UUID, variant: Variant) -> None:
+        # The slot too, before the row is written: a row means that FFmpeg runs.
+        async with self._background, self._slots:
+            try:
+                entry, start = await self._claim(audio_file_id, variant)
+            except TranscodeFailed:
+                return
+            if start is None:
+                return  # a listener or another process was faster
+            self._tasks[entry.id] = asyncio.current_task()
+            try:
+                await self._run(entry.id, *start, contextlib.nullcontext())
+            finally:
+                self._tasks.pop(entry.id, None)
+
+    async def _claim(
+        self, audio_file_id: uuid.UUID, variant: Variant
+    ) -> tuple[TranscodeCacheEntry, tuple[str, int] | None]:
+        """The entry of a transcode, and source and sample rate if this caller has to run it."""
         key = variant_key(CacheKind.TRANSCODE, audio_file_id, variant)
         start: tuple[str, int] | None = None
         async with self.sessionmaker() as session, session.begin():
@@ -209,10 +271,7 @@ class Transcoder:
                     start = (original.path, original.sample_rate_hz)
             elif entry.status == CacheStatus.READY and now - entry.last_accessed_at > TOUCH_EVERY:
                 entry.last_accessed_at = now
-        # After the commit, so that the task sees the entry.
-        if start is not None:
-            self._start(entry, *start)
-        return entry
+        return entry, start
 
     # --- tagged copies --------------------------------------------------------------------
 
@@ -425,18 +484,25 @@ class Transcoder:
     # --- running FFmpeg -------------------------------------------------------------------
 
     def _start(self, entry: TranscodeCacheEntry, source: str, rate: int) -> None:
-        task = asyncio.create_task(self._run(entry.id, source, rate), name="transcode")
+        task = asyncio.create_task(self._run(entry.id, source, rate, self._slots), name="transcode")
         self._tasks[entry.id] = task
         task.add_done_callback(lambda _task: self._tasks.pop(entry.id, None))
 
-    async def _run(self, entry_id: uuid.UUID, source: str, rate: int) -> None:
+    async def _run(
+        self,
+        entry_id: uuid.UUID,
+        source: str,
+        rate: int,
+        slot: contextlib.AbstractAsyncContextManager,
+    ) -> None:
+        """Run FFmpeg for an entry while holding ``slot``."""
         async with self.sessionmaker() as session:
             entry = await session.get_one(TranscodeCacheEntry, entry_id)
         target, part = self.file(entry), self.part(entry)
         variant = Variant(AudioFormat(entry.format), entry.bitrate_kbps)
         status, size = CacheStatus.FAILED, 0
         process = None
-        async with self._slots:
+        async with slot:
             try:
                 await asyncio.to_thread(target.parent.mkdir, parents=True, exist_ok=True)
                 self.ffmpeg_runs += 1
