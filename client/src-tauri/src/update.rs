@@ -12,7 +12,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 
-use crate::failure::Failure;
+use crate::{address, failure::Failure};
 
 const ENDPOINT: &str = "/api/v1/apps/update/";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -76,7 +76,11 @@ fn endpoint(server: &str, package: &str, version: &str) -> Option<Url> {
         .ok()?
         .join(package)
         .ok()?;
-    url.query_pairs_mut().append_pair("version", version);
+    // Behind a proxy the server does not know its own address.
+    let origin = address::origin(&url);
+    url.query_pairs_mut()
+        .append_pair("version", version)
+        .append_pair("origin", &origin);
     Some(url)
 }
 

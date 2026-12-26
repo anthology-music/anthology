@@ -42,7 +42,7 @@ fn asks_the_stored_origin_with_the_version() {
         )
         .unwrap()
         .as_str(),
-        "https://music.example.org:8443/api/v1/apps/update/windows-nsis?version=0.2.0-rc.1"
+        "https://music.example.org:8443/api/v1/apps/update/windows-nsis?version=0.2.0-rc.1&origin=https%3A%2F%2Fmusic.example.org%3A8443"
     );
 }
 
@@ -205,10 +205,9 @@ mod plugin {
         let signature = key.sign(CONTENT, Some(NEWER));
         let (outcome, requests) = offered(&key, offer(NEWER, signature)).await;
         assert_eq!(outcome, Ok(Some(NEWER.to_owned())));
-        assert_eq!(
-            requests[0].path,
-            "/api/v1/apps/update/windows-nsis?version=0.1.0"
-        );
+        assert!(requests[0]
+            .path
+            .starts_with("/api/v1/apps/update/windows-nsis?version=0.1.0&origin=http%3A%2F%2F"));
         assert!(requests
             .iter()
             .all(|request| request.authorization.as_deref() == Some("Bearer token")));

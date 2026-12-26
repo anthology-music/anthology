@@ -51,7 +51,7 @@ A section of the settings for every signed-in user (feature `client-apps`):
 - recognises the system with the existing `platform/device.ts` and puts its package first; the others are listed below, all of them equally for an unknown system. Linux asks for the package type;
 - states per package: available, being fetched (progress from the stream `job.items`), failed with the reason, not available;
 - "Connect app", the operator's certificate if there is one, and the link to the project's releases;
-- Android and iOS show that an app is not available yet.
+- Android shows that its app is not available yet; iPhone and iPad show that there is no app for them and that Anthology runs in their browser (see roadmap: Android is the only mobile app).
 
 In the app (`choosesServer`) the section shows only the app's own update state. The page also works over plain HTTP: copying the address needs a fallback, because browsers offer the clipboard only over HTTPS, and the manual mentions the browser's warning about the download.
 
@@ -85,6 +85,7 @@ In the app (`choosesServer`) the section shows only the app's own update state. 
 - Then Rust calls the updater with `GET /apps/update/{package}`, its own version and the stored origin as parameters, since the server does not know its public address behind a proxy. The access token is renewed before. The server answers 204 (nothing newer), 409 (not there) or the update with an address below this origin; Rust refuses a download address with another origin. The plugin reports every other status alike, so nothing depends on it: the app asks `/apps` again and tries once more.
 - Download and verification run while music plays. Then the app says that music on this computer stops, takes the common way out of `desktop-app` (stop, position, token) and installs. A failed check costs nothing.
 - Windows and macOS over HTTPS only. Linux, or a server over plain HTTP: the notice offers the package for download and the manual's steps. The updater's switch for unencrypted transport stays off.
+- **macOS asks about the keychain after each update.** The builds are signed ad-hoc, so the new version is another program to the system, which asks for the user's password before it hands over the stored sign-in (proven in CI: the new version starts and waits). The maintainer accepts this instead of a paid certificate. The app says so before the update, "Always allow" answers it until the next one, and the interface already says what it waits for. If the user refuses, the app asks for a new sign-in. *Alternatives:* handing the sign-in over in memory (more code around a secret), an Apple membership (yearly fee).
 - An app started from the `.dmg` or the download folder cannot replace itself: it asks the user to move it to the applications first.
 - "Later" hides the notice until the next start.
 - The new native commands (link, update) join the closed list of `desktop-app`; the interface gets no permission for the updater itself.
@@ -108,7 +109,7 @@ The page subscribes to the job for progress; nothing else changes.
 
 - [The signing key is lost] → installed apps have to be replaced by hand; backup described, key created before the first release.
 - [The signing key leaks] → a thief also needs the user's server or GitHub to deliver anything; a new key needs a new installation.
-- [Ad-hoc signature on macOS] → its identity changes with every build: the system may refuse the replaced app, or the Keychain the stored sign-in. Proven first; if the sign-in is lost, the design is revisited.
+- [Ad-hoc signature on macOS] → its identity changes with every build. Proven: the replaced app starts, and the Keychain asks before it hands over the sign-in. Accepted, see "Updates".
 - [URL scheme not registered on some Linux desktops] → address by hand stays possible.
 - [A look-alike server name in a foreign link] → cannot be detected; full address shown, "Cancel" as default.
 - [The code stands in the arguments of the app's process] → other users of the computer may read it for a moment; single use and five minutes limit this.

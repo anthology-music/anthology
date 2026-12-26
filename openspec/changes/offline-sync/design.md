@@ -2,7 +2,7 @@
 
 ## Context
 
-ADR 0007: iOS background playback and durable offline storage require the native Capacitor app. The client caches metadata locally (Dexie). Order: the desktop app (`desktop-app`), offline content in it (this change), then the mobile apps. Changes `playable-delivery-format`, `signed-media-urls`, `personal-data` and `sync-protocol-details` provide format-aware transcodes, signed resumable downloads, fractional playlist keys and the global change sequence. See proposal.md for the motivation.
+ADR 0007: reliable background playback and durable offline storage require the native Capacitor app, which exists for Android only. The client caches metadata locally (Dexie). Order: the desktop app (`desktop-app`), offline content in it (this change), then the Android app. Changes `playable-delivery-format`, `signed-media-urls`, `personal-data` and `sync-protocol-details` provide format-aware transcodes, signed resumable downloads, fractional playlist keys and the global change sequence. See proposal.md for the motivation.
 
 ## Goals / Non-Goals
 
