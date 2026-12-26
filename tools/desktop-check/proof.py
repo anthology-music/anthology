@@ -76,7 +76,12 @@ class UpdateHandler(check.Handler):
         path, _, query = self.path.partition("?")
         if path.startswith("/api/v1/apps/update/"):
             self.server.log.append(self.path)
-            installed = parse_qs(query).get("version", [""])[0]
+            asked = parse_qs(query)
+            installed = asked.get("version", [""])[0]
+            # The real server answers 422 without it.
+            if asked.get("origin") != [self.server.url]:
+                self._answer(422, None)
+                return
             offer = self.server.offer
             if offer is None or numbers(installed) >= numbers(offer[0]):
                 self._answer(204, None)

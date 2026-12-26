@@ -45,7 +45,8 @@ API types come from `@anthology/api-types` (REST: `paths`/`components` from Open
   `anthology://connect?server=…&code=…` as `{server, code}` once, else `null`; the event
   `connect-link` (no content) says that one arrived while the app runs. `update_state` returns
   `{package, blocked}` (`blocked`: `linux`, `insecure`, `not_installed` or `null`);
-  `update_download({token})` asks the stored server and returns `{version}` of a verified
+  `update_download({token})` asks the stored server (with the app's version and that server's
+  origin) and returns `{version}` of a verified
   download or `null`, with the event `update-progress` `{received, total}`; `update_install`
   installs it and restarts, after the interface has taken its way out. Failure codes of the two:
   `not_installable`, `update_failed`, `update_refused`, `unavailable`.
