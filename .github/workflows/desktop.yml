@@ -4,7 +4,9 @@ name: desktop
 # of tools/desktop-check, over HTTPS and over plain HTTP. If the native part, the platform layer,
 # the check or this workflow changed (and always on main and for a release): on all three systems,
 # with the packages installed, the Linux ones in containers of four distributions. For other
-# changes of the client only a plain build on Linux. Callable: a release requires it (images.yml)
+# changes of the client only a plain build on Linux. With the native part also the proof
+# (tools/desktop-check/proof.py): the installed app takes links, and on Windows and macOS replaces
+# itself with a newer version signed with a key made for the run. Callable: a release requires it (images.yml)
 # and takes the packages from its artifacts.
 
 on:
@@ -47,6 +49,7 @@ jobs:
             patches/**
             docs/design/tokens.css
             tools/desktop-check/**
+            tools/release/**
             .github/workflows/desktop.yml
             .github/actions/**
 
@@ -58,6 +61,8 @@ jobs:
             client/src/platform/**
             tools/desktop-check/**
             tools/licenses/generate.py
+            tools/release/sign.py
+            tools/release/ed25519.py
             .github/workflows/desktop.yml
 
   # --- Linux: in the image of tools/desktop-check (Ubuntu 22.04, for its older glibc), as on a
@@ -96,7 +101,9 @@ jobs:
         run: docker build -t anthology-desktop -f tools/desktop-check/Containerfile tools/desktop-check
 
       - name: Format, clippy and tests
-        run: docker run --rm -v "$PWD:/work" anthology-desktop /work/tools/desktop-check/linux.sh lint
+        run: |
+          docker run --rm -v "$PWD:/work" anthology-desktop /work/tools/desktop-check/linux.sh lint
+          docker run --rm -v "$PWD:/work" anthology-desktop /work/tools/desktop-check/proof.sh lint
 
   linux:
     needs: changes
@@ -206,6 +213,7 @@ jobs:
         run: |
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
+          cargo clippy --locked --all-targets --features proof -- -D warnings
           cargo test --locked
           # Keychain and Credential Manager of the runner (Linux: see linux.sh).
           cargo test --locked -- --ignored the_system_store
@@ -268,8 +276,16 @@ jobs:
         run: |
           (cd src-tauri && rustup target add aarch64-apple-darwin x86_64-apple-darwin)
           rm -rf src-tauri/target/universal-apple-darwin/release/bundle
-          pnpm exec tauri build --target universal-apple-darwin --bundles dmg \
+          pnpm exec tauri build --target universal-apple-darwin --bundles app,dmg \
             --config src-tauri/tauri.package.conf.json --ci -- --locked
+
+      # What an installed app replaces itself with (release.py gives it its release name).
+      - name: Pack the update archive (macOS)
+        if: matrix.system == 'macos'
+        run: |
+          version=$(node -p "require('./client/package.json').version")
+          tools/desktop-check/pack-macos-update.sh \
+            client/src-tauri/target/universal-apple-darwin/release/bundle/macos "$version" universal
 
       - name: Install silently (Windows)
         if: matrix.system == 'windows'
@@ -316,14 +332,182 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-packages-${{ matrix.system }}
-          path: ${{ matrix.system == 'windows' && 'client/src-tauri/target/release/bundle/nsis/*-setup.exe' || 'client/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg' }}
+          path: |
+            ${{ matrix.system == 'windows' && 'client/src-tauri/target/release/bundle/nsis/*-setup.exe' || 'client/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg' }}
+            ${{ matrix.system == 'macos' && 'client/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz' || '' }}
           if-no-files-found: error
           retention-days: 14
+
+  # --- The proof (change app-delivery). Its builds have the Cargo feature `proof` and a key made
+  # here; nothing of them is uploaded, and the key of a release never comes near these jobs.
+
+  linux-proof:
+    name: linux proof
+    needs: [changes, linux]
+    if: needs.changes.outputs.native == 'true' && needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # What the job `linux` has just built; only the app itself is compiled again.
+      - name: Cache of the Linux build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cache/desktop/cargo/registry
+            .cache/desktop/pnpm-store
+            .cache/desktop/uv-cache
+            client/src-tauri/target
+          key: desktop-linux-app-${{ hashFiles('client/src-tauri/Cargo.lock', 'client/src-tauri/rust-toolchain.toml', 'tools/desktop-check/Containerfile') }}
+          restore-keys: desktop-linux-app-
+
+      - name: Build the image
+        run: docker build -t anthology-desktop -f tools/desktop-check/Containerfile tools/desktop-check
+
+      - name: Build a package with the feature proof
+        run: docker run --rm -v "$PWD:/work" anthology-desktop /work/tools/desktop-check/proof.sh build
+
+      - name: A link opens the installed app
+        run: |
+          docker run --rm -v "$PWD:/work:ro" docker.io/library/debian:13 \
+            sh /work/tools/desktop-check/proof.sh link
+
+  native-proof:
+    name: ${{ matrix.system }} proof
+    needs: [changes, native-package]
+    if: needs.changes.outputs.native == 'true' && needs.changes.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: windows
+            os: windows-latest
+            package: windows-nsis
+            release: windows-x86_64-setup.exe
+          - system: macos
+            os: macos-latest
+            package: macos-update
+            release: macos-universal.app.tar.gz
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # What the job `native-package` has just built; only the app itself is compiled again.
+      - name: Cache of the Rust build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            client/src-tauri/target
+          key: desktop-${{ matrix.system }}-package-${{ hashFiles('client/src-tauri/Cargo.lock', 'client/src-tauri/rust-toolchain.toml') }}
+          restore-keys: desktop-${{ matrix.system }}-package-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Make throwaway keys for this run
+        run: |
+          keys="$RUNNER_TEMP/keys"
+          mkdir -p "$keys"
+          password=$(openssl rand -hex 16)
+          (cd client && pnpm exec tauri signer generate --ci -p "$password" -w "$keys/proof")
+          (cd client && pnpm exec tauri signer generate --ci -p "" -w "$keys/other")
+          {
+            echo "TAURI_SIGNING_PRIVATE_KEY=$(cat "$keys/proof")"
+            echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$password"
+            echo "TAURI_PROOF_OTHER_KEY=$(cat "$keys/other")"
+            echo "PROOF_PUBLIC_KEY=$(cat "$keys/proof.pub")"
+          } >> "$GITHUB_ENV"
+
+      # An older and a newer version that differ in nothing else.
+      - name: Build both versions with the feature proof
+        env:
+          SYSTEM: ${{ matrix.system }}
+          RELEASE: ${{ matrix.release }}
+        run: |
+          old=$(node -p "require('./client/package.json').version")
+          new=$(node -p "const [a, b, c] = require('./client/package.json').version.split('-')[0].split('.'); [a, b, +c + 1].join('.')")
+          printf 'OLD=%s\nNEW=%s\n' "$old" "$new" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/old" "$RUNNER_TEMP/new"
+          for which in old new; do
+            version="${!which}"
+            config="$RUNNER_TEMP/$which.json"
+            printf '{"version": "%s", "plugins": {"updater": {"pubkey": "%s"}}}' \
+              "$version" "$PROOF_PUBLIC_KEY" > "$config"
+            package="$RUNNER_TEMP/$which/anthology-desktop-$version-$RELEASE"
+            if [ "$SYSTEM" = windows ]; then
+              rm -rf client/src-tauri/target/release/bundle
+              (cd client && pnpm exec tauri build --bundles nsis --features proof \
+                --config "$config" --ci -- --locked)
+              cp client/src-tauri/target/release/bundle/nsis/*-setup.exe "$package"
+            else
+              # One processor is enough here; the archive is packed as for a release.
+              bundle=client/src-tauri/target/aarch64-apple-darwin/release/bundle
+              (cd client/src-tauri && rustup target add aarch64-apple-darwin)
+              rm -rf "$bundle"
+              (cd client && pnpm exec tauri build --target aarch64-apple-darwin --bundles app \
+                --features proof --config "$config" --ci -- --locked)
+              tools/desktop-check/pack-macos-update.sh "$bundle/macos" "$version" aarch64
+              cp "$bundle"/macos/*.app.tar.gz "$package"
+              if [ "$which" = old ]; then
+                cp -R "$bundle/macos/Anthology.app" /Applications/
+                echo "APP=/Applications/Anthology.app/Contents/MacOS/anthology" >> "$GITHUB_ENV"
+              fi
+            fi
+          done
+
+      - name: Sign as a release is signed
+        env:
+          PACKAGE: ${{ matrix.package }}
+          PYTHON: ${{ matrix.system == 'windows' && 'python' || 'python3' }}
+        run: |
+          "$PYTHON" tools/release/sign.py "$OLD" "$RUNNER_TEMP/old" \
+            --public-key "$PROOF_PUBLIC_KEY" --only "$PACKAGE"
+          "$PYTHON" tools/release/sign.py "$NEW" "$RUNNER_TEMP/new" \
+            --public-key "$PROOF_PUBLIC_KEY" --only "$PACKAGE"
+
+      - name: Install the older version silently (Windows)
+        if: matrix.system == 'windows'
+        shell: pwsh
+        run: |
+          $installer = Get-Item "$env:RUNNER_TEMP/old/*-setup.exe"
+          $process = Start-Process $installer.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "the installer ended with $($process.ExitCode)" }
+          "APP=$env:LOCALAPPDATA\Anthology\anthology.exe" >> $env:GITHUB_ENV
+
+      - name: The installed app replaces itself, and refuses what it must
+        env:
+          PACKAGE: ${{ matrix.package }}
+          PYTHON: ${{ matrix.system == 'windows' && 'python' || 'python3' }}
+        run: |
+          "$PYTHON" tools/desktop-check/proof.py update --app "$APP" --package "$PACKAGE" \
+            --old "$RUNNER_TEMP/old" --new "$RUNNER_TEMP/new" \
+            --old-version "$OLD" --new-version "$NEW" \
+            --tauri "node client/node_modules/@tauri-apps/cli/tauri.js" --modify-trust-store
+
+      - name: A link opens the installed app
+        env:
+          PYTHON: ${{ matrix.system == 'windows' && 'python' || 'python3' }}
+        run: |
+          "$PYTHON" tools/desktop-check/proof.py link --app "$APP" --on-throwaway-machine
 
   desktop-checks:
     # The name of the required status; keep it stable.
     name: desktop checks
-    needs: [changes, linux-lint, linux, install, native-lint, native-package]
+    needs:
+      [changes, linux-lint, linux, install, native-lint, native-package, linux-proof, native-proof]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -334,4 +518,5 @@ jobs:
         with:
           needs: ${{ toJSON(needs) }}
           skippable: >-
-            ${{ needs.changes.outputs.native != 'true' && 'install native-lint native-package' || '' }}
+            ${{ needs.changes.outputs.native != 'true'
+            && 'install native-lint native-package linux-proof native-proof' || '' }}

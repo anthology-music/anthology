@@ -15,6 +15,10 @@ fn main() {
         "window_hide",
         "window_show",
         "app_quit",
+        "link_take",
+        "update_state",
+        "update_download",
+        "update_install",
     ];
     tauri_build::try_build(
         tauri_build::Attributes::new()

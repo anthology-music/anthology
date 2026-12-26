@@ -2,11 +2,11 @@
 
 ## 1. Pull request 1: proof and signing
 
-- [ ] 1.1 Update archive for macOS in the build; list `packages.json` with package IDs and purpose in `release.py`; verify in `server/tests/test_release_tool.py`
-- [ ] 1.2 Script for signing, job `sign` in `images.yml` on tags with its final check, condition of `publish`, public key and `requireSignedVersion` with their comparison in `release.py check`; verify that a missing key fails on a tag, that `main` still publishes, and that no build job sees the secret
-- [ ] 1.3 Native side: updater, URL scheme, reading the link, check of the download address; verify with `cargo test` for malformed links, a foreign address and that nothing is logged
+- [x] 1.1 Update archive for macOS in the build; list `packages.json` with package IDs and purpose in `release.py`; verify in `server/tests/test_release_tool.py`
+- [x] 1.2 Script for signing, job `sign` in `images.yml` on tags with its final check, condition of `publish`, public key and `requireSignedVersion` with their comparison in `release.py check`; verify that a missing key fails on a tag, that `main` still publishes, and that no build job sees the secret
+- [x] 1.3 Native side: updater, URL scheme, reading the link, check of the download address; verify with `cargo test` for malformed links, a foreign address and that nothing is logged
 - [ ] 1.4 Proof in the workflow `desktop` with the feature `proof` and the extended `tools/desktop-check`: an installed app replaces itself with a signed newer one on Windows and macOS, starts and still reads its stored sign-in, also from a server with an authority of its own; it refuses a wrong signature, an older package under a newer number and a signature without a version; the link opens the installed app on all three systems. **Stop and revisit the design if a system blocks it**
-- [ ] 1.5 `docs/releasing.md`, "Once per repository": create and back up the key, environment with tag rule, secrets; ADR 0026 on signing and delivery through the server; licenses of the new crates; agent notes
+- [x] 1.5 `docs/releasing.md`, "Once per repository": create and back up the key, environment with tag rule, secrets; ADR 0026 on signing and delivery through the server; licenses of the new crates; agent notes
 
 ## 2. Pull request 2: server and web client
 

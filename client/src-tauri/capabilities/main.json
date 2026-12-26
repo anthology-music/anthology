@@ -18,6 +18,10 @@
     "allow-window-hide",
     "allow-window-show",
     "allow-app-quit",
+    "allow-link-take",
+    "allow-update-state",
+    "allow-update-download",
+    "allow-update-install",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]
