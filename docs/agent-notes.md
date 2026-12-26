@@ -152,6 +152,9 @@ _Last updated: 2026-12-26_
   and macOS may ask for the password after each update of the app (no paid certificate).
   **The maintainer still has to create the release key** (`docs/releasing.md`, Once per
   repository): until then `RELEASE_KEY` and the app's `pubkey` are empty and every tag stops.
+- **Offline content in the desktop app** (change `offline-sync`, ADR 0027): server, native file
+  store and interface, archived. The client feature is `client/src/features/offline/`; the player
+  talks to it through `features/playback/offlineSupport.ts`. Its check by hand is step 13 of A6.
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).
   `effective-quality-duplicate-checks` covers CD import and sources only; it waits for them.
 
@@ -166,6 +169,16 @@ _Last updated: 2026-12-26_
 
 ## Notes and pitfalls
 
+- Offline content, client: `offline_clear` also deletes the outboxes (plays not yet sent); it is
+  only for leaving a server. "Remove everything" removes marks and unneeded files instead.
+- The address of the native file service holds a secret: ask for it before each use, never keep
+  or log it.
+- `fake-indexeddb` needs real macrotasks: one `flushPromises` does not finish a read, use
+  `vi.waitFor`. Tests of offline content clean up with `cleanUp()` of `client/test/offlineApp.ts`.
+- The search folds texts as `server/anthology/search/normalize.py` does; both foldings are tested
+  against `server/tests/search_folding.json`.
+- The WebDriver test reaches a disk with less than 5 GB free by linking the app's offline folder
+  into `/dev/shm` of the container, and breaks connections with `client/e2e/desktop/breakableProxy.ts`.
 - The dev box delegates only the `pids` cgroup, so `podman --memory` fails; limit cargo with
   `CARGO_BUILD_JOBS`.
 - Packages of the desktop app are built with `--config src-tauri/tauri.package.conf.json`; without

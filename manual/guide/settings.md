@@ -10,6 +10,7 @@
 |---|---|
 | Language | the language of the interface on this device (English or German) |
 | Playback on this device | the bitrate for listening |
+| Offline content | in the [desktop app](./offline): quality, limit and used space of the offline copies |
 | My devices | your signed-in devices; sign out the ones you no longer use |
 | Speakers | the Raumfeld systems and whether they are reachable |
 | Apps | in the browser: [the app for your computer](./desktop-app#from-your-server), [connecting it](./desktop-app#connect-link) and the operator's certificate if there is one; in the app: [whether it can be updated](./desktop-app#update) |

@@ -39,6 +39,7 @@ import type { Schemas } from '@anthology/api-types';
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useOfflineState } from '@/features/offline/state';
 import { getServices } from '@/services';
 
 type DeviceSettings = Schemas['DeviceSettingsData'];
@@ -70,6 +71,8 @@ async function save(bitrate: Bitrate): Promise<void> {
   }
   settings.value = data;
   message.value = 'saved';
+  // The offline quality may follow this bitrate: a running sync starts again.
+  useOfflineState().settingsChanged();
 }
 </script>
 

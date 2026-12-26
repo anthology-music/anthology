@@ -22,6 +22,7 @@
           <p v-if="leaving" data-testid="connect-leaving">
             {{ t('connect.leaving', { url: leaving }) }}
           </p>
+          <OfflineLoss v-if="leaving && losing" :loss="losing" />
           <p v-if="insecure" class="connect-dialog__warning" role="alert">
             <q-icon name="lock_open" aria-hidden="true" />
             <span data-testid="connect-insecure">{{ t('connect.insecure') }}</span>
@@ -85,6 +86,9 @@ import { useI18n } from 'vue-i18n';
 import { useAuthStore } from '@/features/users/store';
 import { platform } from '@/platform/platform';
 
+import OfflineLoss from '@/features/offline/components/OfflineLoss.vue';
+import { type Loss, offlineLoss } from '@/features/offline/loss';
+
 import { CONNECTED_MARKER, RedeemError, redeemCode, takeOver, UntouchedError } from '../connect';
 
 /**
@@ -105,6 +109,8 @@ const busy = ref(false);
 const problem = ref<string | null>(null);
 /** The change stopped halfway: the interface has to start afresh. */
 const interrupted = ref(false);
+/** What leaving the current server removes from this computer. */
+const losing = ref<Loss | null>(null);
 const signedInAs = ref<string | null>(null);
 
 const insecure = computed(() => target.value.startsWith('http:'));
@@ -122,6 +128,20 @@ async function signedInTo(url: string): Promise<boolean> {
 
 let taking = false;
 
+/** Set while it is being found out what a change of the server removes. */
+let measuring: Promise<void> | null = null;
+
+function measure(): void {
+  losing.value = null;
+  measuring = null;
+  const current = control.current();
+  if (!current || current.url === target.value) return;
+  measuring = offlineLoss().then((found) => {
+    losing.value = found;
+    measuring = null;
+  });
+}
+
 /** One link at a time: an open question is never exchanged under the user's hand. */
 async function take(): Promise<void> {
   if (link.value || taking) return;
@@ -136,6 +156,7 @@ async function take(): Promise<void> {
     already.value = signedIn;
     // The code of an app that is signed in here already is not kept.
     link.value = signedIn ? { server: next.server, code: '' } : next;
+    measure();
   } finally {
     taking = false;
   }
@@ -146,6 +167,11 @@ async function confirm(): Promise<void> {
   if (!asked || busy.value) return;
   busy.value = true;
   try {
+    if (measuring) {
+      // Confirmed before it was said what goes: say it, and ask again.
+      await measuring;
+      if (losing.value) return;
+    }
     const url = target.value;
     const checked = await control.check(url).catch(() => null);
     if (!checked || checked.outcome !== 'ok' || !checked.url) {

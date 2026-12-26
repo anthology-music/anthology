@@ -118,6 +118,12 @@ const routes: RouteRecordRaw[] = [
         meta: { editors: true },
         component: () => import('@/features/tagging/pages/ConflictsPage.vue'),
       },
+      {
+        // Offline content (spec: offline): installed apps only.
+        path: 'offline',
+        name: 'offline',
+        component: () => import('@/features/offline/pages/OfflinePage.vue'),
+      },
       { path: 'settings', name: 'settings', component: () => import('@/pages/SettingsPage.vue') },
       // Developer demo of a large list (server needs ANTHOLOGY_DEV_DEMO=true); dev builds only.
       ...(import.meta.env.DEV

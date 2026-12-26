@@ -25,20 +25,21 @@
         <div class="sidebar__footer">
           <ConnectionState :state="sync.connection" :server-older="versions.older === 'server'" />
           <q-btn
-            v-if="auth.user"
+            v-if="auth.account"
             flat
             no-caps
             align="left"
             class="sidebar__user"
+            data-testid="user-menu"
             :aria-label="t('userMenu')"
           >
             <div class="sidebar__user-text">
-              <span>{{ auth.user.display_name }}</span>
-              <span class="text-muted">{{ t(`roles.${auth.user.role}`) }}</span>
+              <span>{{ auth.account.display_name }}</span>
+              <span class="text-muted">{{ t(`roles.${auth.account.role}`) }}</span>
             </div>
             <q-menu anchor="top left" self="bottom left">
               <q-list>
-                <q-item v-close-popup clickable @click="logout">
+                <q-item v-close-popup clickable data-testid="logout" @click="logout">
                   <q-item-section avatar><q-icon name="logout" /></q-item-section>
                   <q-item-section>{{ t('auth.logout') }}</q-item-section>
                 </q-item>
@@ -50,11 +51,29 @@
       </div>
     </q-drawer>
 
+    <q-dialog v-model="confirmLogout">
+      <q-card data-testid="logout-confirm">
+        <q-card-section>{{ t('offline.logout.text') }}</q-card-section>
+        <q-card-actions align="right">
+          <q-btn v-close-popup flat no-caps autofocus :label="t('offline.logout.cancel')" />
+          <q-btn
+            v-close-popup
+            outline
+            no-caps
+            :label="t('offline.logout.confirm')"
+            data-testid="logout-confirm-yes"
+            @click="signOut"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
     <q-page-container>
+      <OfflineNotice v-if="offline.offline" />
       <router-view />
     </q-page-container>
 
-    <q-footer v-if="auth.user" class="main-footer">
+    <q-footer v-if="auth.account" class="main-footer">
       <VersionNotice />
       <SignInNotKept dismissible />
       <DownloadNotice />
@@ -74,18 +93,36 @@ import SignInNotKept from '@/features/client-apps/components/SignInNotKept.vue';
 import VersionNotice from '@/features/client-apps/components/VersionNotice.vue';
 import { useVersionStore } from '@/features/client-apps/versionStore';
 import DownloadNotice from '@/features/library/components/DownloadNotice.vue';
+import OfflineNotice from '@/features/offline/components/OfflineNotice.vue';
+import { useOfflineState } from '@/features/offline/state';
 import PlayerBar from '@/features/playback/components/PlayerBar.vue';
 import ReviewNavCount from '@/features/review/components/ReviewNavCount.vue';
 import { useAuthStore } from '@/features/users/store';
+import { platform } from '@/platform/platform';
 import { useSyncStore } from '@/sync/store';
 
 const { t } = useI18n();
 const auth = useAuthStore();
 const sync = useSyncStore();
 const versions = useVersionStore();
+const offline = useOfflineState();
 const router = useRouter();
 
+const confirmLogout = ref(false);
+
+/** Without a connection, signing out cannot be taken back before the server is there again. */
 async function logout() {
+  if (platform().offlineFiles) {
+    const { useOffline } = await import('@/features/offline/controller');
+    if (await useOffline().check()) {
+      confirmLogout.value = true;
+      return;
+    }
+  }
+  await signOut();
+}
+
+async function signOut() {
   await auth.logout();
   await router.replace({ name: 'login' });
 }
@@ -97,12 +134,17 @@ const navigation = [
   { name: 'works', icon: 'queue_music' },
   { name: 'review', icon: 'fact_check', editors: true },
   { name: 'conflicts', icon: 'compare_arrows', editors: true },
+  { name: 'offline', icon: 'offline_pin' },
   { name: 'settings', icon: 'settings' },
   ...(import.meta.env.DEV ? [{ name: 'demo', icon: 'science' } as const] : []),
 ] as const;
 // The review list is offered to editors and admins only (spec: review, Access).
+// The offline page only where there is offline content.
 const visibleNavigation = computed(() =>
-  navigation.filter((item) => !('editors' in item) || auth.canEdit),
+  navigation.filter(
+    (item) =>
+      (!('editors' in item) || auth.canEdit) && (item.name !== 'offline' || offline.content),
+  ),
 );
 </script>
 

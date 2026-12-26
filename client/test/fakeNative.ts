@@ -3,7 +3,9 @@
  * the app. It behaves as the Rust side promises, including the credential store that marks a
  * stored sign-in as invalid when it refuses to change it.
  */
-import type { ServerCheck, StoredServer } from '@/platform/platform';
+import type { OfflineAccountList, ServerCheck, StoredServer } from '@/platform/platform';
+
+import { fakeFiles } from './fakeOffline';
 
 export interface Invocation {
   command: string;
@@ -58,6 +60,8 @@ export function fakeNative(initial: { server?: StoredServer | null; token?: stri
       downloadCode: null as string | null,
       installCode: null as string | null,
     },
+    /** The native file store of offline content. */
+    offline: fakeFiles(),
     calls: [] as Invocation[],
     listeners: new Map<string, Set<Listener>>(),
     /** The app ends: what only its process held is gone. */
@@ -93,8 +97,53 @@ export function fakeNative(initial: { server?: StoredServer | null; token?: stri
     throw { code } as unknown as Error;
   }
 
+  function offline(command: string, args: unknown): unknown {
+    const files = native.offline;
+    const { name, path, account, list, outbox, playing } = (args ?? {}) as {
+      name: string;
+      path: string;
+      account: string;
+      list: OfflineAccountList;
+      outbox: unknown;
+      playing: string[];
+    };
+    switch (command) {
+      case 'offline_address':
+        return files.address();
+      case 'offline_refresh':
+        return files.refresh();
+      case 'offline_list':
+        return files.list();
+      case 'offline_download':
+        return files.download(name, path, (received, total) =>
+          native.emit('offline-progress', { name, received, total }),
+        );
+      case 'offline_cancel':
+        return files.cancel(name);
+      case 'offline_remove':
+        return files.remove(playing);
+      case 'offline_free_space':
+        return files.freeSpace();
+      case 'offline_clear':
+        return files.clear();
+      case 'offline_account_list_get':
+        return files.accountList(account);
+      case 'offline_account_list_set':
+        return files.setAccountList(account, list);
+      case 'offline_other_lists_remove':
+        return files.removeOtherLists(account);
+      case 'offline_outbox_get':
+        return files.outbox(account);
+      case 'offline_outbox_set':
+        return files.setOutbox(account, outbox);
+      default:
+        return null;
+    }
+  }
+
   function run(command: string, args: unknown, options: unknown): unknown {
     const entry = native.server?.url ?? '';
+    if (command.startsWith('offline_')) return offline(command, args);
     switch (command) {
       case 'server_get':
         return native.server;

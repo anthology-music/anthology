@@ -195,6 +195,17 @@ manual's page "The desktop app" describes what the user sees.
 
     Covers: client-apps > Updating the app from the server > App outside the applications folder
 
+13. **Offline content:** mark an album and a playlist, wait until both are available offline, then
+    disconnect the computer from the network. The notice appears; play, seek, skip and search; quit
+    and start the app: the offline content and the queue are there. Reconnect while a track plays:
+    the music plays on, and the queue and the plays appear on the server. Listen to AAC copies too
+    (offline quality below "Original"), on Linux with the packages the manual names. On a computer
+    with a proxy configured in the system, without an exception for this computer, offline tracks
+    still play.
+
+    Covers: offline > Return to the server > Connection returns while playing
+    Only by hand: offline > Playing without a connection > Proxy without an exception for this computer – the native file service and the web engine decide; `tools/desktop-check/play.py` proves it with the built app in the workflow `desktop`, but cannot name scenarios
+
 ## After the release
 
 With the published packages and images.

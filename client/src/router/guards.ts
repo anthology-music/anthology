@@ -1,7 +1,11 @@
 import type { Router } from 'vue-router';
 
+import { useOfflineState } from '@/features/offline/state';
 import { useAuthStore } from '@/features/users/store';
 import { platform } from '@/platform/platform';
+
+/** What works without a server (spec: offline, Using the app without a connection). */
+const WITHOUT_SERVER = ['offline', 'settings', 'server'];
 
 /** Pages need a signed-in account; setup and sign-in pages are public. */
 export function installAuthGuard(router: Router): void {
@@ -10,6 +14,16 @@ export function installAuthGuard(router: Router): void {
     if (to.name === 'server') return server ? true : { name: 'local' };
     // Before the first sign-in, the app asks which server it belongs to.
     if (server && !server.current()) return { name: 'server' };
+    if (platform().offlineFiles) {
+      // Loaded only where there is offline content: asks the server first, with a limit.
+      const { useOffline } = await import('@/features/offline/controller');
+      await useOffline().begin(router);
+      if (useOfflineState().offline) {
+        return WITHOUT_SERVER.includes(String(to.name)) ? true : { name: 'offline' };
+      }
+    } else if (to.name === 'offline') {
+      return { name: 'local' };
+    }
     const auth = useAuthStore();
     const redirect = to.fullPath === '/' ? {} : { redirect: to.fullPath };
     if (to.name === 'unreachable') return auth.signedIn ? { name: 'local' } : true;

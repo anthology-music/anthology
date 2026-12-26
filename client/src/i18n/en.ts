@@ -4,6 +4,7 @@ import type de from './de';
 const en: typeof de = {
   app: { name: 'Anthology' },
   nav: {
+    offline: 'Offline',
     streaming: 'Streaming',
     local: 'Local',
     works: 'Works',
@@ -809,10 +810,12 @@ const en: typeof de = {
       failed: 'The setting could not be saved.',
     },
     problem: {
+      notStored: 'Not stored for offline use',
       unplayable: 'Not playable on this device',
       missing: 'Not available',
     },
     message: {
+      notStored: 'Not stored for offline use.',
       shortened: 'The queue holds the first 10,000 tracks from the chosen one.',
       output_offline: 'This zone cannot be reached right now.',
       output_failed: 'Playback could not be handed over.',
@@ -1704,6 +1707,75 @@ const en: typeof de = {
     },
   },
   user: { signedOut: 'Not signed in' },
+  offline: {
+    title: 'Offline',
+    description:
+      'Albums and playlists that this computer keeps for listening without a connection.',
+    notice: 'The server is not reachable. Your offline content is available.',
+    show: 'Show offline content',
+    empty: 'Nothing is marked for offline use on this computer.',
+    make: 'Make available offline',
+    remove: 'Remove offline copy',
+    needsConnection: 'This needs the connection to the server.',
+    failed: 'That did not work.',
+    sync: 'Sync now',
+    back: 'All albums and playlists',
+    play: 'Play {title}',
+    tracksOf: 'Tracks of {title}',
+    kind: { release: 'Album', playlist: 'Playlist' },
+    status: {
+      marked: 'Waiting for download',
+      running: 'Downloading: {done} of {total}',
+      waiting: 'Waiting: {done} of {total} downloaded',
+      complete: 'Available offline',
+      missing: '{size} missing: not enough room',
+      outdated: 'One copy is not current | {n} copies are not current',
+      unavailable: 'One track cannot be delivered | {n} tracks cannot be delivered',
+    },
+    problem: {
+      disk_full: 'Downloads stopped: less than 5 GB of the disk would stay free.',
+      write_failed: 'Downloads stopped: a file could not be written.',
+    },
+    search: {
+      label: 'Search',
+      hint: 'Only offline content is searched.',
+      none: 'Nothing found.',
+    },
+    settings: {
+      title: 'Offline content',
+      quality: 'Offline quality',
+      likeStreaming: 'Like streaming',
+      limit: 'Limit in GB',
+      limitHint: 'Empty: no limit of your own. At least 5 GB of the disk always stay free.',
+      save: 'Save',
+      saved: 'Saved.',
+      removed: 'Removed.',
+      failed: 'That did not work.',
+      needsConnection: 'This needs the connection to the server.',
+      used: 'Offline content on this computer uses {size}.',
+      free: '{size} can still be used.',
+      removeAll: 'Remove everything',
+      removeAllConfirm:
+        'Your marks on this computer end, and the downloaded files that no other account needs are deleted.',
+      removeOthers: 'Remove content of other accounts',
+      removeOthersConfirm:
+        'The offline content of all other accounts on this computer is deleted. It is downloaded again when they sign in here.',
+      confirm: 'Remove',
+      cancel: 'Cancel',
+    },
+    leaving: {
+      content: 'The offline content of this computer ({size}) is removed.',
+      plays: 'One play that was not sent yet is lost. | {n} plays that were not sent yet are lost.',
+      favorites:
+        'One change to favorites that was not sent yet is lost. | {n} changes to favorites that were not sent yet are lost.',
+      confirm: 'Remove and change server',
+    },
+    logout: {
+      text: 'The server is not reachable. Signing in again needs the server: until then you cannot use the app, nor your offline content.',
+      confirm: 'Sign out',
+      cancel: 'Stay signed in',
+    },
+  },
   pages: {
     streaming: {
       title: 'Streaming',

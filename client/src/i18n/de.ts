@@ -2,6 +2,7 @@
 export default {
   app: { name: 'Anthology' },
   nav: {
+    offline: 'Offline',
     streaming: 'Streaming',
     local: 'Lokal',
     works: 'Werke',
@@ -816,10 +817,12 @@ export default {
       failed: 'Die Einstellung konnte nicht gespeichert werden.',
     },
     problem: {
+      notStored: 'Nicht offline gespeichert',
       unplayable: 'Auf diesem Gerät nicht abspielbar',
       missing: 'Nicht verfügbar',
     },
     message: {
+      notStored: 'Nicht für die Offline-Nutzung gespeichert.',
       shortened: 'Die Warteschlange enthält die ersten 10.000 Titel ab dem gewählten.',
       output_offline: 'Diese Zone ist gerade nicht erreichbar.',
       output_failed: 'Die Wiedergabe konnte nicht übergeben werden.',
@@ -1724,6 +1727,77 @@ export default {
     },
   },
   user: { signedOut: 'Nicht angemeldet' },
+  offline: {
+    title: 'Offline',
+    description: 'Alben und Playlists, die dieser Computer zum Hören ohne Verbindung behält.',
+    notice: 'Der Server ist nicht erreichbar. Deine Offline-Inhalte sind verfügbar.',
+    show: 'Offline-Inhalte zeigen',
+    empty: 'Auf diesem Computer ist nichts für die Offline-Nutzung markiert.',
+    make: 'Offline verfügbar machen',
+    remove: 'Offline-Kopie entfernen',
+    needsConnection: 'Dafür braucht es die Verbindung zum Server.',
+    failed: 'Das hat nicht geklappt.',
+    sync: 'Jetzt synchronisieren',
+    back: 'Alle Alben und Playlists',
+    play: '{title} abspielen',
+    tracksOf: 'Titel von {title}',
+    kind: { release: 'Album', playlist: 'Playlist' },
+    status: {
+      marked: 'Wartet auf den Download',
+      running: 'Wird geladen: {done} von {total}',
+      waiting: 'Wartet: {done} von {total} geladen',
+      complete: 'Offline verfügbar',
+      missing: '{size} fehlen: nicht genug Platz',
+      outdated: 'Eine Kopie ist nicht aktuell | {n} Kopien sind nicht aktuell',
+      unavailable:
+        'Ein Titel kann nicht geliefert werden | {n} Titel können nicht geliefert werden',
+    },
+    problem: {
+      disk_full: 'Downloads angehalten: Auf der Festplatte blieben weniger als 5 GB frei.',
+      write_failed: 'Downloads angehalten: Eine Datei konnte nicht geschrieben werden.',
+    },
+    search: {
+      label: 'Suchen',
+      hint: 'Es werden nur die Offline-Inhalte durchsucht.',
+      none: 'Nichts gefunden.',
+    },
+    settings: {
+      title: 'Offline-Inhalte',
+      quality: 'Offline-Qualität',
+      likeStreaming: 'Wie beim Streaming',
+      limit: 'Obergrenze in GB',
+      limitHint:
+        'Leer: keine eigene Obergrenze. Mindestens 5 GB der Festplatte bleiben immer frei.',
+      save: 'Speichern',
+      saved: 'Gespeichert.',
+      removed: 'Entfernt.',
+      failed: 'Das hat nicht geklappt.',
+      needsConnection: 'Dafür braucht es die Verbindung zum Server.',
+      used: 'Offline-Inhalte auf diesem Computer belegen {size}.',
+      free: '{size} können noch genutzt werden.',
+      removeAll: 'Alles entfernen',
+      removeAllConfirm:
+        'Deine Markierungen auf diesem Computer enden, und die geladenen Dateien, die kein anderes Konto braucht, werden gelöscht.',
+      removeOthers: 'Inhalte anderer Konten entfernen',
+      removeOthersConfirm:
+        'Die Offline-Inhalte aller anderen Konten auf diesem Computer werden gelöscht. Sie werden wieder geladen, wenn sich die Konten hier anmelden.',
+      confirm: 'Entfernen',
+      cancel: 'Abbrechen',
+    },
+    leaving: {
+      content: 'Die Offline-Inhalte dieses Computers ({size}) werden entfernt.',
+      plays:
+        'Eine noch nicht übertragene Wiedergabe geht verloren. | {n} noch nicht übertragene Wiedergaben gehen verloren.',
+      favorites:
+        'Eine noch nicht übertragene Änderung an Favoriten geht verloren. | {n} noch nicht übertragene Änderungen an Favoriten gehen verloren.',
+      confirm: 'Entfernen und Server wechseln',
+    },
+    logout: {
+      text: 'Der Server ist nicht erreichbar. Für eine neue Anmeldung braucht es den Server: Bis dahin kannst du weder die App noch deine Offline-Inhalte nutzen.',
+      confirm: 'Abmelden',
+      cancel: 'Angemeldet bleiben',
+    },
+  },
   pages: {
     streaming: {
       title: 'Streaming',

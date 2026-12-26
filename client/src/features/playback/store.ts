@@ -1,15 +1,33 @@
-import type { PlayQueueStateRow, Schemas } from '@anthology/api-types';
+import type {
+  LibraryTrackRow,
+  PlayQueueEntryRow,
+  PlayQueueStateRow,
+  Schemas,
+} from '@anthology/api-types';
 import { defineStore } from 'pinia';
 import { computed, reactive, ref, shallowRef } from 'vue';
 
 import { serverUrl } from '@/platform/address';
 import { getServices } from '@/services';
+import { type Mirror, mirrorRows } from '@/sync/mirror';
 import type { Subscription } from '@/sync/subscription';
 
 import { type AudioLike, createAudio } from './audio';
+import {
+  countsAfter,
+  currentEntry,
+  emptyQueue,
+  inserted,
+  type LocalQueue,
+  MAX_ENTRIES,
+  neighbour,
+  removed,
+  replaced,
+} from './localQueue';
+import type { OfflineSupport } from './offlineSupport';
 
 export type PlayRule = NonNullable<Schemas['StartIn']['rule']>;
-export type Problem = 'unplayable' | 'missing';
+export type Problem = 'unplayable' | 'missing' | 'notStored';
 
 /** Report the position this often while playing (spec: playback, Resume). */
 export const REPORT_MS = 15_000;
@@ -19,10 +37,21 @@ export const RENEW_MS = 5 * 60_000;
 export const RESTART_MS = 3_000;
 /** While a zone plays, the shown position advances this often between server reports. */
 export const REMOTE_TICK_MS = 500;
+/** While playing, the app stores where it is this often (spec: offline). */
+export const SAVE_MS = 15_000;
+
+/** An answer that stays the same however often the request is sent. */
+function refusedForGood(status: number): boolean {
+  return status >= 400 && status < 500 && ![401, 403, 408, 429].includes(status);
+}
+/** A stream that ends this much before its track is over has broken off. */
+const BROKEN_OFF_MS = 2_000;
 
 interface SignedUrl {
   url: string | null;
   expires: number;
+  /** Names the audio, so that a stored file of the same can be played instead. */
+  key: string | null;
 }
 
 /**
@@ -33,6 +62,10 @@ interface SignedUrl {
  * While the device controls an output zone (`output_zone_id`), it is a remote control (spec:
  * Remote control): no audio plays here, the state shows the zone's queue, and play, pause,
  * seek and skip change the zone's queue, which the server's zone player carries out.
+ *
+ * An installed app with offline content (`offlineSupport.ts`) has a second kind of queue: its
+ * own (`local`), which it plays without a connection (spec: offline). While it does, the state
+ * stream is ignored; on the return the queue is handed back to the server.
  */
 export const usePlayerStore = defineStore('player', () => {
   const state = shallowRef<PlayQueueStateRow | null>(null);
@@ -42,7 +75,7 @@ export const usePlayerStore = defineStore('player', () => {
   const durationMs = ref(0);
   const volume = ref(1);
   const problems = reactive(new Map<string, Problem>());
-  const message = ref<'shortened' | 'output_offline' | 'output_failed' | null>(null);
+  const message = ref<'shortened' | 'notStored' | 'output_offline' | 'output_failed' | null>(null);
 
   let audio: AudioLike | null = null;
   let subscription: Subscription | null = null;
@@ -57,9 +90,41 @@ export const usePlayerStore = defineStore('player', () => {
   let remoteAt = 0;
   let remoteTimer: ReturnType<typeof setInterval> | null = null;
 
-  const current = computed(() => state.value?.current ?? null);
+  // Offline content.
+  let support: OfflineSupport | null = null;
+  /** The app's own queue while it plays that one. */
+  const local = shallowRef<LocalQueue | null>(null);
+  /** The app's copy of the server's queue, from which its own starts. */
+  let copy: LocalQueue['entries'] | null = null;
+  let mirror: Mirror | null = null;
+  let mirrored: string | null = null;
+  /** The audio is streamed from the server and not read from a file. */
+  let streaming = false;
+  let savedAt = 0;
+  /** The audio element was emptied on purpose; an error event it reports then says nothing. */
+  let silenced = false;
+  /** The stream has run out of data or failed. */
+  let starved = false;
+  /** The offline mode was entered since the app's queue was begun, or it was changed. */
+  let takeOver = false;
+  /** A takeover is on its way; `changed`: the queue changed since it was sent. */
+  let handing = false;
+  let changed = false;
+  /** The entry that played when the connection was lost. */
+  let lostEntry: string | null = null;
+  /** After a takeover: rows of the old queue are still ignored. */
+  let awaited: { generation: string; track: string | null } | null = null;
+  /** The queue that was handed over last. */
+  let handed: LocalQueue | null = null;
+  /** The track that plays is gone from the queue: it is shown until it has ended. */
+  const finishing = shallowRef<LibraryTrackRow | null>(null);
+
+  const current = computed(() => {
+    if (local.value) return currentEntry(local.value)?.track ?? null;
+    return finishing.value ?? state.value?.current ?? null;
+  });
   /** The zone this device controls; null: it plays itself. */
-  const outputZone = computed(() => state.value?.output_zone_id ?? null);
+  const outputZone = computed(() => (local.value ? null : (state.value?.output_zone_id ?? null)));
   /**
    * The user wants to hear sound from this device: also between two tracks, not when paused
    * and not while a zone plays (spec: client-apps, Playback with a closed window).
@@ -78,10 +143,20 @@ export const usePlayerStore = defineStore('player', () => {
     element.volume = volume.value;
     // While a zone plays, the state comes from the zone queue: events of the silenced local
     // audio (a late `pause` after the handover) must not change it.
-    const local = () => outputZone.value === null;
+    const here = () => outputZone.value === null;
     element.addEventListener('timeupdate', () => {
-      if (local()) positionMs.value = Math.round(element.currentTime * 1000);
+      if (!here()) return;
+      positionMs.value = Math.round(element.currentTime * 1000);
+      starved = false;
+      countIfPlayed();
+      // A crash costs no more than this.
+      if (support && now() - savedAt >= SAVE_MS) persist();
     });
+    element.addEventListener('waiting', () => {
+      starved = true;
+      if (local.value && streaming) void fromStored();
+    });
+    element.addEventListener('playing', () => (starved = false));
     element.addEventListener('durationchange', () => {
       durationMs.value = Number.isFinite(element.duration)
         ? Math.round(element.duration * 1000)
@@ -92,18 +167,18 @@ export const usePlayerStore = defineStore('player', () => {
       pendingSeek = null;
     });
     element.addEventListener('play', () => {
-      if (local()) playing.value = true;
+      if (here()) playing.value = true;
     });
     element.addEventListener('pause', () => {
-      if (local()) playing.value = false;
+      if (here()) playing.value = false;
     });
     element.addEventListener('ended', () => {
-      if (local()) void step(1);
+      if (!here()) return;
+      const cut = element.currentTime * 1000 < durationMs.value - BROKEN_OFF_MS;
+      if (local.value && streaming && cut) void fromStored();
+      else void step(1);
     });
-    element.addEventListener('error', () => {
-      if (loaded.value) problems.set(loaded.value, 'missing');
-      void advance();
-    });
+    element.addEventListener('error', () => void failed());
     audio = element;
     mediaSession();
     return element;
@@ -130,6 +205,12 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   function stop(): void {
+    closeMirror();
+    local.value = null;
+    awaited = null;
+    finishing.value = null;
+    takeOver = false;
+    lostEntry = null;
     stopListening?.();
     if (subscription) getServices().sync.unsubscribe(subscription);
     subscription = null;
@@ -145,14 +226,27 @@ export const usePlayerStore = defineStore('player', () => {
   async function leave(): Promise<void> {
     // A zone's queue is left as it is: the zone plays on.
     const here = outputZone.value === null && loaded.value !== null && Boolean(audio?.src);
+    // The app's own queue is kept here.
+    if (local.value) persist();
+    const own = local.value !== null;
     stop();
-    if (here) await report();
+    if (here && !own) await report();
   }
 
   function onState(): void {
+    // The stream still names the queue of before the connection was lost.
+    if (local.value) return;
     const row = (subscription?.rows.get(0) as PlayQueueStateRow | undefined) ?? null;
+    if (awaited) {
+      if (row?.generation !== awaited.generation) return;
+      adopted(row);
+      return;
+    }
     const wasRemote = outputZone.value !== null;
     state.value = subscription?.total === 0 ? null : row;
+    keepCopy();
+    persist();
+    if (finishing.value) return;
     if (row?.output_zone_id) {
       remote(row);
       return;
@@ -161,7 +255,7 @@ export const usePlayerStore = defineStore('player', () => {
       // Playback came back to this device: load where the zone stopped, paused.
       loaded.value = null;
       intent.value = false;
-      if (audio) audio.src = '';
+      silence();
     }
     const entry = row?.current_entry_id ?? null;
     if (entry === null) {
@@ -207,13 +301,16 @@ export const usePlayerStore = defineStore('player', () => {
       return !known || known.expires - now() < RENEW_MS;
     });
     if (missing.length) {
-      const { data } = await api().POST('/api/v1/playback/urls', {
+      const { data, response } = await api().POST('/api/v1/playback/urls', {
         body: { entry_ids: missing },
       });
+      // No answer of the server itself: the app goes on with its own files.
+      if (support && response.status >= 500) throw new Error('unreachable');
       for (const item of data ?? []) {
         urls.set(item.entry_id, {
           url: item.url,
           expires: item.expires_at ? Date.parse(item.expires_at) : now(),
+          key: item.file_key ?? null,
         });
       }
     }
@@ -233,8 +330,13 @@ export const usePlayerStore = defineStore('player', () => {
       return;
     }
     const next = state.value?.next_entry_id;
-    const known = await signed(next ? [entry, next] : [entry]);
-    if (loaded.value !== entry) return;
+    const wanted = signed(next ? [entry, next] : [entry]);
+    const known = support ? await support.ask(wanted) : await wanted;
+    if (loaded.value !== entry || local.value) return;
+    if (!known) {
+      await goOn();
+      return;
+    }
     const url = known.get(entry)?.url ?? null;
     if (url === null) {
       // The server found no delivery: its transcode failed (spec: Formats the device cannot
@@ -244,8 +346,21 @@ export const usePlayerStore = defineStore('player', () => {
       await advance();
       return;
     }
+    // The same audio may be stored here (spec: playback, Playback on this device).
+    const key = known.get(entry)?.key;
+    const track = current.value?.id;
+    const own = support && key && track ? await support.fileUrl(track, key) : null;
+    if (loaded.value !== entry || local.value) return;
+    await startAudio(own ?? serverUrl(url), fromMs, own === null);
+  }
+
+  /** Put a file or a stream into the audio element, and play it if the user wants sound. */
+  async function startAudio(url: string, fromMs: number, stream: boolean): Promise<void> {
+    const element = attach();
     pendingSeek = fromMs > 0 ? fromMs : null;
-    element.src = serverUrl(url);
+    streaming = stream;
+    starved = silenced = false;
+    element.src = url;
     if (intent.value) await element.play().catch(() => undefined);
   }
 
@@ -255,18 +370,36 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function step(by: 1 | -1): Promise<void> {
+    if (local.value) {
+      await localStep(by);
+      return;
+    }
+    if (finishing.value) {
+      finishing.value = null;
+      // The new current entry is the next one.
+      if (loaded.value) await load(loaded.value, 0);
+      else audio?.pause();
+      return;
+    }
     if (outputZone.value) {
-      await api().POST('/api/v1/playback/skip', { body: { by, playing: playing.value } });
+      const skip = api().POST('/api/v1/playback/skip', { body: { by, playing: playing.value } });
+      await (support ? support.ask(skip) : skip);
       return;
     }
     // Where the current entry was left: it may complete a play (spec: personal-data).
-    const { data } = await api().POST('/api/v1/playback/skip', {
+    const skip = api().POST('/api/v1/playback/skip', {
       body: {
         by,
         playing: intent.value,
         position_ms: Math.round((audio?.currentTime ?? 0) * 1000),
       },
     });
+    const answer = support ? await support.ask(skip) : await skip;
+    if (support && (!answer || answer.response.status >= 500)) {
+      await skipAlone(by);
+      return;
+    }
+    const data = answer?.data;
     // At the end of the queue the server keeps the last entry and stops.
     if (by === 1 && data && data.current_entry_id === loaded.value) {
       intent.value = false;
@@ -276,8 +409,13 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function report(): Promise<void> {
-    if (!loaded.value) return;
-    await api().PUT('/api/v1/playback/state', {
+    if (local.value) {
+      persist();
+      return;
+    }
+    // After a takeover the server's row says first which track the entry is.
+    if (!loaded.value || awaited || finishing.value) return;
+    const sent = api().PUT('/api/v1/playback/state', {
       body: {
         current_entry_id: loaded.value,
         // Before the file is loaded, the position to resume at is still pending.
@@ -285,6 +423,7 @@ export const usePlayerStore = defineStore('player', () => {
         playing: intent.value,
       },
     });
+    await (support ? support.ask(sent) : sent);
   }
 
   // --- controls ---------------------------------------------------------------------------
@@ -296,11 +435,13 @@ export const usePlayerStore = defineStore('player', () => {
     }
     intent.value = true;
     const element = attach();
+    markUsed();
     if (loaded.value && problems.has(loaded.value)) {
       await advance();
       return;
     }
-    if (!element.src && loaded.value) await load(loaded.value, positionMs.value);
+    if (!element.src && loaded.value && local.value) await localLoad(positionMs.value);
+    else if (!element.src && loaded.value) await load(loaded.value, positionMs.value);
     else await element.play().catch(() => undefined);
     await report();
   }
@@ -339,6 +480,7 @@ export const usePlayerStore = defineStore('player', () => {
     }
     if (audio) audio.currentTime = ms / 1000;
     positionMs.value = ms;
+    changed = true;
     await report();
   }
 
@@ -351,6 +493,8 @@ export const usePlayerStore = defineStore('player', () => {
 
   /** Hand this device's queue to a zone, or take it back (null; spec: Output picker). */
   async function selectOutput(zoneId: string | null): Promise<boolean> {
+    // Without a connection the music plays on this computer.
+    if (local.value) return false;
     if (zoneId === null) intent.value = false;
     const { error, response } = await api().PUT('/api/v1/playback/output', {
       body: { zone_id: zoneId },
@@ -367,6 +511,13 @@ export const usePlayerStore = defineStore('player', () => {
   async function startQueue(body: Schemas['StartIn']): Promise<void> {
     attach();
     if (body.mode === undefined || body.mode === 'replace') intent.value = true;
+    if (local.value) {
+      await localStart(body);
+      return;
+    }
+    // The queue the server answers with is a new one.
+    awaited = null;
+    finishing.value = null;
     const { data } = await api().POST('/api/v1/playback/queue', { body });
     message.value = data?.shortened ? 'shortened' : null;
   }
@@ -379,15 +530,470 @@ export const usePlayerStore = defineStore('player', () => {
 
   async function playEntry(entry: string): Promise<void> {
     intent.value = true;
-    await api().PUT('/api/v1/playback/state', {
+    finishing.value = null;
+    if (local.value) {
+      await localPlay(entry);
+      return;
+    }
+    const sent = api().PUT('/api/v1/playback/state', {
       body: { current_entry_id: entry, position_ms: 0, playing: true },
     });
+    if (!support) {
+      await sent;
+      return;
+    }
+    const answer = await support.ask(sent);
+    if ((!answer || answer.response.status >= 500) && !outputZone.value) {
+      detach(false);
+      await localPlay(entry);
+      support.reattach();
+    }
   }
 
   async function removeEntry(entry: string): Promise<void> {
+    if (local.value) {
+      const wasCurrent = loaded.value === entry;
+      if (wasCurrent) leaveEntry();
+      change(removed(local.value, entry), true);
+      if (wasCurrent) await localLoad(0);
+      return;
+    }
     await api().DELETE('/api/v1/playback/queue/entries/{entry_id}', {
       params: { path: { entry_id: entry } },
     });
+  }
+
+  // --- offline content ---------------------------------------------------------------------
+
+  function silence(): void {
+    if (!audio) return;
+    silenced = true;
+    audio.src = '';
+  }
+
+  function useOffline(value: OfflineSupport | null): void {
+    support = value;
+    if (value) keepCopy();
+    else closeMirror();
+  }
+
+  function closeMirror(): void {
+    mirror?.close();
+    mirror = null;
+    mirrored = null;
+    copy = null;
+  }
+
+  /** While connected, keep the whole queue of the server (decision 9). */
+  function keepCopy(): void {
+    const generation = state.value?.generation ?? null;
+    if (!support || generation === mirrored) return;
+    closeMirror();
+    mirrored = generation;
+    if (generation === null) return;
+    mirror = mirrorRows(getServices().sync, 'playback.queue', { generation }, (rows) => {
+      const entries = rows as unknown as PlayQueueEntryRow[];
+      entries.sort((a, b) => a.position - b.position || Number(a.id) - Number(b.id));
+      copy = entries.slice(0, MAX_ENTRIES).map((row) => ({
+        id: row.id,
+        serverId: row.id,
+        track: row.track,
+      }));
+      persist();
+    });
+  }
+
+  /** The app's queue as it would start now: the copy, at what plays or is shown. */
+  function fromCopy(): LocalQueue | null {
+    const row = state.value;
+    if (!row?.current_entry_id || !row.current) return null;
+    const id = row.current_entry_id;
+    let entries = copy ?? [];
+    let index = entries.findIndex((entry) => entry.serverId === id);
+    if (index < 0) {
+      // The copy is not there yet: only the current entry is known.
+      entries = [{ id, serverId: id, track: row.current }];
+      index = 0;
+    }
+    const here = row.output_zone_id === null && loaded.value === id && Boolean(audio?.src);
+    return {
+      ...emptyQueue(),
+      entries,
+      current: index,
+      positionMs: here ? positionMs.value : row.position_ms,
+    };
+  }
+
+  function persist(): void {
+    if (!support) return;
+    savedAt = now();
+    if (local.value) support.save({ ...local.value, positionMs: positionMs.value });
+    else if (copy && !awaited) {
+      const queue = fromCopy();
+      if (queue) support.save(queue);
+    }
+  }
+
+  function change(queue: LocalQueue, edited = false): void {
+    local.value = queue;
+    changed = true;
+    if (edited) takeOver = true;
+    persist();
+  }
+
+  function markUsed(): void {
+    if (local.value && !local.value.used) change({ ...local.value, used: true });
+  }
+
+  /**
+   * Go on with the app's own queue. `offline`: the offline mode was entered; else a single
+   * request got no answer. `kept` is what an earlier run of the app stored.
+   */
+  function detach(offline: boolean, kept: LocalQueue | null = null): void {
+    takeOver ||= offline;
+    if (local.value) return;
+    const zone = outputZone.value;
+    const queue = (awaited ? handedOver() : fromCopy()) ?? kept ?? emptyQueue();
+    const entry = currentEntry(queue);
+    const playsOn = !zone && entry !== null && entry.id === loaded.value;
+    local.value = { ...queue, used: queue.used || (playsOn && intent.value) };
+    awaited = null;
+    finishing.value = null;
+    lostEntry = playsOn ? entry.serverId : null;
+    if (playsOn) {
+      persist();
+      // A stream that still has data plays on.
+      if (streaming && starved) void fromStored();
+      return;
+    }
+    // Nothing of it plays here: a zone's queue is shown, or a queue is restored.
+    intent.value = false;
+    playing.value = false;
+    loaded.value = null;
+    silence();
+    void localLoad(queue.positionMs);
+  }
+
+  /** Lost again before the server's queue was seen: the one just handed over. */
+  function handedOver(): LocalQueue | null {
+    if (!handed || handed.current === null) return handed;
+    const entries = [...handed.entries];
+    const id = loaded.value;
+    if (id) entries[handed.current] = { ...entries[handed.current]!, id, serverId: id };
+    return { ...handed, entries, positionMs: positionMs.value, used: false };
+  }
+
+  /** At a start of the app: the queue it kept, paused. */
+  function restore(queue: LocalQueue, offline: boolean): void {
+    attach();
+    takeOver = true;
+    if (local.value) return;
+    local.value = queue;
+    intent.value = false;
+    if (!offline) lostEntry = null;
+    void localLoad(queue.positionMs);
+  }
+
+  /** The stored file of the current track takes over from the stream. */
+  async function fromStored(): Promise<void> {
+    const queue = local.value;
+    const entry = queue && currentEntry(queue);
+    if (!entry || !support || !streaming) return;
+    streaming = false;
+    const at = positionMs.value;
+    const url = await support.fileUrl(entry.track.id);
+    if (loaded.value !== entry.id) return;
+    if (url) await startAudio(url, at, false);
+    else {
+      problems.set(entry.id, 'notStored');
+      if (intent.value) await localStep(1);
+    }
+  }
+
+  /** Load the current entry of the app's queue from its file. */
+  async function localLoad(fromMs: number): Promise<void> {
+    const queue = local.value;
+    const entry = queue && currentEntry(queue);
+    const element = attach();
+    if (!entry || !support) {
+      loaded.value = null;
+      element.pause();
+      return;
+    }
+    loaded.value = entry.id;
+    positionMs.value = fromMs;
+    durationMs.value = entry.track.duration_ms;
+    updateMetadata();
+    const url = await support.fileUrl(entry.track.id);
+    if (loaded.value !== entry.id || !local.value) return;
+    if (url === null) {
+      problems.set(entry.id, 'notStored');
+      element.pause();
+      if (intent.value) await localStep(1);
+      return;
+    }
+    problems.delete(entry.id);
+    await startAudio(url, fromMs, false);
+  }
+
+  /** The current entry is left: it may have been played (spec: personal-data). */
+  function leaveEntry(): void {
+    countIfPlayed(true);
+    lostEntry = null;
+  }
+
+  async function localStep(by: 1 | -1): Promise<void> {
+    if (!local.value || !support) return;
+    const stored = await support.stored();
+    const queue = local.value;
+    if (!queue) return;
+    const { index, skipped } = neighbour(queue, by, stored);
+    for (const id of skipped) problems.set(id, 'notStored');
+    if (index === null) {
+      // At the end of the queue the last entry stays and playback stops.
+      if (by > 0) {
+        leaveEntry();
+        intent.value = false;
+        audio?.pause();
+        if (audio) audio.currentTime = 0;
+      }
+      return;
+    }
+    leaveEntry();
+    change({ ...queue, current: index, positionMs: 0, counted: false });
+    await localLoad(0);
+  }
+
+  /**
+   * A skip got no answer: the app carries it out itself if it has the file it leads to
+   * (decision 9).
+   */
+  async function skipAlone(by: 1 | -1): Promise<void> {
+    if (local.value) {
+      await localStep(by);
+      return;
+    }
+    const queue = fromCopy();
+    if (!support || !queue) return;
+    if (neighbour(queue, by, await support.stored()).index === null) return;
+    detach(false);
+    await localStep(by);
+    support.reattach();
+  }
+
+  /** The stream of the current entry could not be had at all. */
+  async function goOn(): Promise<void> {
+    detach(false);
+    await localLoad(positionMs.value);
+    support?.reattach();
+  }
+
+  async function localPlay(id: string): Promise<void> {
+    // Asked first: the queue may change or be handed back meanwhile.
+    const stored = await support?.stored();
+    const queue = local.value;
+    const index = queue?.entries.findIndex((entry) => entry.id === id) ?? -1;
+    if (!queue || index < 0) return;
+    message.value = stored?.has(queue.entries[index]!.track.id) ? null : 'notStored';
+    if (queue.current !== index) leaveEntry();
+    change({ ...queue, current: index, positionMs: 0, counted: false, used: true });
+    await localLoad(0);
+  }
+
+  async function localStart(body: Schemas['StartIn']): Promise<void> {
+    if (!support) return;
+    const tracks = await support.tracks(
+      body.ids ? { ids: body.ids } : { rule: body.rule as PlayRule },
+    );
+    const stored = await support.stored();
+    const queue = local.value;
+    if (!queue) return;
+    // What the user chose to start with, if it is not here: say so.
+    const first = body.start ?? body.ids?.[0];
+    const missing =
+      !tracks.some((track) => stored.has(track.id)) ||
+      (first !== undefined && first !== null && !stored.has(first));
+    if (!tracks.length) {
+      message.value = 'notStored';
+      return;
+    }
+    message.value = missing ? 'notStored' : tracks.length > MAX_ENTRIES ? 'shortened' : null;
+    if (body.mode === 'next' || body.mode === 'append') {
+      change(inserted(queue, body.mode, tracks), true);
+      if (queue.current === null) await localLoad(0);
+      return;
+    }
+    leaveEntry();
+    change(replaced(tracks, body.start), true);
+    await localLoad(0);
+  }
+
+  function countIfPlayed(leaving = false): void {
+    const queue = local.value;
+    const entry = queue && currentEntry(queue);
+    // While the queue is on its way the server counts it after its arrival.
+    if (!queue || !entry || queue.counted || (handing && !leaving)) return;
+    if (entry.id !== loaded.value || positionMs.value < countsAfter(entry.track.duration_ms)) {
+      return;
+    }
+    support?.counted({
+      track: entry.track,
+      entryId: entry.serverId !== null && entry.serverId === lostEntry ? lostEntry : null,
+      playedAt: new Date(now()),
+    });
+    local.value = { ...queue, counted: true };
+    persist();
+  }
+
+  /** The audio reports an error. */
+  async function failed(): Promise<void> {
+    // Emptied on purpose: the element reports that as an error too.
+    if (support && silenced) return;
+    if (local.value) {
+      starved = true;
+      if (streaming) await fromStored();
+      else {
+        if (loaded.value) problems.set(loaded.value, 'missing');
+        await advance();
+      }
+      return;
+    }
+    const entry = loaded.value;
+    if (support) {
+      starved = true;
+      // Without a connection the app's own queue takes over.
+      if (await support.connectionLost()) return;
+      if (loaded.value !== entry || local.value) return;
+    }
+    if (entry) problems.set(entry, 'missing');
+    await advance();
+  }
+
+  /**
+   * The connection is there again: hand the queue back (spec: offline, Return to the server).
+   * False while the server has not taken it.
+   */
+  async function rejoin(): Promise<boolean> {
+    const queue = local.value;
+    if (!queue) return true;
+    if (handing || !support) return false;
+    const entry = currentEntry(queue);
+    if (!takeOver && entry?.serverId) {
+      // A short outage: the server's queue is still the same.
+      const sent = api().PUT('/api/v1/playback/state', {
+        body: {
+          current_entry_id: entry.serverId,
+          position_ms: Math.round(positionMs.value),
+          playing: intent.value,
+          counted: queue.counted,
+        },
+      });
+      const answer = await support.ask(sent);
+      if (answer?.response.ok) {
+        handedBack(queue);
+        local.value = null;
+        onState();
+        return true;
+      }
+      // A refusal that stays, such as an entry that is gone: hand over the whole queue.
+      if (!answer || !refusedForGood(answer.response.status)) return false;
+    } else if (!queue.used) {
+      // Nothing was played: the server's queue stays as it is.
+      handedBack(queue);
+      local.value = null;
+      takeOver = false;
+      if (state.value?.current_entry_id !== loaded.value) loaded.value = null;
+      onState();
+      return true;
+    }
+    return handOver();
+  }
+
+  /** The server will never take the app's queue: it is given up for the server's. */
+  function giveUp(queue: LocalQueue): void {
+    handedBack(queue);
+    local.value = null;
+    takeOver = false;
+    lostEntry = null;
+    const row = subscription?.rows.get(0) as PlayQueueStateRow | undefined;
+    if (row?.current_entry_id !== loaded.value) {
+      intent.value = false;
+      playing.value = false;
+      loaded.value = null;
+      silence();
+    }
+    onState();
+  }
+
+  /** The server has the queue again: a later start must not send it once more. */
+  function handedBack(queue: LocalQueue): void {
+    support?.save({ ...queue, positionMs: positionMs.value, used: false });
+  }
+
+  async function handOver(): Promise<boolean> {
+    let answer: Schemas['TakeoverOut'] | undefined;
+    do {
+      const queue = local.value;
+      if (!queue || !support) return false;
+      changed = false;
+      handing = true;
+      const sent = api().POST('/api/v1/playback/queue/takeover', {
+        body: {
+          track_ids: queue.entries.map((entry) => entry.track.id),
+          current: queue.current,
+          position_ms: queue.current === null ? 0 : Math.round(positionMs.value),
+          playing: intent.value,
+          counted: queue.counted,
+        },
+      });
+      const result = await support.ask(sent);
+      handing = false;
+      answer = result?.data;
+      if (!answer) {
+        if (!result || !refusedForGood(result.response.status)) return false;
+        giveUp(queue);
+        return true;
+      }
+    } while (changed);
+    const track = current.value?.id ?? null;
+    handed = local.value;
+    handedBack(handed!);
+    local.value = null;
+    takeOver = false;
+    lostEntry = null;
+    awaited = { generation: answer.generation, track };
+    loaded.value = answer.current_entry_id;
+    // The stream may have answered already.
+    onState();
+    return true;
+  }
+
+  /** The first row of the queue the server took over: the audio is not touched. */
+  function adopted(row: PlayQueueStateRow): void {
+    const track = awaited!.track;
+    const played = handed?.entries[handed.current ?? -1]?.track ?? null;
+    awaited = null;
+    state.value = row;
+    loaded.value = row.current_entry_id;
+    keepCopy();
+    if ((row.current?.id ?? null) === track) {
+      void report();
+      return;
+    }
+    // The track that plays is gone from the library.
+    if (audio && !audio.paused) finishing.value = played;
+    else if (row.current_entry_id) void load(row.current_entry_id, 0);
+  }
+
+  /** For the list of the app's queue: which tracks have a file. */
+  function storedTracks(): Promise<Set<string>> {
+    return support?.stored() ?? Promise.resolve(new Set());
+  }
+
+  /** The file the audio is read from, which must not be removed. */
+  function playingFile(): string | null {
+    const source = silenced ? '' : (audio?.src ?? '');
+    return source && !streaming ? source.slice(source.lastIndexOf('/') + 1) : null;
   }
 
   // --- operating system ----------------------------------------------------------------
@@ -443,5 +1049,12 @@ export const usePlayerStore = defineStore('player', () => {
     playEntry,
     removeEntry,
     selectOutput,
+    local,
+    useOffline,
+    detach,
+    restore,
+    rejoin,
+    playingFile,
+    storedTracks,
   };
 });

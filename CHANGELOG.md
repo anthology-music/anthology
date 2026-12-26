@@ -8,6 +8,10 @@ All notable changes to Anthology are listed here. The format follows
 
 ### Added
 
+- **Offline listening in the desktop app:** mark albums and playlists to keep them on this computer and play them without a connection to your server.
+  - The app downloads in the background, goes on after interruptions, keeps the copies current and shows the state of every mark; you set the quality and a space limit per device, and at least 5 GB of the disk stay free.
+  - Without a connection it shows your offline content, with search and its own queue; when the server is back, the music plays on, the queue replaces the one on the server, and your plays and favorites are added with their times.
+  - The web client offers no offline use.
 - **Desktop app** for Linux (`.deb`, `.rpm`), Windows (installer for one user) and macOS (Intel and Apple processors), with the packages and their checksums on the release page; they are not signed with a paid certificate, so Windows and macOS warn.
   - You enter the address of your server; the app prefers HTTPS, trusts the certificates your system trusts and asks before it connects without encryption. The sign-in is kept in the system's credential store.
   - Closing the window while music plays on this computer keeps it playing; a tray icon offers show, play or pause, next and quit, and starting the app again shows its window.

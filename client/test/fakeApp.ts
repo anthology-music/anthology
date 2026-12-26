@@ -31,17 +31,31 @@ export interface Network {
   routes: Record<string, Handler>;
   /** Origins that do not answer at all. */
   down: Set<string>;
+  /** Origins that accept a request and never answer it. */
+  silent: Set<string>;
   requests: string[];
   sockets: FakeSocket[];
 }
 
 export function network(routes: Record<string, Handler> = {}): Network {
-  const net: Network = { routes, down: new Set(), requests: [], sockets: [] };
+  const net: Network = {
+    routes,
+    down: new Set(),
+    silent: new Set(),
+    requests: [],
+    sockets: [],
+  };
   vi.stubGlobal('fetch', async (input: Request | string, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init);
     const url = new URL(request.url);
     net.requests.push(`${request.method} ${request.url}`);
     if (net.down.has(url.origin)) throw new TypeError('Failed to fetch');
+    if (net.silent.has(url.origin)) {
+      const signal = init?.signal ?? request.signal;
+      return new Promise<Response>((_resolve, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason)),
+      );
+    }
     const handler = net.routes[`${request.method} ${url.origin}${url.pathname}`];
     return handler ? handler(request) : json({ detail: 'not_found' }, 404);
   });

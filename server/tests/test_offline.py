@@ -448,6 +448,7 @@ async def test_originals_are_ready_with_a_signed_address(
     assert four.status_code == 422
 
 
+@pytest.mark.scenario("offline > Offline quality > Different offline quality")
 async def test_a_transcode_is_preparing_until_it_is_complete(
     app: FastAPI, client: AsyncClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

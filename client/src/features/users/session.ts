@@ -30,6 +30,15 @@ export interface SessionState {
   deviceId: string | null;
 }
 
+/** The answer to a renewal, or null without one. */
+export type RenewalAnswer = { response: Response; data?: TokenResponse } | null;
+
+/**
+ * Stands around every renewal: it may answer null without sending, which counts as an
+ * unreachable server, and it sees how long the request takes and what it answers.
+ */
+export type RenewalWatch = (send: () => Promise<RenewalAnswer>) => Promise<RenewalAnswer>;
+
 type Listener = (state: SessionState) => void;
 type TokenListener = (accessToken: string) => void;
 
@@ -51,6 +60,8 @@ export class AuthSession {
   private listeners = new Set<Listener>();
   private tokenListeners = new Set<TokenListener>();
   readonly state: SessionState = { user: null, deviceId: null };
+  /** Set by an app that keeps offline content; a token that arrives late is still stored. */
+  aroundRefresh: RenewalWatch | null = null;
   private readonly client;
 
   constructor(
@@ -70,6 +81,11 @@ export class AuthSession {
 
   get signedIn(): boolean {
     return this.state.user !== null;
+  }
+
+  /** A sign-in is stored, whether or not the server has confirmed it yet. */
+  get stored(): boolean {
+    return this.storage.get(REFRESH_TOKEN) !== null;
   }
 
   onChange(listener: Listener): () => void {
@@ -189,9 +205,11 @@ export class AuthSession {
       throw new AuthError('signed_out');
     }
     const generation = this.generation;
-    const answer = await this.reach(
-      this.client.POST('/api/v1/auth/refresh', { body: { refresh_token: refreshToken } }),
-    ).catch(() => null);
+    const send = () =>
+      this.reach(
+        this.client.POST('/api/v1/auth/refresh', { body: { refresh_token: refreshToken } }),
+      ).catch(() => null);
+    const answer = await (this.aroundRefresh ? this.aroundRefresh(send) : send());
     this.expect(generation);
     if (answer?.data) {
       // The refresh ends only when the new token is stored: losing it would sign out.

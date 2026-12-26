@@ -11,6 +11,9 @@ export interface Row {
 
 export type RowSource = 'cache' | 'server';
 
+/** What the server sent, for a copy that is kept by row ID (`sync/mirror.ts`). */
+export type Applied = { rows: Row[] } | { upsert: Row } | { remove: string } | { reset: true };
+
 /** How long to wait before re-requesting the window after order-changing deltas. */
 export const REFRESH_DEBOUNCE_MS = 100;
 
@@ -35,6 +38,7 @@ export class Subscription {
   private active = false;
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly listeners = new Set<() => void>();
+  private readonly appliers = new Set<(applied: Applied) => void>();
   private closed = false;
 
   constructor(
@@ -49,6 +53,11 @@ export class Subscription {
   onChange(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  onApply(listener: (applied: Applied) => void): () => void {
+    this.appliers.add(listener);
+    return () => this.appliers.delete(listener);
   }
 
   /** Show cached data first; the server's answer replaces it. */
@@ -111,6 +120,7 @@ export class Subscription {
       case 'resync':
         this.rows.clear();
         void this.cache?.clear(this.cacheKey);
+        this.apply({ reset: true });
         this.emit();
         break;
       default:
@@ -136,6 +146,7 @@ export class Subscription {
     if (this.refreshTimer) clearTimeout(this.refreshTimer);
     if (this.active) this.connection.send({ type: 'unsubscribe', sub: this.id });
     this.listeners.clear();
+    this.appliers.clear();
   }
 
   private meta(message: SnapshotMeta): void {
@@ -160,6 +171,7 @@ export class Subscription {
     const { chunk, start, rows } = message.data;
     this.connection.send({ type: 'ack', sub: this.id, data: { chunk } });
     rows.forEach((row, index) => this.rows.set(start + index, row as Row));
+    this.apply({ rows: rows as Row[] });
     void this.cache?.putRows(
       this.cacheKey,
       start,
@@ -183,6 +195,8 @@ export class Subscription {
     } else {
       void this.cache?.putSeq(this.cacheKey, this.seq);
     }
+    if (op === 'upsert' && row) this.apply({ upsert: row as Row });
+    else if (op === 'remove') this.apply({ remove: id });
     const position = this.positionOf(id);
     const loaded = position !== undefined ? this.rows.get(position) : undefined;
     const sameKey = loaded !== undefined && JSON.stringify(loaded.key) === JSON.stringify(key);
@@ -207,6 +221,10 @@ export class Subscription {
       const [start, end] = this.window;
       this.setWindow(start, end);
     }, REFRESH_DEBOUNCE_MS);
+  }
+
+  private apply(applied: Applied): void {
+    for (const listener of this.appliers) listener(applied);
   }
 
   private emit(): void {

@@ -1,0 +1,16 @@
+[
+  { "text": "Müller", "words": ["mueller"] },
+  { "text": "MÜLLER", "words": ["mueller"] },
+  { "text": "Mueller", "words": ["mueller"] },
+  { "text": "Mu\u0308ller", "words": ["muller"] },
+  { "text": "Öhler Über Äpfel", "words": ["oehler", "ueber", "aepfel"] },
+  { "text": "Straße STRAẞE", "words": ["strasse", "strasse"] },
+  { "text": "Dvořák", "words": ["dvorak"] },
+  { "text": "Beyoncé – Déjà-vu (Live)", "words": ["beyonce", "deja", "vu", "live"] },
+  { "text": "AC/DC: T.N.T.", "words": ["ac", "dc", "t", "n", "t"] },
+  { "text": "Marsch Nr. 2, op. 10", "words": ["marsch", "nr", "2", "op", "10"] },
+  { "text": "  ", "words": [] },
+  { "text": "ﬁne Ⅻ", "words": ["fine", "xii"] },
+  { "text": "Ørsted Łódź", "words": ["rsted", "odz"] },
+  { "text": "東京 Tokyo", "words": ["tokyo"] }
+]
