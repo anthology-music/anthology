@@ -76,7 +76,7 @@ mod plugin {
     };
 
     use base64::{engine::general_purpose::STANDARD, Engine};
-    use minisign::KeyPair;
+    use minisign::{KeyAlgorithm, KeyPair};
     use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
 
     use super::*;
@@ -91,7 +91,8 @@ mod plugin {
 
     impl Key {
         fn new() -> Self {
-            Self(KeyPair::generate_unencrypted_keypair().unwrap())
+            // What Tauri's CLI signs with and the updater reads.
+            Self(KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).unwrap())
         }
 
         /// As `tauri signer generate` writes the `.pub` file.
