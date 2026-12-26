@@ -17,8 +17,8 @@ export const useOfflineState = defineStore('offlineState', {
     available: false,
     /** The account shown has offline content on this computer. */
     content: false,
-    /** Plays that no account has sent yet. */
-    unsent: 0,
+    /** Plays and changes of favorites that were not sent yet, of all accounts. */
+    unsent: { plays: 0, favorites: 0 },
     /** The marks of the account on this device by `<type>:<id>`, once they are known. */
     marked: null as string[] | null,
     /** What the index says about each mark. */

@@ -272,6 +272,7 @@ export const useOffline = defineStore('offlineController', () => {
           favorite: on,
           changed_at: new Date().toISOString(),
         });
+        await countUnsent();
       },
     });
   }
@@ -436,7 +437,7 @@ export const useOffline = defineStore('offlineController', () => {
     return flushed;
   }
 
-  /** The plays of every account that has used offline content here: an outbox outlives it. */
+  /** What is left of every account that has used offline content here: an outbox outlives it. */
   async function countUnsent(): Promise<void> {
     if (!index || !outbox) return;
     const accounts = new Set<string>(profile ? [profile.id] : []);
@@ -445,11 +446,13 @@ export const useOffline = defineStore('offlineController', () => {
     for (const user of await orElse(index.queues.toCollection().primaryKeys(), [])) {
       accounts.add(user);
     }
-    let plays = 0;
+    const unsent = { plays: 0, favorites: 0 };
     for (const user of accounts) {
-      plays += (await outbox.read(user).catch(() => null))?.plays.length ?? 0;
+      const data = await outbox.read(user).catch(() => null);
+      unsent.plays += data?.plays.length ?? 0;
+      unsent.favorites += Object.keys(data?.favorites ?? {}).length;
     }
-    state.unsent = plays;
+    state.unsent = unsent;
   }
 
   /** The server has not taken what was sent: try again. */

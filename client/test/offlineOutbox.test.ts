@@ -293,6 +293,8 @@ describe('favorites without a connection', () => {
 
     await useFavoritesStore().toggle('release', 'polarnacht');
     expect(marked()).toBe(true);
+    // What leaving the server would lose is known without a restart.
+    await vi.waitFor(() => expect(useOfflineState().unsent).toEqual({ plays: 0, favorites: 1 }));
 
     await cleanUp({ keep: true });
     fakeTimers();
@@ -314,6 +316,7 @@ describe('favorites without a connection', () => {
       },
     ]);
     await vi.waitFor(() => expect(native.offline.outboxes.has(ME)).toBe(false));
+    await vi.waitFor(() => expect(useOfflineState().unsent.favorites).toBe(0));
     expect(restarted.sent(CHANGES)[0]!.now).toEqual(expect.any(String));
   });
 

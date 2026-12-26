@@ -1788,6 +1788,8 @@ export default {
       content: 'Die Offline-Inhalte dieses Computers ({size}) werden entfernt.',
       plays:
         'Eine noch nicht übertragene Wiedergabe geht verloren. | {n} noch nicht übertragene Wiedergaben gehen verloren.',
+      favorites:
+        'Eine noch nicht übertragene Änderung an Favoriten geht verloren. | {n} noch nicht übertragene Änderungen an Favoriten gehen verloren.',
       confirm: 'Entfernen und Server wechseln',
     },
     logout: {

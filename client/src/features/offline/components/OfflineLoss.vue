@@ -8,6 +8,10 @@
       <q-icon name="warning" aria-hidden="true" />
       {{ t('offline.leaving.plays', loss.plays) }}
     </p>
+    <p v-if="loss.favorites">
+      <q-icon name="warning" aria-hidden="true" />
+      {{ t('offline.leaving.favorites', loss.favorites) }}
+    </p>
   </div>
 </template>
 

@@ -53,4 +53,4 @@ Ist der Server wieder da, verschwindet der Hinweis. Die Musik läuft weiter, und
 
 ## Mehrere Konten, Server wechseln
 
-Jedes Konto sieht nur seine eigenen Offline-Inhalte; eine Datei, die zwei Konten brauchen, wird einmal gespeichert. [Wechselst du den Server](./desktop-app#mit-deinem-server-verbinden), werden alle Offline-Inhalte des bisherigen entfernt, und noch nicht übertragene Wiedergaben gehen verloren. Die App sagt vor der Bestätigung, wie viel das ist.
+Jedes Konto sieht nur seine eigenen Offline-Inhalte; eine Datei, die zwei Konten brauchen, wird einmal gespeichert. [Wechselst du den Server](./desktop-app#mit-deinem-server-verbinden), werden alle Offline-Inhalte des bisherigen entfernt, und noch nicht übertragene Wiedergaben und Änderungen an Favoriten gehen verloren. Die App sagt vor der Bestätigung, wie viel das ist.

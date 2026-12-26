@@ -53,4 +53,4 @@ When the server is back, the notice disappears. The music plays on, and the queu
 
 ## Several accounts, changing the server
 
-Each account sees only its own offline content; a file that two accounts need is stored once. If you [change the server](./desktop-app#connect-to-your-server), all offline content of the previous server is removed, and plays that were not sent yet are lost. The app says how much before you confirm.
+Each account sees only its own offline content; a file that two accounts need is stored once. If you [change the server](./desktop-app#connect-to-your-server), all offline content of the previous server is removed, and plays and changes to favorites that were not sent yet are lost. The app says how much before you confirm.

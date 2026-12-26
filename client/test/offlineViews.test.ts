@@ -617,10 +617,14 @@ describe('changing the server', () => {
   const NEW = 'https://new.example.org';
 
   // @scenario client-apps > Changing the server > Offline content would be lost
+  // @scenario client-apps > Changing the server > Unsent plays and favorites would be lost
   it('names what will be removed and changes only after the confirmation', async () => {
     const native = signedIn();
     await stored(native);
-    await native.offline.setOutbox(ME, { plays: [{ id: 'p' }], favorites: {} });
+    await native.offline.setOutbox(ME, {
+      plays: [{ id: 'p' }],
+      favorites: { 'track:a': {}, 'track:b': {} },
+    });
     native.checks.set('new.example.org', {
       outcome: 'ok',
       url: NEW,
@@ -628,7 +632,7 @@ describe('changing the server', () => {
     } as never);
     // Down, so that the outbox is not sent before.
     const found = await world({ native, path: '/', down: true });
-    await vi.waitFor(() => expect(useOfflineState().unsent).toBe(1));
+    await vi.waitFor(() => expect(useOfflineState().unsent).toEqual({ plays: 1, favorites: 2 }));
     await found.app.router.push('/server');
     await flushPromises();
     const input = found.app.wrapper.find('form.server-form input');
@@ -638,6 +642,9 @@ describe('changing the server', () => {
     await vi.waitFor(() => expect(found.find('offline-loss').exists()).toBe(true));
     expect(found.find('offline-loss').text()).toContain('300 B');
     expect(found.find('offline-loss').text()).toContain('Eine noch nicht übertragene Wiedergabe');
+    expect(found.find('offline-loss').text()).toContain(
+      '2 noch nicht übertragene Änderungen an Favoriten',
+    );
     expect(native.server?.url).toBe(SERVER);
     expect(native.offline.complete.size).toBe(3);
 

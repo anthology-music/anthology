@@ -1766,6 +1766,8 @@ const en: typeof de = {
     leaving: {
       content: 'The offline content of this computer ({size}) is removed.',
       plays: 'One play that was not sent yet is lost. | {n} plays that were not sent yet are lost.',
+      favorites:
+        'One change to favorites that was not sent yet is lost. | {n} changes to favorites that were not sent yet are lost.',
       confirm: 'Remove and change server',
     },
     logout: {
