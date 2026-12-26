@@ -216,11 +216,30 @@ function find(css: string): Promise<WebElement> {
   });
 }
 
+/**
+ * Scroll to the element and wait until it stays in its place: sections that load later push it
+ * away, and WebDriver would click where it was.
+ */
+async function standing(css: string, element: WebElement): Promise<void> {
+  let before: string | undefined;
+  await until(`"${css}" stands still`, async () => {
+    // To the middle: WebDriver scrolls only until the element shows, behind the player bar.
+    const place = await driver!.executeScript<string>(
+      `arguments[0].scrollIntoView({ block: 'center' });
+       const { x, y } = arguments[0].getBoundingClientRect();
+       return [x, y, arguments[0].offsetTop, document.documentElement.scrollHeight].join();`,
+      element,
+    );
+    if (place === before) return true;
+    before = place;
+    return undefined;
+  });
+}
+
 async function click(css: string): Promise<void> {
   await until(`"${css}" is clicked`, async () => {
     const element = await find(css);
-    // To the middle: WebDriver scrolls only until the element shows, behind the player bar.
-    await driver!.executeScript('arguments[0].scrollIntoView({ block: "center" })', element);
+    await standing(css, element);
     await element.click();
     return true;
   });
