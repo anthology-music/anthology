@@ -6,9 +6,11 @@ import 'fake-indexeddb/auto';
 
 import { flushPromises } from '@vue/test-utils';
 import Dexie from 'dexie';
+import { QDialog } from 'quasar';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import ConnectApp from '@/features/client-apps/components/ConnectApp.vue';
+import ConnectDialog from '@/features/client-apps/components/ConnectDialog.vue';
 import { CONNECTED_MARKER } from '@/features/client-apps/connect';
 import { setServices } from '@/services';
 
@@ -79,6 +81,13 @@ const connected = (app: App) => vi.waitFor(() => expect(app.reload).toHaveBeenCa
 const redemptions = (requests: string[]) =>
   requests.filter((request) => request.includes('/auth/codes/redeem'));
 
+/** Whether the question and the result are open. */
+const openDialogs = (app: App) =>
+  app.wrapper
+    .findComponent(ConnectDialog)
+    .findAllComponents(QDialog)
+    .map((dialog) => dialog.props('modelValue'));
+
 /** The app's next start, as the reload does it. */
 async function reloaded(native: FakeNative): Promise<App> {
   document.body.innerHTML = '';
@@ -137,6 +146,25 @@ describe('a new app', () => {
     expect(inBody('connect-dialog')).toBeNull();
     // Said once: the next reload says nothing.
     expect(sessionStorage.getItem(CONNECTED_MARKER)).toBeNull();
+  });
+
+  it('keeps the question and the result open while the app goes to its first page', async () => {
+    const native = fakeNative();
+    native.link = { server: NEW, code: CODE };
+    native.checks.set(NEW, checked(NEW));
+    network(serving(NEW));
+    const app = await startApp(native);
+
+    await app.wrapper.vm.$router.push({ path: '/server', query: { later: '1' } });
+    await flushPromises();
+    expect(openDialogs(app)).toEqual([true, false]);
+
+    await click('connect-confirm');
+    await connected(app);
+    const next = await reloaded(native);
+    await next.wrapper.vm.$router.push('/settings');
+    await flushPromises();
+    expect(openDialogs(next)).toEqual([false, true]);
   });
 
   it('takes a link that arrives while it runs, and offers cancelling first', async () => {

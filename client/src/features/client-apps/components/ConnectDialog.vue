@@ -1,7 +1,10 @@
 <template>
+  <!-- Both stay when the route changes: right after a start, the app is still on its way to the
+       first page, which would close them unseen. -->
   <q-dialog
     :model-value="link !== null"
     :persistent="busy || interrupted"
+    no-route-dismiss
     @update:model-value="close"
   >
     <q-card class="connect-dialog" data-testid="connect-dialog">
@@ -53,7 +56,11 @@
     </q-card>
   </q-dialog>
 
-  <q-dialog :model-value="signedInAs !== null" @update:model-value="signedInAs = null">
+  <q-dialog
+    :model-value="signedInAs !== null"
+    no-route-dismiss
+    @update:model-value="signedInAs = null"
+  >
     <q-card class="connect-dialog" data-testid="connect-done">
       <q-card-section>
         <p role="status">{{ t('connect.signedInAs', { name: signedInAs }) }}</p>
