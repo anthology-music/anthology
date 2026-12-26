@@ -1,5 +1,6 @@
 """Server configuration from environment variables with the prefix ``ANTHOLOGY_``."""
 
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -48,6 +49,13 @@ class Settings(BaseSettings):
     # and the commit.
     build_version: str = ""
     build_commit: str = ""
+    # The apps the server offers (spec: client-apps; change app-delivery). Files provided by hand
+    # lie in ``apps_dir`` (default <data_dir>/apps), which the server only reads; switching
+    # ``apps_download`` off stops the server from fetching packages from the project's release.
+    apps_dir: Path | None = None
+    apps_download: bool = True
+    # PEM file with the certificate of the operator's own authority, offered for download.
+    tls_ca_file: Path | None = None
     # Where LICENSE and THIRD_PARTY_LICENSES.md are (default: the image's /app/licenses, else
     # the repository root).
     licenses_dir: Path | None = None
@@ -165,6 +173,22 @@ class Settings(BaseSettings):
         if self.llm_daily_requests < 0:
             raise ValueError("ANTHOLOGY_LLM_DAILY_REQUESTS must not be negative")
         return self
+
+    @field_validator("apps_dir", "tls_ca_file", mode="before")
+    @classmethod
+    def _empty_is_unset(cls, value):
+        return None if value == "" else value
+
+    @property
+    def release_version(self) -> str:
+        """The release this build is, without the ``v`` of its tag (``0.2.0-rc.1``); empty for
+        every other build (``edge`` images of ``main``, a source tree)."""
+        match = re.fullmatch(r"v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)", self.build_version)
+        return match[1] if match else ""
+
+    @property
+    def apps_path(self) -> Path:
+        return self.apps_dir or self.data_dir / "apps"
 
     @field_validator("time_zone")
     @classmethod

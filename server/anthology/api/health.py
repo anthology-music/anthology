@@ -19,7 +19,10 @@ router = APIRouter(tags=["operations"])
 
 class Health(BaseModel):
     status: str
+    # For a release build, the release as in its tag (``0.2.0-rc.1``, not ``0.2.0rc1``).
     version: str
+    # False: this build is no release, so there are no packages of the apps for it.
+    release: bool
 
 
 class Readiness(BaseModel):
@@ -31,8 +34,9 @@ class Readiness(BaseModel):
 
 
 @router.get("/health")
-async def health() -> Health:
-    return Health(status="ok", version=__version__)
+async def health(request: Request) -> Health:
+    release = request.app.state.settings.release_version
+    return Health(status="ok", version=release or __version__, release=bool(release))
 
 
 @router.get("/ready", responses={503: {"model": Readiness}})

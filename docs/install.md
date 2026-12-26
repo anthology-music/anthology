@@ -58,7 +58,8 @@ docker compose up -d
 | `anthology-imports` | `/data/imports` | incoming files (sources, CD, uploads) | optional |
 | `anthology-video` | `/data/video` | videos | yes |
 | `anthology-plugins` | `/data/plugins` (server, read-only) | publisher plugins | no (install again) |
-| `anthology-cache` | `/data/cache` | transcodes, tagged copies, thumbnails – can be deleted | no |
+| a host folder, optional | `/data/apps` (server, read-only) | packages of the apps put by hand | no (download again) |
+| `anthology-cache` | `/data/cache` | transcodes, tagged copies, thumbnails, fetched packages of the apps – can be deleted | no |
 
 An existing collection on the host can be used instead of the library volume: replace `anthology-library.volume:/data/library:U` by a bind mount (`Volume=/srv/music:/data/library:Z` with SELinux) in the server and tagger units – both need the same path.
 
@@ -137,6 +138,25 @@ The server's ports are not opened to the internet for this: speakers and server 
 ## Metadata lookups
 
 Anthology identifies music with MusicBrainz (at most one request per second, cached). Set `ANTHOLOGY_MUSICBRAINZ_CONTACT` to your e-mail address or a URL; MusicBrainz asks every application to name a contact in its User-Agent. For fingerprint lookups, register an application at [AcoustID](https://acoustid.org/new-application) and set `ANTHOLOGY_ACOUSTID_API_KEY`. For large collections, a local MusicBrainz mirror removes the rate limit: `docs/architecture/musicbrainz-mirror.md`.
+
+## The apps
+
+The server offers signed-in users the packages of the desktop app in its own version and can update installed apps (spec `client-apps`, ADR 0026). This works for releases only: images tagged `edge` have no packages. Every file is checked against a list signed with the project's key before it is offered.
+
+**Fetching (default).** When a user asks for a package, the server downloads it from the project's release on GitHub over HTTPS and keeps it in the cache volume. The request reveals the requested version and nothing else. Set `ANTHOLOGY_APPS_DOWNLOAD=false` to switch this off. A proxy is taken from `HTTPS_PROXY`.
+
+**By hand**, for a server without internet access or with fetching switched off: create a folder on the host, download `packages.json`, `packages.json.sig` and the packages you want to offer from the [release](https://github.com/anthology-music/anthology/releases) of exactly the server's version into it (keep their names), and mount it read-only at `ANTHOLOGY_APPS_DIR` (default `/data/apps`):
+
+```
+# Quadlet, in anthology-server.container
+Volume=%h/anthology/apps:/data/apps:ro,z
+# Compose, under the server's volumes
+- ./apps:/data/apps:ro,z
+```
+
+The files must be readable by the server's user (`chmod -R a+rX`). The server never writes or deletes there; after an update of the server, replace the files with those of the new version.
+
+**Your own certificate authority.** If the server's certificate is signed by an authority of your own, the server can offer the authority's certificate for download: mount the PEM file read-only and name it in `ANTHOLOGY_TLS_CA_FILE` (see the commented lines in `deploy/`). The file must hold exactly one certificate of an authority. The server refuses to start if it holds a private key, several certificates, or no authority. Users see the certificate's SHA-256 fingerprint and should compare it with you over another way. With a certificate every computer already trusts (e.g. Let's Encrypt) none of this is needed.
 
 ## HTTPS and remote access
 

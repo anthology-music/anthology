@@ -10,6 +10,11 @@ from anthology import __version__
 from anthology.api import about, health
 from anthology.api.cors import AppsFastAPI
 from anthology.api.web import mount_web
+from anthology.client_apps import api as client_apps_api
+from anthology.client_apps import authority as client_apps_authority
+from anthology.client_apps import jobs as client_apps_jobs
+from anthology.client_apps.service import JOB_TYPE as CLIENT_APPS_JOB
+from anthology.client_apps.service import AppPackages, ReleaseSource
 from anthology.core import language_model
 from anthology.core.blobs import FileBlobStore
 from anthology.core.config import Settings, get_settings
@@ -182,6 +187,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             publishers_jobs.CatalogueImportHandler,
         ):
             app.state.job_handlers.get(handler.type).bind(publishers)
+        client_apps = AppPackages(sessionmaker, settings, app.state.release_source)
+        app.state.client_apps = client_apps
+        app.state.job_handlers.get(CLIENT_APPS_JOB).bind(client_apps)
         sources = SourceServices(sessionmaker, settings, app.state.source_transport)
         app.state.sources = sources
         app.state.job_handlers.get(source_orders.JOB_TYPE).bind(sessionmaker, sources, settings)
@@ -237,6 +245,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await search_jobs.ensure_index(session)
                 await covers_jobs.ensure_backfill(session)
                 await works_jobs.ensure_backfill(session)
+            try:
+                await client_apps.cleanup()
+            except OSError:
+                logging.getLogger(__name__).warning(
+                    "cleaning up the app packages failed", exc_info=True
+                )
             await background.start()
             await runner.start()
             await scheduler.start()
@@ -264,7 +278,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await tagger.aclose()
             await engine.dispose()
 
+    # Before anything starts: the server refuses a file that is not an authority's certificate.
+    authority = client_apps_authority.load(settings.tls_ca_file) if settings.tls_ca_file else None
     app = AppsFastAPI(title="Anthology", version=__version__, lifespan=lifespan)
+    app.state.authority = authority
+    # Tests: another public key and a fake release server.
+    app.state.release_source = ReleaseSource()
     app.state.review_handlers = _review_handlers()
     app.state.publisher_adapters, app.state.publisher_plugins = load_publisher_adapters(
         settings.plugins_path
@@ -302,6 +321,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(works_api.router, prefix=API_PREFIX)
     app.include_router(publishers_api.router, prefix=API_PREFIX)
     app.include_router(publishers_api.works_router, prefix=API_PREFIX)
+    app.include_router(client_apps_api.router, prefix=API_PREFIX)
     if settings.web_dir is not None:
         mount_web(app, settings.web_dir)  # last: its fallback must not shadow API routes
     return app
@@ -369,6 +389,7 @@ def _job_handlers(settings: Settings) -> HandlerRegistry:
     registry.register(publishers_jobs.PublisherCatalogueHandler())
     registry.register(publishers_jobs.PublisherFileSearchHandler())
     registry.register(publishers_jobs.CatalogueImportHandler())
+    registry.register(client_apps_jobs.FetchPackageHandler())
     for handler in library_import_jobs.HANDLERS:
         registry.register(handler())
     if settings.dev_demo:

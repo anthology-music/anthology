@@ -1,0 +1,54 @@
+{
+  "format": 1,
+  "version": "0.2.0",
+  "packages": [
+    {
+      "id": "linux-deb",
+      "purposes": [
+        "install"
+      ],
+      "name": "anthology-desktop-0.2.0-linux-x86_64.deb",
+      "size": 64,
+      "sha256": "6e28fed7d7b4e67369c4a3e83e56d929eaced82ab957fa8f26b8b2cff868c4cd"
+    },
+    {
+      "id": "linux-rpm",
+      "purposes": [
+        "install"
+      ],
+      "name": "anthology-desktop-0.2.0-linux-x86_64.rpm",
+      "size": 64,
+      "sha256": "49b86a2a29417ddb24f9a2fab791b24b9e90d08b814d7b271b47a277a37a3e7f"
+    },
+    {
+      "id": "windows-nsis",
+      "purposes": [
+        "install",
+        "update"
+      ],
+      "name": "anthology-desktop-0.2.0-windows-x86_64-setup.exe",
+      "size": 67,
+      "sha256": "7265de9a3b75d3a190b904403612b1875da918f1b623ce54619def980bd8faa4",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTYnVIT0ZVbzI1U1RreFZtdXgwejJzWDk3Z1ZINTlxaTA1dFh1ZjlaeWRtQ054WThyMnhBY3duSnpLSjBNN3FkVGV0ZFF0UUc3U2lzSkNQRjdBOWJ5U2JPRmlLM3cyTUFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjQ1NDE3CWZpbGU6YW50aG9sb2d5LWRlc2t0b3AtMC4yLjAtd2luZG93cy14ODZfNjQtc2V0dXAuZXhlCXZlcnNpb246MC4yLjAKZDlSY2JGQ0ZqWXZXbjFrU2t4dng0bUgzTExaOWxGSVVVOXVsQTFPNTVMWGg3QUE0d25XUDBUVVpxVlV1VDlNREppa2JzTjJKejhkb3Q3bmx1eVJOQUE9PQo="
+    },
+    {
+      "id": "macos-dmg",
+      "purposes": [
+        "install"
+      ],
+      "name": "anthology-desktop-0.2.0-macos-universal.dmg",
+      "size": 64,
+      "sha256": "248e1ecea342ed325dbc85e8cfc488efa95fd46138c02fe31cb3da928bc8b3ff"
+    },
+    {
+      "id": "macos-update",
+      "purposes": [
+        "update"
+      ],
+      "name": "anthology-desktop-0.2.0-macos-universal.app.tar.gz",
+      "size": 67,
+      "sha256": "ed9a7ece9b50dbd5702ae1e9b75731a3491c052645206e46aaccb4d32062528f",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTYnVIT0ZVbzI1U2MwT2RMdjhScUt6SnNpd3RmOGx4ZFAvUmM5bEVlOUtkNVBITU03M3ZvVHNRRXZiYldpSjNlbHdTZHI3NE43Rk1Ja3BJTWZWd2JjcDdHM1FCUDgzUHdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjQ1NDE3CWZpbGU6YW50aG9sb2d5LWRlc2t0b3AtMC4yLjAtbWFjb3MtdW5pdmVyc2FsLmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMAp6bTlMSVZqOXhJWXlzRytZVHRyYXV0STB1cHN4a2M3bXlTemRDTjJ0ZVJLakw5ZFA4Lyt6bWF6Ui9vWUdJSjlDOEhRTUhYaUVYMnhzeTMzeG83bUtBUT09Cg=="
+    }
+  ]
+}
