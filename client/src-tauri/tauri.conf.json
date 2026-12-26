@@ -62,13 +62,15 @@
     "linux": {
       "deb": {
         "section": "sound",
-        "depends": ["gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good"]
+        "depends": ["gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good"],
+        "recommends": ["gstreamer1.0-libav"]
       },
       "rpm": {
         "depends": [
           "(gstreamer1-plugins-base or gstreamer-plugins-base)",
           "(gstreamer1-plugins-good or gstreamer-plugins-good)"
-        ]
+        ],
+        "recommends": ["gstreamer-plugins-libav"]
       }
     },
     "windows": {

@@ -49,7 +49,7 @@ The package manager also installs what the app needs from your distribution. In 
 - **Fedora:** `sudo dnf install ./anthology-desktop-<version>-linux-x86_64.rpm`. If dnf refuses the package because it is not signed, add `--nogpgcheck`; dnf then checks no signatures in this installation.
 - **openSUSE:** `sudo zypper install --allow-unsigned-rpm ./anthology-desktop-<version>-linux-x86_64.rpm`
 
-Music in AAC format needs GStreamer's libav plugin. On Debian, a normal installation with `apt` brings it along. On Ubuntu it does not: run `sudo apt install gstreamer1.0-libav`.
+Music in AAC format needs a decoder from GStreamer. The normal installation above brings it along. Only if you have switched off recommended packages, install it yourself: `gstreamer1.0-libav` on Debian and Ubuntu, `gstreamer-plugins-libav` on openSUSE, `gstreamer1-plugins-bad-free` on Fedora.
 
 ## Install on Windows
 

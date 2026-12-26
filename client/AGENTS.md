@@ -9,7 +9,8 @@ Rules for the Vue client. The root `AGENTS.md` applies as well.
 - Desktop: **Tauri 2** (`src-tauri/`, ADR 0025). Mobile: **Capacitor** (`src-capacitor/`), Android only. Native code in `src-tauri/` uses only permissively licensed crates, and MPL-2.0 ones unchanged (ADR 0025; CD ripping: ADR 0018).
 - Sheet music: **Verovio** (LGPL-3.0) is loaded as a separate, unmodified, lazily loaded asset – never import it into application chunks (ADR 0014).
 - Lists: the in-house `src/components/VirtualList.vue` on a subscription – never `QVirtualScroll` or other virtualizers for server lists: browsers cap element heights (Firefox ≈ 17.9 million px), so the list compresses its scroll area. Give its container a bounded height.
-- Local cache: **Dexie** (IndexedDB) on web and desktop; SQLite comes with offline content.
+- Local cache: **Dexie** (IndexedDB) on web and desktop, also for the index of offline content;
+  the files of offline content belong to the native part of the desktop app.
 - Tests: **Vitest** + **Vue Test Utils**, E2E with **Playwright**. Lint: **ESLint** + **Prettier**. Package manager: **pnpm**.
 
 ## Structure
@@ -53,6 +54,23 @@ API types come from `@anthology/api-types` (REST: `paths`/`components` from Open
   `not_installable`, `update_failed`, `update_refused`, `unavailable`. The update offer, its
   progress and the way out before installing are in `updateStore.ts`; it asks `GET /apps`
   repeatedly instead of subscribing, so that it also works after a refused protocol.
+- Offline content (change `offline-sync`, ADR 0027) is native; the interface reaches it only
+  through `platform().offlineFiles` (`null` in the web client). The native part keeps one folder
+  per server and names files by file key or image ID. Commands: `offline_address` (the address of
+  the file service, to which a file name is appended), `offline_refresh`, `offline_list`
+  (`{complete, partial}` of `{name, size}`), `offline_download({name, path})` (answers when the
+  file is complete; resumes a part), `offline_cancel({name})`, `offline_remove({playing})`
+  (deletes what no account's list names, except `playing` and running downloads),
+  `offline_free_space` (bytes usable while 5 GiB stay free), `offline_clear`,
+  `offline_account_list_get`/`_set({account, list})`, `offline_other_lists_remove({account})`
+  (outboxes stay) and `offline_outbox_get`/`_set({account, outbox})` (`null` removes it). The
+  event `offline-progress` `{name, received, total}` reports all downloads. Failure codes:
+  `unavailable`, `write_failed`, `disk_full`, `refused_path`, `redirected`, `http_status`,
+  `connection_lost`, `not_ready` (the server named no length yet: try later), `changed` (the part
+  was discarded: try again), `busy`, `cancelled`.
+  - `offline_clear` also removes the outboxes: never use it for "Remove everything".
+  - Ask for the address before each track, never keep it; call `refresh` before probing whether
+    the server can be reached. Both set the proxy of the web engine right on Linux.
 - The Cargo feature `proof` lets the installed app act without a person for
   `tools/desktop-check/proof.py`. Release packages never have it (`release.py check`).
 - Colours come from `docs/design/tokens.css`: `src/styles/tokens.css` imports it and `quasar.config.ts` reads the brand colours from it at build time. Never copy hex values.

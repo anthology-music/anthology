@@ -49,10 +49,9 @@ link)
 play)
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
-  # The package as a user installs it, with what it and WebKitGTK recommend, and the decoder of
-  # AAC: the package does not depend on it, Debian brings it along and on Ubuntu the manual
-  # says to install it.
-  apt-get install -y gstreamer1.0-libav \
+  # The package as a user installs it, with what it and WebKitGTK recommend: among it the
+  # decoder of AAC.
+  apt-get install -y \
     "$(dirname "$0")"/../../client/src-tauri/target/release/bundle/deb/*.deb
   # A desktop with GNOME's proxy settings, a sound server and the maker of the media.
   apt-get install -y --no-install-recommends dbus dbus-x11 dconf-gsettings-backend ffmpeg \

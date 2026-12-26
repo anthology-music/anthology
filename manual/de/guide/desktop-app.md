@@ -49,7 +49,7 @@ Die Paketverwaltung installiert auch, was die App aus deiner Distribution brauch
 - **Fedora:** `sudo dnf install ./anthology-desktop-<version>-linux-x86_64.rpm`. Lehnt dnf das Paket ab, weil es nicht signiert ist, ergänze `--nogpgcheck`; dnf prüft bei dieser Installation dann keine Signaturen.
 - **openSUSE:** `sudo zypper install --allow-unsigned-rpm ./anthology-desktop-<version>-linux-x86_64.rpm`
 
-Musik im Format AAC braucht das libav-Plugin von GStreamer. Unter Debian bringt eine normale Installation mit `apt` es mit. Unter Ubuntu nicht: Führe `sudo apt install gstreamer1.0-libav` aus.
+Musik im Format AAC braucht einen Decoder von GStreamer. Die normale Installation oben bringt ihn mit. Nur wenn du empfohlene Pakete abgeschaltet hast, installiere ihn selbst: `gstreamer1.0-libav` unter Debian und Ubuntu, `gstreamer-plugins-libav` unter openSUSE, `gstreamer1-plugins-bad-free` unter Fedora.
 
 ## Unter Windows installieren
 

@@ -42,7 +42,7 @@ ordinary M4A and a fragmented M4A file and shows a cover from the service
 | System | Result |
 |---|---|
 | Debian 13 | passed without a proxy and with one in the environment, in GNOME's settings and from automatic configuration |
-| Ubuntu 24.04 | the same, with `gstreamer1.0-libav` installed |
+| Ubuntu 24.04 | the same |
 | Windows | open |
 | macOS | open |
 | `.rpm` distributions | not tried |
@@ -73,5 +73,8 @@ proxy settings while the app runs.
   loopback address only.
 - With settings of its own the web engine uses one proxy for everything but the loopback address,
   and a script of automatic configuration is no longer asked for each address.
-- AAC needs GStreamer's libav plugin on Linux, as it does for streaming. The packages do not
-  depend on it: Debian installs it with WebKitGTK, Ubuntu does not.
+- AAC needs a decoder of GStreamer on Linux, for offline files as for the server's transcodes.
+  The packages recommend it and do not depend on it: the `.deb` `gstreamer1.0-libav` (Debian
+  installs it with WebKitGTK anyway, Ubuntu does not), the `.rpm` `gstreamer-plugins-libav`, the
+  name at openSUSE. Fedora has no package of that name and gets a decoder through what WebKitGTK
+  recommends.

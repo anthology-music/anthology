@@ -38,7 +38,8 @@ The workflow `images` (`.github/workflows/images.yml`):
    (`version`), and stops otherwise;
 2. builds the server and tagger images for amd64 and arm64 and smoke-tests them with Compose and
    Quadlet, and at the same time builds the packages of the desktop app for Linux, Windows and
-   macOS and starts each installed one (`desktop`, `.github/workflows/desktop.yml`), then signs
+   macOS and starts each installed one (`desktop`, `.github/workflows/desktop.yml`; macOS last, so
+   a release may wait for a free macOS runner), then signs
    them (`sign`, ADR 0026): the job builds nothing, takes the Tauri CLI of the lock file, signs
    the update files and the list of all packages (`tools/release/sign.py`) and checks every
    signature, version and checksum against the public key in the repository;

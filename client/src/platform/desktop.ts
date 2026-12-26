@@ -2,6 +2,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
+import { offlineFiles } from './desktopOffline';
 import { type ServerRecord, desktopSessionStorage } from './desktopStorage';
 import {
   type AppLink,
@@ -126,6 +127,7 @@ export async function desktopPlatform(): Promise<Platform> {
     appWindow,
     appLink,
     appUpdate: appUpdate(device.platform === 'macOS'),
+    offlineFiles,
     appLicenses: import.meta.env.ANTHOLOGY_APP_LICENSES || null,
     sessionStorage: storage,
     signInKept: kept,

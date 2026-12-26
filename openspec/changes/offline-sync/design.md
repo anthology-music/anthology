@@ -71,6 +71,8 @@ Folder `offline/<hash of the server's address>/` in the app's local data folder:
 
 Commands (named in `capabilities/`): list, download (key and path; the address is resolved against the stored server as for `save_url`, redirects are not followed), cancel, remove, free space, clear, address of the file service. Keys are checked against a strict pattern, so that no name leaves the folder.
 
+The accounts' lists and outboxes (decision 5) are files in the same folder, reached through commands of their own: read and write an account's list, remove the lists of the other accounts (outboxes stay), and read and write an account's outbox. Remove deletes what no list names; the client passes what is being played, and running downloads are kept too. Clear deletes outboxes as well, so it is not what "Remove everything" uses. One more command, refresh, serves the proxy (decision 7).
+
 - **Resuming** uses `Range` with `If-Range` and the stored entity tag. The answers:
   - 206: goes on, after checking that `Content-Range` starts where the file ends;
   - 200: another file, for example after the tagger has written the copy; the part is discarded, but only if the answer names a length;
@@ -87,7 +89,7 @@ The web engine on Linux does not play audio from an address scheme of the app (W
 - every path starts with a secret of 256 random bits, new at each start, never logged; everything else gets the same empty 404;
 - only `GET` and `HEAD`, only names from the folder that match the pattern, with range requests; requests with another `Host` than its own address are refused; no CORS headers, no listing.
 
-It uses the server part of `hyper`, no parser of our own.
+It uses the server part of `hyper`, no parser of our own. The files carry no extension, so the service tells their content type from their first bytes.
 
 This is the way audio reaches the web engine today, so range requests and seeking are known to work. A proof on all three systems, with audio, covers and a configured proxy, comes first (task 1.1); if it fails, the design is revised before anything is built on it.
 

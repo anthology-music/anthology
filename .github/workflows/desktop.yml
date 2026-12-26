@@ -9,6 +9,8 @@ name: desktop
 # itself with a newer version signed with a key made for the run, and it plays from its file service
 # (tools/desktop-check/play.py). Callable: a release requires it (images.yml)
 # and takes the packages from its artifacts.
+# macOS comes last: its jobs start when those of Linux and Windows have succeeded, and Linux and
+# Windows wait for none of macOS.
 
 on:
   push:
@@ -180,21 +182,20 @@ jobs:
           docker run --rm -v "$PWD:/work:ro" -v "$RUNNER_TEMP/packages:/packages:ro" \
             "$IMAGE" sh /work/tools/desktop-check/install.sh /packages
 
-  # --- Windows and macOS: on the runner
+  # --- Windows: on the runner. macOS below shares its steps (YAML anchors).
 
-  native-lint:
+  windows-lint:
     name: ${{ matrix.system }} lint and tests
     needs: changes
     if: needs.changes.outputs.native == 'true' && needs.changes.outputs.run == 'true'
     strategy:
-      fail-fast: false
       matrix:
         include:
-          - { system: windows, os: windows-latest }
-          - { system: macos, os: macos-latest }
+          - system: windows
+            os: windows-latest
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    steps:
+    steps: &native-lint-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Cache of the Rust tests
@@ -219,19 +220,18 @@ jobs:
           # Keychain and Credential Manager of the runner (Linux: see linux.sh).
           cargo test --locked -- --ignored the_system_store
 
-  native-package:
+  windows-package:
     name: ${{ matrix.system }} package
     needs: changes
     if: needs.changes.outputs.native == 'true' && needs.changes.outputs.run == 'true'
     strategy:
-      fail-fast: false
       matrix:
         include:
-          - { system: windows, os: windows-latest }
-          - { system: macos, os: macos-latest }
+          - system: windows
+            os: windows-latest
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
-    steps:
+    steps: &native-package-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -381,28 +381,23 @@ jobs:
             docker run --rm -v "$PWD:/work:ro" "$image" sh /work/tools/desktop-check/proof.sh play
           done
 
-  native-proof:
+  windows-proof:
     name: ${{ matrix.system }} proof
-    needs: [changes, native-package]
+    needs: [changes, windows-package]
     if: needs.changes.outputs.native == 'true' && needs.changes.outputs.run == 'true'
     strategy:
-      fail-fast: false
       matrix:
         include:
           - system: windows
             os: windows-latest
             package: windows-nsis
             release: windows-x86_64-setup.exe
-          - system: macos
-            os: macos-latest
-            package: macos-update
-            release: macos-universal.app.tar.gz
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
       run:
         shell: bash
-    steps:
+    steps: &native-proof-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -412,7 +407,7 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      # What the job `native-package` has just built; only the app itself is compiled again.
+      # What the package job of the system has just built; only the app itself is compiled again.
       - name: Cache of the Rust build
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -528,11 +523,84 @@ jobs:
         run: |
           "$PYTHON" tools/desktop-check/play.py --app "$APP" --on-throwaway-machine
 
+  # --- macOS: last. GitHub often has no free macOS runner; a job that waits for one, or is
+  # cancelled, must hold back nothing else, and none takes one after a failure elsewhere.
+
+  macos-lint:
+    name: ${{ matrix.system }} lint and tests
+    needs:
+      - changes
+      - linux-lint
+      - linux
+      - install
+      - linux-proof
+      - windows-lint
+      - windows-package
+      - windows-proof
+    if: needs.changes.outputs.native == 'true' && needs.changes.outputs.run == 'true'
+    strategy:
+      matrix:
+        include:
+          - system: macos
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps: *native-lint-steps
+
+  macos-package:
+    name: ${{ matrix.system }} package
+    needs:
+      - changes
+      - linux-lint
+      - linux
+      - install
+      - linux-proof
+      - windows-lint
+      - windows-package
+      - windows-proof
+    if: needs.changes.outputs.native == 'true' && needs.changes.outputs.run == 'true'
+    strategy:
+      matrix:
+        include:
+          - system: macos
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps: *native-package-steps
+
+  macos-proof:
+    name: ${{ matrix.system }} proof
+    needs: [changes, macos-package]
+    if: needs.changes.outputs.native == 'true' && needs.changes.outputs.run == 'true'
+    strategy:
+      matrix:
+        include:
+          - system: macos
+            os: macos-latest
+            package: macos-update
+            release: macos-universal.app.tar.gz
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps: *native-proof-steps
+
   desktop-checks:
     # The name of the required status; keep it stable.
     name: desktop checks
     needs:
-      [changes, linux-lint, linux, install, native-lint, native-package, linux-proof, native-proof]
+      - changes
+      - linux-lint
+      - linux
+      - install
+      - linux-proof
+      - windows-lint
+      - windows-package
+      - windows-proof
+      - macos-lint
+      - macos-package
+      - macos-proof
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -544,4 +612,5 @@ jobs:
           needs: ${{ toJSON(needs) }}
           skippable: >-
             ${{ needs.changes.outputs.native != 'true'
-            && 'install native-lint native-package linux-proof native-proof' || '' }}
+            && 'install linux-proof windows-lint windows-package windows-proof macos-lint
+            macos-package macos-proof' || '' }}
