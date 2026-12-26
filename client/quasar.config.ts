@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 import { defineConfig } from '#q-app';
 
+import { appLicenses } from './scripts/app-licenses';
+
 // The design tokens are the single source of the colours (docs/design/README.md).
 const tokens = readFileSync(
   fileURLToPath(new URL('../docs/design/tokens.css', import.meta.url)),
@@ -18,6 +20,12 @@ function token(name: string): string {
 
 // The desktop app's build (src-tauri/, ADR 0025); everything else builds the web client.
 const desktop = process.env.ANTHOLOGY_TARGET === 'desktop';
+// The app shows the licenses of its own components; the server's list does not cover them.
+const licenses = desktop
+  ? appLicenses(
+      readFileSync(fileURLToPath(new URL('../THIRD_PARTY_LICENSES.md', import.meta.url)), 'utf8'),
+    )
+  : '';
 
 export default defineConfig(() => ({
   // `platform` first: `auth` creates the services, which need the server's address.
@@ -34,7 +42,7 @@ export default defineConfig(() => ({
         config.exclude?.push('./../src-tauri');
       },
     },
-    defineEnv: { ANTHOLOGY_DESKTOP: desktop },
+    defineEnv: { ANTHOLOGY_DESKTOP: desktop, ANTHOLOGY_APP_LICENSES: licenses },
     // The app loads files from its bundle, where no server answers routes; its output must not
     // replace the web client's, which the server image ships.
     vueRouterMode: desktop ? 'hash' : 'history',

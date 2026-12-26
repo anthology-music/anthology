@@ -12,16 +12,17 @@ Editors and admins also see the **Review list** and **Conflicts**.
 <Screenshot name="library-albums" alt="The albums of the library" />
 
 1. [Signing in](./signing-in)
-2. [Browsing the library](./library)
-3. [Listening](./listening)
-4. [Playing on speakers](./speakers)
-5. [Playlists, favorites and history](./playlists)
-6. [Covers and images](./covers)
-7. [Works](./works)
-8. [Editing tags](./editing)
-9. [Review and conflicts](./review)
-10. [Downloads](./downloads)
-11. [Acquiring music](./acquiring)
-12. [Settings](./settings)
+2. [The desktop app](./desktop-app)
+3. [Browsing the library](./library)
+4. [Listening](./listening)
+5. [Playing on speakers](./speakers)
+6. [Playlists, favorites and history](./playlists)
+7. [Covers and images](./covers)
+8. [Works](./works)
+9. [Editing tags](./editing)
+10. [Review and conflicts](./review)
+11. [Downloads](./downloads)
+12. [Acquiring music](./acquiring)
+13. [Settings](./settings)
 
-The app works in any current browser. Lists load progressively and update live, whichever device changes the library.
+The app works in any current browser; there is also a [desktop app](./desktop-app). Lists load progressively and update live, whichever device changes the library.

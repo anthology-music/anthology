@@ -9,19 +9,26 @@ mod credentials;
 mod device;
 mod download;
 mod failure;
+mod lifecycle;
 mod navigation;
 mod net;
 mod server_check;
+mod session_end;
 #[cfg(test)]
 mod testing;
+mod tray;
 mod web_data;
 
 use std::sync::Arc;
 
-use tauri::{webview::NewWindowResponse, App, AppHandle, Manager, Url, WebviewWindowBuilder};
+use tauri::{
+    webview::NewWindowResponse, App, AppHandle, Manager, RunEvent, Url, WebviewWindowBuilder,
+    WindowEvent,
+};
 
 use crate::{
-    commands::AppState, config::ConfigFile, credentials::Credentials, navigation::Navigation,
+    commands::AppState, config::ConfigFile, credentials::Credentials, lifecycle::Lifecycle,
+    navigation::Navigation,
 };
 
 pub const MAIN_WINDOW: &str = "main";
@@ -86,13 +93,29 @@ fn main() {
             |app, _arguments, _folder| show_main_window(app),
         ))
         .plugin(tauri_plugin_dialog::init())
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == MAIN_WINDOW {
+                    api.prevent_close();
+                    lifecycle::close_requested(window.app_handle());
+                }
+            }
+        })
+        // The entries of the tray and of the menu of the app (macOS).
+        .on_menu_event(|app, event| tray::chosen(app, event.id().as_ref()))
         .setup(|app| {
             let folder = app.path().app_config_dir()?;
             app.manage(Arc::new(AppState {
                 config: ConfigFile::new(folder.join("server.json")),
                 credentials: Credentials::system(),
             }));
+            app.manage(Lifecycle::default());
             create_main_window(app)?;
+            // Without a tray icon the app still works; a second start shows the window.
+            if let Err(error) = tray::create(app) {
+                eprintln!("no tray icon: {error}");
+            }
+            session_end::watch(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -106,7 +129,21 @@ fn main() {
             commands::save_url,
             commands::save_bytes,
             commands::web_data_clear,
+            commands::tray_state,
+            commands::window_hide,
+            commands::window_show,
+            commands::app_quit,
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to run the app");
+        .build(tauri::generate_context!())
+        .expect("failed to run the app")
+        .run(|app, event| match event {
+            // Every way the app ends by itself or through Tauri.
+            RunEvent::Exit => download::PARTIALS.remove(),
+            // A click on the icon in the Dock.
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => show_main_window(app),
+            _ => {
+                let _ = app;
+            }
+        });
 }

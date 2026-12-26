@@ -83,3 +83,5 @@ Eine bestehende Sammlung kann das Bibliotheks-Volume durch einen Bind-Mount eine
 ## HTTPS und Zugriff von aussen
 
 Der Server spricht einfaches HTTP auf Port 8400. Für den Zugriff von ausserhalb deines Netzes stelle einen Reverse-Proxy mit TLS davor (etwa Caddy, Traefik oder nginx) und leite WebSocket-Upgrades für `/api/v1/ws` weiter. Der Server vertraut `X-Forwarded-*`-Kopfzeilen nur von `127.0.0.1`; läuft der Proxy anderswo, setze `FORWARDED_ALLOW_IPS` auf seine Adresse.
+
+Die [Desktop-App](/de/guide/desktop-app) verbindet sich per HTTPS mit Zertifikaten, denen ihr Computer vertraut; eine eigene Zertifizierungsstelle [fügst du dort hinzu](/de/guide/desktop-app#ein-zertifikat-deiner-eigenen-zertifizierungsstelle).

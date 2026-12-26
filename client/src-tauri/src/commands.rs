@@ -19,8 +19,10 @@ use crate::{
     device::{self, DeviceInfo},
     download,
     failure::Failure,
+    lifecycle,
     net::Net,
     server_check::{self, Checked},
+    tray::{Entries, Labels},
     web_data,
 };
 
@@ -114,6 +116,35 @@ pub async fn web_data_clear(app: AppHandle) -> Result<(), Failure> {
         .get_webview_window(crate::MAIN_WINDOW)
         .ok_or(Failure::UNAVAILABLE)?;
     blocking(move || web_data::clear(&window)).await?
+}
+
+#[tauri::command]
+pub fn tray_state(app: AppHandle, can_play: bool, playing: bool, labels: Labels) {
+    // Without a tray icon there is nothing to update; a failed update keeps the old entry.
+    if let Some(entries) = app.try_state::<Entries>() {
+        if entries.set(can_play, playing, &labels).is_err() {
+            eprintln!("cannot update the tray menu");
+        }
+    }
+}
+
+#[tauri::command]
+pub fn window_hide(app: AppHandle) {
+    lifecycle::kept_open(&app);
+    if let Some(window) = app.get_webview_window(crate::MAIN_WINDOW) {
+        // Best effort: a window manager may refuse.
+        let _ = window.hide();
+    }
+}
+
+#[tauri::command]
+pub fn window_show(app: AppHandle) {
+    crate::show_main_window(&app);
+}
+
+#[tauri::command]
+pub fn app_quit(app: AppHandle) {
+    lifecycle::end(&app);
 }
 
 /// Ask where to save; `None` if the user cancelled.

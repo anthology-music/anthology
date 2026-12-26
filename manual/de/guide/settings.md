@@ -24,4 +24,4 @@ Die Redaktion sieht die **Erkennung (MusicBrainz)**, die **Qualitätsanalyse** u
 
 <Screenshot name="about" alt="Über Anthology mit Versionen und Lizenzen" />
 
-Weicht die Version der App von der des Servers ab, lade die Seite neu.
+Im Browser gilt: Weicht die Version der App von der des Servers ab, lade die Seite neu. Die [Desktop-App](./desktop-app) sagt stattdessen, welche Seite du aktualisieren musst, wenn beide nicht zusammenpassen, führt neben den Lizenzen des Servers die ihrer eigenen Komponenten auf und zeigt unter **Verbunden mit**, welchen Server sie nutzt.

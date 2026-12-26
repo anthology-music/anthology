@@ -28,10 +28,14 @@ reqwest = { version = "0.13", default-features = false, features = [
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri = { version = "2.13", features = [] }
+tauri = { version = "2.13", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
+
+# Signals of the end of a session.
+[target.'cfg(unix)'.dependencies]
+tokio = { version = "1", features = ["signal"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # The web engine of Tauri, to clear its data and wait for it; the versions are Tauri's.
@@ -64,6 +68,11 @@ windows-native-keyring-store = { version = "1", default-features = false }
 # The web engine of Tauri, to clear its data and wait for it; the versions are Tauri's.
 webview2-com = "0.39"
 windows-core = "0.62"
+# To delay the end of the session until the app is done.
+windows-sys = { version = "0.61", features = [
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
 
 [dev-dependencies]
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto", "pem"] }

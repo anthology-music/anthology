@@ -19,12 +19,8 @@
       <dt>{{ t('about.client') }}</dt>
       <dd class="mono" data-testid="about-client">
         {{ CLIENT_VERSION }}
-        <span
-          v-if="about && about.version !== CLIENT_VERSION"
-          class="about__mismatch"
-          role="status"
-        >
-          · <q-icon name="warning" aria-hidden="true" /> {{ t('about.mismatch') }}
+        <span v-if="mismatch" class="about__mismatch" role="status">
+          · <q-icon name="warning" aria-hidden="true" /> {{ t(mismatch) }}
         </span>
       </dd>
       <dt>{{ t('about.license') }}</dt>
@@ -52,7 +48,12 @@
           <h3 class="about__licenses-title">{{ t('about.thirdParty') }}</h3>
           <q-btn v-close-popup flat round icon="close" :aria-label="t('about.close')" />
         </q-card-section>
-        <q-card-section>
+        <q-card-section v-if="appLicenses" data-testid="about-licenses-app">
+          <h4 class="about__licenses-part">{{ t('about.client') }}</h4>
+          <pre class="about__text mono">{{ appLicenses }}</pre>
+        </q-card-section>
+        <q-card-section data-testid="about-licenses-server">
+          <h4 v-if="appLicenses" class="about__licenses-part">{{ t('about.server') }}</h4>
           <p v-if="licenses === null" class="text-muted">{{ t('about.loading') }}</p>
           <pre v-else class="about__text mono">{{ licenses }}</pre>
         </q-card-section>
@@ -66,6 +67,8 @@ import type { Schemas } from '@anthology/api-types';
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { olderSide } from '@/features/client-apps/versions';
+import { platform } from '@/platform/platform';
 import { getServices } from '@/services';
 import { CLIENT_VERSION } from '@/version';
 
@@ -77,6 +80,16 @@ const open = ref(false);
 const source = computed(
   () => about.value?.source ?? 'https://github.com/anthology-music/anthology',
 );
+
+const { appLicenses, choosesServer } = platform();
+/** The web client should be as new as its server; an app has only to belong to it. */
+const mismatch = computed(() => {
+  const server = about.value?.version;
+  if (!server) return null;
+  if (!choosesServer) return server === CLIENT_VERSION ? null : 'about.mismatch';
+  const older = olderSide(CLIENT_VERSION, server);
+  return older ? `about.${older}Older` : null;
+});
 
 onMounted(async () => {
   const { data } = await getServices().api.GET('/api/v1/about');
@@ -135,8 +148,13 @@ async function showLicenses(): Promise<void> {
   font-size: var(--text-lg);
 }
 
+.about__licenses-part {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-base);
+}
+
 .about__text {
-  max-height: 70vh;
+  max-height: 50vh;
   overflow: auto;
   font-size: var(--text-xs);
   white-space: pre-wrap;

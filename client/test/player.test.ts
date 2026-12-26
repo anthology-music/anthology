@@ -3,57 +3,17 @@ import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import App from '@/App.vue';
-import { type AudioLike, setAudioFactory } from '@/features/playback/audio';
+import { setAudioFactory } from '@/features/playback/audio';
 
 import { setPlatform, webPlatform } from '@/platform/platform';
 
+import { FakeAudio } from './fakeAudio';
 import { json, tokens } from './fakeServer';
 import type { FakeSocket } from './fakeSocket';
 import { welcome } from './fakeSocket';
 import { fakeServices, mountWithApp } from './mount';
 
 type Subscribe = Extract<ClientMessage, { type: 'subscribe' }>;
-
-class FakeAudio extends EventTarget implements AudioLike {
-  src = '';
-  currentTime = 0;
-  duration = Number.NaN;
-  paused = true;
-  volume = 1;
-  plays = 0;
-
-  play(): Promise<void> {
-    this.plays += 1;
-    if (this.paused) {
-      this.paused = false;
-      this.dispatchEvent(new Event('play'));
-    }
-    return Promise.resolve();
-  }
-
-  pause(): void {
-    if (!this.paused) {
-      this.paused = true;
-      this.dispatchEvent(new Event('pause'));
-    }
-  }
-
-  canPlayType(type: string): string {
-    if (type.includes('aiff')) return '';
-    return type === 'audio/flac' ? 'maybe' : 'probably';
-  }
-
-  /** The browser loaded the file's metadata. */
-  loaded(seconds = 240): void {
-    this.duration = seconds;
-    this.dispatchEvent(new Event('durationchange'));
-    this.dispatchEvent(new Event('loadedmetadata'));
-  }
-
-  emit(type: string): void {
-    this.dispatchEvent(new Event(type));
-  }
-}
 
 const track = (id: string, format = 'flac') => ({
   id,

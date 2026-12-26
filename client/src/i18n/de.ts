@@ -17,6 +17,7 @@ export default {
     live: 'Verbunden · live',
     reconnecting: 'Verbindung wird wiederhergestellt',
     outdated: 'App veraltet – bitte aktualisieren',
+    serverOutdated: 'Server veraltet – bitte aktualisieren',
   },
   server: {
     title: 'Server wählen',
@@ -49,6 +50,20 @@ export default {
         'Der Server leitet von HTTPS auf eine unverschlüsselte Adresse um. Deshalb wird keine Verbindung aufgebaut.',
       blocked: 'Der Server antwortet, aber dein System blockiert die Verbindung.',
     },
+  },
+  tray: {
+    show: 'Fenster anzeigen',
+    play: 'Abspielen',
+    pause: 'Pause',
+    next: 'Nächster Titel',
+    quit: 'Beenden',
+  },
+  versions: {
+    appOlder: 'Die App ({app}) ist älter als der Server ({server}). Aktualisiere die App.',
+    serverOlder:
+      'Der Server ({server}) ist älter als die App ({app}). Der Server sollte aktualisiert werden.',
+    releases: 'Zu den Versionen',
+    dismiss: 'Hinweis schließen',
   },
   unreachable: {
     title: 'Server nicht erreichbar',
@@ -851,6 +866,8 @@ export default {
     server: 'Server',
     client: 'App',
     mismatch: 'andere Version als der Server – die Seite neu laden',
+    appOlder: 'älter als der Server – die App aktualisieren',
+    serverOlder: 'neuer als der Server – den Server aktualisieren',
     license: 'Lizenz',
     source: 'Quellcode',
     thirdParty: 'Lizenzen der verwendeten Komponenten',

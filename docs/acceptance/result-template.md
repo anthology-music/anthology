@@ -13,4 +13,5 @@ Result per entry of [the checklist](checklist.md): passed, failed, or not checke
 | A2 Raumfeld speakers | | |
 | A3 Source services | | |
 | A4 Metadata lookups | | |
+| A6 Desktop app (per system) | | |
 | B1 SELinux host | | |

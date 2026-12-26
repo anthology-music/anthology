@@ -9,6 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       ffmpeg gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio \
       pulseaudio pulseaudio-utils \
       libwebkit2gtk-4.1-dev librsvg2-dev libssl-dev \
+      libayatana-appindicator3-dev \
  && rm -rf /var/lib/apt/lists/*
 
 COPY --from=docker.io/library/node:22-bookworm-slim /usr/local/ /usr/local/

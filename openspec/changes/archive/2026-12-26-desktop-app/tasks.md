@@ -21,10 +21,10 @@
 
 ## 3. Pull request 3: desktop behavior and release
 
-- [ ] 3.1 Closing, tray and quitting on one path; verify with Vitest with the player store, and in the WebDriver test that following entries play with a hidden window and that a second start shows it
-- [ ] 3.2 Version notice, text for a refused protocol, "About" and license list of the app; verify with Vitest for an older and a newer app
-- [ ] 3.3 `.deb`, `.rpm`, NSIS and universal `.dmg`; verify that the Linux packages install in containers of Debian, Ubuntu, Fedora and openSUSE, and run `tools/desktop-check` against every installed package (NSIS silently, the app from the mounted `.dmg`)
-- [ ] 3.4 Release with packages and checksums assembled by `release.py`, version check with `Cargo.toml` and `Cargo.lock`, `docs/releasing.md`; verify in `server/tests/test_release_tool.py`, also that the workflow uploads every file
-- [ ] 3.5 Manual in both languages: installing per system with the warnings of unsigned packages, checksums, server address, own certificates, tray (without screenshots of the app: the walkthrough runs in a browser); roadmap, agent notes, `CHANGELOG.md`
-- [ ] 3.6 Entry A6 in `docs/acceptance/checklist.md` per system: install, media keys, tray and quitting, audio formats, credential store, HTTPS; "Only by hand" with a reason for "Album as zip", "Connection lost during a download" and "Quitting from the tray"
-- [ ] 3.7 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests
+- [x] 3.1 Closing, tray and quitting on one path; verify with Vitest with the player store, and in the WebDriver test that following entries play with a hidden window and that a second start shows it
+- [x] 3.2 Version notice, text for a refused protocol, "About" and license list of the app; verify with Vitest for an older and a newer app
+- [x] 3.3 `.deb`, `.rpm`, NSIS and universal `.dmg`; verify that the Linux packages install in containers of Debian, Ubuntu, Fedora and openSUSE, and run `tools/desktop-check` against every installed package (NSIS silently, the app from the mounted `.dmg`)
+- [x] 3.4 Release with packages and checksums assembled by `release.py`, version check with `Cargo.toml` and `Cargo.lock`, `docs/releasing.md`; verify in `server/tests/test_release_tool.py`, also that the workflow uploads every file
+- [x] 3.5 Manual in both languages: installing per system with the warnings of unsigned packages, checksums, server address, own certificates, tray (without screenshots of the app: the walkthrough runs in a browser); roadmap, agent notes, `CHANGELOG.md`
+- [x] 3.6 Entry A6 in `docs/acceptance/checklist.md` per system: install, media keys, tray and quitting, audio formats, credential store, HTTPS; "Only by hand" with a reason for "Album as zip", "Connection lost during a download" and "Quitting from the tray"
+- [x] 3.7 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests

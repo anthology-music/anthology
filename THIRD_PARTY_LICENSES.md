@@ -176,6 +176,15 @@ engine, GStreamer and the other libraries of the operating system are not shippe
 Some crates are licensed under the MPL-2.0 (weak copyleft per file). They are used unchanged; their
 source is available at the address in the table (ADR 0025).
 
+Every package of the app installs `LICENSE`, this file and `THIRD_PARTY_NOTICES.txt`, the license
+texts of the components of sections 2 and 3 (collected when the package is built).
+
+The `.deb` and `.rpm` packages also contain `libgsttauriasset.so`, which Tauri's bundler adds to
+every such package and which the app does not use (its asset protocol is off):
+[tauri-gstreamer-plugin](https://github.com/tauri-apps/tauri-gstreamer-plugin) (MIT OR
+Apache-2.0, © Tauri Programme within The Commons Conservancy), built with the GStreamer and GLib
+bindings for Rust (MIT OR Apache-2.0). It is not listed in the table.
+
 <!-- generated:desktop:start -->
 | Package | Version | License (SPDX) | Source |
 |---|---|---|---|

@@ -55,6 +55,20 @@ updates:
       rust:
         patterns: ["*"]
         update-types: [minor, patch]
+    ignore:
+      # The app passes values of these to and from Tauri, so the versions have to be the ones Tauri
+      # uses (`cargo tree --invert <name>` shows them): raise them by hand together with `tauri`.
+      - dependency-name: "block2"
+      - dependency-name: "gio"
+      - dependency-name: "glib"
+      - dependency-name: "objc2"
+      - dependency-name: "objc2-foundation"
+      - dependency-name: "objc2-web-kit"
+      - dependency-name: "webkit2gtk"
+      - dependency-name: "webview2-com"
+      - dependency-name: "windows-core"
+      # Likewise the TLS library of `reqwest`: errors of another version would not be recognised.
+      - dependency-name: "rustls"
 
   # The pnpm workspace: client, manual and packages share the lockfile in the root.
   - package-ecosystem: npm
