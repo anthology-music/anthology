@@ -3,7 +3,7 @@
 
 use std::{
     path::PathBuf,
-    sync::Arc,
+    sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -20,9 +20,11 @@ use crate::{
     download,
     failure::Failure,
     lifecycle,
+    link::{self, ConnectLink},
     net::Net,
     server_check::{self, Checked},
     tray::{Entries, Labels},
+    update::{self, Blocked, Fetched},
     web_data,
 };
 
@@ -229,4 +231,120 @@ pub async fn save_bytes(
     };
     blocking(move || download::save_bytes(&target, &content)).await??;
     Ok(Saved { saved: true })
+}
+
+/// The link that was received, once; `None` if there is none.
+#[tauri::command]
+pub fn link_take(pending: State<'_, link::Pending>) -> Option<ConnectLink> {
+    pending.take()
+}
+
+/// The update that was downloaded and waits to be installed.
+#[derive(Default)]
+pub struct PendingUpdate(Mutex<Option<Arc<Fetched>>>);
+
+impl PendingUpdate {
+    fn set(&self, fetched: Option<Arc<Fetched>>) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = fetched;
+    }
+
+    fn get(&self) -> Option<Arc<Fetched>> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+#[derive(Serialize)]
+pub struct UpdateState {
+    /// The ID of the package that replaces this app.
+    package: Option<&'static str>,
+    blocked: Option<Blocked>,
+}
+
+#[derive(Serialize)]
+pub struct Downloaded {
+    version: String,
+}
+
+#[derive(Clone, Serialize)]
+struct UpdateProgress {
+    received: u64,
+    total: Option<u64>,
+}
+
+/// Why the app cannot replace itself, if it cannot.
+fn blocked(app: &AppHandle, server: &str) -> Option<Blocked> {
+    let program = std::env::current_exe().unwrap_or_default();
+    let home = app.path().home_dir().ok();
+    update::blocked(update::PACKAGE, server, &program, home.as_deref())
+}
+
+#[tauri::command]
+pub fn update_state(app: AppHandle, state: Shared<'_>) -> Result<UpdateState, Failure> {
+    let server = state.config.server().ok_or(Failure::UNAVAILABLE)?;
+    Ok(UpdateState {
+        package: update::PACKAGE,
+        blocked: blocked(&app, &server.url),
+    })
+}
+
+/// Ask the server of the app for a newer version and download it; `None` if there is none.
+/// The interface passes a fresh access token; the address is the stored one.
+pub async fn download_update(
+    app: &AppHandle,
+    token: Option<&str>,
+) -> Result<Option<String>, Failure> {
+    let state = app.state::<Arc<AppState>>();
+    let server = state.config.server().ok_or(Failure::UNAVAILABLE)?.url;
+    let package = update::PACKAGE
+        .filter(|_| blocked(app, &server).is_none())
+        .ok_or(Failure::NOT_INSTALLABLE)?;
+    app.state::<PendingUpdate>().set(None);
+    let mut reported: Option<Instant> = None;
+    let fetched = update::fetch(app, &server, package, token, |received, total| {
+        let due = reported.is_none_or(|at| at.elapsed() >= PROGRESS_EVERY);
+        if due || total == Some(received) {
+            reported = Some(Instant::now());
+            // The download goes on if nobody listens.
+            let _ = app.emit("update-progress", UpdateProgress { received, total });
+        }
+    })
+    .await?;
+    let fetched = fetched.map(Arc::new);
+    let version = fetched.as_ref().map(|fetched| fetched.version().to_owned());
+    app.state::<PendingUpdate>().set(fetched);
+    Ok(version)
+}
+
+/// Install what `download_update` fetched and start the new version.
+pub async fn install_update(app: &AppHandle) -> Result<(), Failure> {
+    let fetched = app
+        .state::<PendingUpdate>()
+        .get()
+        .ok_or(Failure::UPDATE_FAILED)?;
+    let state = app.state::<Arc<AppState>>().inner().clone();
+    // Without the note a link could be read a second time, which does no harm.
+    let _ = state.config.set_updating(cfg!(windows));
+    let installed = blocking(move || fetched.install()).await?;
+    if let Err(failure) = installed {
+        let _ = state.config.set_updating(false);
+        return Err(failure);
+    }
+    // Windows has ended the app by now and its installer starts it again.
+    app.request_restart();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn update_download(app: AppHandle, token: String) -> Result<Option<Downloaded>, Failure> {
+    let version = download_update(&app, Some(&token)).await?;
+    Ok(version.map(|version| Downloaded { version }))
+}
+
+/// The interface calls this after its way out: playback stopped, position and token stored.
+#[tauri::command]
+pub async fn update_install(app: AppHandle) -> Result<(), Failure> {
+    install_update(&app).await
 }

@@ -1,0 +1,50 @@
+#!/bin/sh
+# What concerns the Cargo feature `proof` on Linux (change app-delivery). `lint` is clippy with the
+# feature, `build` in the image of the Containerfile makes a
+# .deb with the Cargo feature `proof`, never one of a release; `link` in a throwaway Debian
+# container installs it and lets the system open links, see proof.py.
+#
+#   podman run --rm --security-opt label=disable -v "$PWD:/work" … anthology-desktop \
+#     /work/tools/desktop-check/proof.sh build          (mounts as for linux.sh)
+#   podman run --rm --security-opt label=disable -v "$PWD:/work:ro" docker.io/library/debian:13 \
+#     sh /work/tools/desktop-check/proof.sh link
+set -eu
+
+if [ ! -f /run/.containerenv ] && [ ! -f /.dockerenv ]; then
+  echo "run this inside a container" >&2
+  exit 1
+fi
+
+case "${1:-}" in
+lint)
+  export CARGO_HOME=/work/.cache/desktop/cargo
+  export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"
+  cd /work/client/src-tauri
+  cargo clippy --locked --all-targets --features proof -- -D warnings
+  ;;
+build)
+  export CARGO_HOME=/work/.cache/desktop/cargo
+  export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"
+  export CI=true
+  cd /work
+  pnpm install --frozen-lockfile --store-dir /work/.cache/desktop/pnpm-store --filter 'client...'
+  cd client
+  rm -rf src-tauri/target/release/bundle
+  pnpm exec tauri build --bundles deb --features proof --ci -- --locked
+  ;;
+link)
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update
+  # What a desktop has to open links, then the package.
+  apt-get install -y --no-install-recommends dbus desktop-file-utils procps python3 xauth xdg-utils xvfb
+  apt-get install -y --no-install-recommends \
+    "$(dirname "$0")"/../../client/src-tauri/target/release/bundle/deb/*.deb
+  grep -q 'x-scheme-handler/anthology' /usr/share/applications/Anthology.desktop
+  dbus-run-session -- xvfb-run -a python3 "$(dirname "$0")/proof.py" link \
+    --app /usr/bin/anthology --on-throwaway-machine
+  ;;
+*)
+  echo "usage: proof.sh lint|build|link" >&2
+  exit 2
+  ;;
+esac

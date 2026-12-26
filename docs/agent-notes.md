@@ -17,7 +17,7 @@ across sessions goes here, so every agent and every maintainer sees the same sta
 
 ## Current state
 
-_Last updated: 2026-12-25_
+_Last updated: 2026-12-26_
 
 - **Milestone 1 (Foundation)** is implemented: server skeleton, sync protocol with progressive
   loading, users and devices, jobs (core and view), client foundation with sign-in, sync layer and
@@ -145,8 +145,10 @@ _Last updated: 2026-12-25_
   store, tray, packages for Linux, Windows and macOS in every release). Its check by hand on the
   three systems is open (`docs/acceptance/checklist.md`, A6), above all on Windows and macOS.
 - **Delivery of the apps through the server** (change `app-delivery`, agreed by the maintainer):
-  is next. It should be done before the first release with the app, or its first users have to
-  update by hand.
+  pull request 1 of 3 (signing, ADR 0026; native update and link, proven in CI) is in work. It
+  should be done before the first release with the app, or its first users have to update by
+  hand. **The maintainer still has to create the release key** (`docs/releasing.md`, Once per
+  repository): until then `RELEASE_KEY` and the app's `pubkey` are empty and every tag stops.
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).
   `effective-quality-duplicate-checks` covers CD import and sources only; it waits for them.
 
@@ -169,6 +171,9 @@ _Last updated: 2026-12-25_
   a downgrade.
 - The WebDriver test of the desktop app runs against the real server, but pull requests that change
   only the server do not start the workflow `desktop`; a break shows on `main`.
+- The release key is secret of the environment `release` only; the job `sign` of `images.yml` is
+  the one job that uses it. Tests sign with throwaway keys (`server/tests/release_signer.py`;
+  what the real CLI signed is in `server/tests/fixtures/release_signing`).
 - Web engines treat loopback as secure: what concerns plain HTTP from the desktop app has to be
   tried against another address (`tools/desktop-check` takes the computer's LAN address).
 - `.claude/CLAUDE.md` and `*.local.md` are git-ignored and private; never reference them.

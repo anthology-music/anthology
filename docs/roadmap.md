@@ -6,7 +6,7 @@ The order of work follows the milestones in `docs/concept/anthology-six-pager.md
 
 1. **Foundation** – server skeleton (`api`, `db`, `core`), jobs, users and devices with signed media URLs, tagger service, pod setup, sync protocol with progressive loading.
 2. **Core library** – managed and referenced originals, MusicBrainz identification, duplicate detection with effective quality, review list, library import, Streaming and Local views with listening and editing.
-3. **Sources and delivery** – generic source service interface and source services (separate repositories), format-aware transcoding, tagged downloads, Raumfeld output, desktop and mobile apps with offline storage. Order of the rest (decided): the desktop app (change `desktop-app`), then offline content in it (change `offline-sync`), then the mobile apps; no offline content in the browser.
+3. **Sources and delivery** – generic source service interface and source services (separate repositories), format-aware transcoding, tagged downloads, Raumfeld output, desktop app and Android app with offline storage. Order of the rest (decided): the desktop app (change `desktop-app`), then offline content in it (change `offline-sync`), then the mobile apps; no offline content in the browser.
 4. **Works and more** – works, arrangements and medleys, publisher registry with generic adapters, profiles and catalogue files, LLM extractor, in-house CD ripper, video.
 5. **Sheet music** – storage and playback from MusicXML, recognition from PDFs with review, practice features.
 
@@ -44,6 +44,6 @@ Collected decisions to revisit or features deferred on purpose; each needs its o
 |---|---|
 | Instrument sounds (soundfont) for sheet-music playback and its license | open |
 | Practice mode for parts that exist only as PDF (without recognition) | open |
-| Who holds the Apple developer account for iOS distribution | open (six-pager) |
+| App for iPhone and iPad | answered: none; Android is the only mobile app (ADR 0007), so no Apple membership is needed |
 | Multi-room discovery with rootless Podman without host networking | answered: host networking for discovery, or the host's address entered by an admin (change `raumfeld-output`, `docs/install.md`) |
 | Legal review of the license separation before the first public release | planned (ADR 0004) |

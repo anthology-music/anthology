@@ -42,6 +42,10 @@
       "dangerousDisableAssetCspModification": ["style-src"]
     }
   },
+  "plugins": {
+    "updater": { "pubkey": "", "requireSignedVersion": true },
+    "deep-link": { "desktop": { "schemes": ["anthology"] } }
+  },
   "bundle": {
     "active": true,
     "category": "Music",

@@ -6,7 +6,7 @@ Rules for the Vue client. The root `AGENTS.md` applies as well.
 
 - **Vue 3** with `<script setup lang="ts">` and the Composition API, **TypeScript** strict.
 - **Quasar** (UI, PWA, build modes), **Pinia** (state), **Vue Router**, **vue-i18n** (German default, English).
-- Desktop: **Tauri 2** (`src-tauri/`, ADR 0025). Mobile: **Capacitor** (`src-capacitor/`). Native code in `src-tauri/` uses only permissively licensed crates, and MPL-2.0 ones unchanged (ADR 0025; CD ripping: ADR 0018).
+- Desktop: **Tauri 2** (`src-tauri/`, ADR 0025). Mobile: **Capacitor** (`src-capacitor/`), Android only. Native code in `src-tauri/` uses only permissively licensed crates, and MPL-2.0 ones unchanged (ADR 0025; CD ripping: ADR 0018).
 - Sheet music: **Verovio** (LGPL-3.0) is loaded as a separate, unmodified, lazily loaded asset – never import it into application chunks (ADR 0014).
 - Lists: the in-house `src/components/VirtualList.vue` on a subscription – never `QVirtualScroll` or other virtualizers for server lists: browsers cap element heights (Firefox ≈ 17.9 million px), so the list compresses its scroll area. Give its container a bounded height.
 - Local cache: **Dexie** (IndexedDB) on web and desktop; SQLite comes with offline content.
@@ -40,6 +40,18 @@ API types come from `@anthology/api-types` (REST: `paths`/`components` from Open
   routing and writes to `dist/desktop`; `dist/spa` belongs to the web client and the server image.
 - Every command of the app is named twice: in `src-tauri/build.rs` and in
   `src-tauri/capabilities/`.
+- Updates and links (change `app-delivery`) are native; the interface does not use them yet, and
+  gets no permission for the updater plugin itself. `link_take` returns the last link
+  `anthology://connect?server=…&code=…` as `{server, code}` once, else `null`; the event
+  `connect-link` (no content) says that one arrived while the app runs. `update_state` returns
+  `{package, blocked}` (`blocked`: `linux`, `insecure`, `not_installed` or `null`);
+  `update_download({token})` asks the stored server (with the app's version and that server's
+  origin) and returns `{version}` of a verified
+  download or `null`, with the event `update-progress` `{received, total}`; `update_install`
+  installs it and restarts, after the interface has taken its way out. Failure codes of the two:
+  `not_installable`, `update_failed`, `update_refused`, `unavailable`.
+- The Cargo feature `proof` lets the installed app act without a person for
+  `tools/desktop-check/proof.py`. Release packages never have it (`release.py check`).
 - Colours come from `docs/design/tokens.css`: `src/styles/tokens.css` imports it and `quasar.config.ts` reads the brand colours from it at build time. Never copy hex values.
 - Fonts (Ubuntu, Ubuntu Mono) are self-hosted via `@fontsource`; the app makes no requests to third parties.
 - i18n: `src/i18n/de.ts` is the reference, `en.ts` must have the same keys (tested). `src/i18n/setup.ts` creates the instance; boot files only call it, so tests can use it without Quasar CLI.

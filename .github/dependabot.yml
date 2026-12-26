@@ -69,6 +69,8 @@ updates:
       - dependency-name: "windows-core"
       # Likewise the TLS library of `reqwest`: errors of another version would not be recognised.
       - dependency-name: "rustls"
+      # Not passed to Tauri, but a version of its own only adds copies of it for other crates.
+      - dependency-name: "windows-sys"
 
   # The pnpm workspace: client, manual and packages share the lockfile in the root.
   - package-ecosystem: npm
