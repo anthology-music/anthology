@@ -133,7 +133,8 @@ async def test_a_zone_is_let_go_and_plays_on(app: FastAPI, client: AsyncClient) 
             adapter="raumfeld",
             address="192.0.2.1",
             origin=SystemOrigin.MANUAL,
-            state=SystemState.ONLINE,
+            # Not online: the app's own zone player would try to play the track, which has no file.
+            state=SystemState.UNREACHABLE,
         )
         session.add(system)
         await session.flush()
