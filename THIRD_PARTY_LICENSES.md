@@ -563,9 +563,12 @@ bindings for Rust (MIT OR Apache-2.0). It is not listed in the table.
 | `windows-strings` | 0.101.0 | MIT OR Apache-2.0 | <https://github.com/microsoft/windows-rs> |
 | `windows-strings` | 0.5.1 | MIT OR Apache-2.0 | <https://github.com/microsoft/windows-rs> |
 | `windows-sys` | 0.101.0 | MIT OR Apache-2.0 | <https://github.com/microsoft/windows-rs> |
+| `windows-sys` | 0.52.0 | MIT OR Apache-2.0 | <https://github.com/microsoft/windows-rs> |
 | `windows-sys` | 0.61.2 | MIT OR Apache-2.0 | <https://github.com/microsoft/windows-rs> |
+| `windows-targets` | 0.52.6 | MIT OR Apache-2.0 | <https://github.com/microsoft/windows-rs> |
 | `windows-threading` | 0.2.1 | MIT OR Apache-2.0 | <https://github.com/microsoft/windows-rs> |
 | `windows-version` | 0.1.7 | MIT OR Apache-2.0 | <https://github.com/microsoft/windows-rs> |
+| `windows_x86_64_msvc` | 0.52.6 | MIT OR Apache-2.0 | <https://github.com/microsoft/windows-rs> |
 | `winnow` | 1.0.5 | MIT | <https://github.com/winnow-rs/winnow> |
 | `writeable` | 0.6.4 | Unicode-3.0 | <https://github.com/unicode-org/icu4x> |
 | `wry` | 0.58.2 | Apache-2.0 OR MIT | <https://github.com/tauri-apps/wry> |
