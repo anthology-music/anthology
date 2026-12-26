@@ -222,6 +222,12 @@ onMounted(async () => {
   font-family: var(--font-mono);
 }
 
+/* A line of its own, so that the button stands below it. */
+#offline-limit-hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .offline-settings__button {
   min-height: var(--touch-target);
 }
