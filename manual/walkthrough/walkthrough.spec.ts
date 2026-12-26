@@ -423,6 +423,10 @@ for (const language of LANGUAGES) {
     // Settings
     await page.goto('/settings');
     await shoot(page, language, 'settings');
+    // The walkthrough's browser says that it runs on Windows; nothing is fetched here.
+    await expect(page.getByTestId('apps-preferred')).toBeVisible();
+    await page.locator('#apps-title').evaluate((element) => element.scrollIntoView());
+    await shoot(page, language, 'apps');
     await page.getByTestId('about-licenses').scrollIntoViewIfNeeded();
     await shoot(page, language, 'about');
     await page.getByTestId('publisher-Example Winds').click();

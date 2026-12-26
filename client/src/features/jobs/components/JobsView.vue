@@ -65,7 +65,7 @@ const startingDemo = ref(false);
 const job = (row: Row) => row as unknown as JobRowData;
 
 // Developer builds only; the server additionally needs ANTHOLOGY_DEV_DEMO=true.
-// Listeners cannot start jobs.
+// Listeners cannot start the demo job, though other actions of theirs start jobs.
 const demoAvailable = computed(
   () => import.meta.env.DEV && auth.signedIn && auth.user?.role !== 'listener',
 );

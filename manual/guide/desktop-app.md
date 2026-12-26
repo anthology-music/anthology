@@ -3,10 +3,26 @@
 Anthology also comes as an app for Linux, Windows and macOS. It has the same interface as in the browser and connects to your own server. Music plays on when you close its window, and a tray icon lets you control it.
 
 ::: info
-No release offers the app yet: its packages come with the next release.
+No release offers the app yet: its packages come with the next release. Until then there is nothing to download.
 :::
 
-## Download and check
+## Get the app
+
+### From your server
+
+The easiest way is your own server: open Anthology in the browser on the computer you want the app on and go to **Settings › Apps**.
+
+<Screenshot name="apps" alt="The section Apps in the settings with the package for this computer first" />
+
+- The package for your computer is at the top, in exactly the version of your server. On Linux, first choose your distribution. If your system is not recognised, all packages are listed side by side. There is no app for Android yet, and none for iPhone and iPad: use Anthology in the browser there.
+- The server gets a package only when someone asks for it: choose **Get from the server**, wait for the progress to finish, then choose **Download**.
+- The server checks every file against the list signed by the Anthology project before it offers it, so you do not have to compare checksums yourself.
+- If the server speaks plain HTTP, your browser may warn about the download or hold it back. Choose to keep the file only if this is your own server in your own network.
+- If something fails, the page says why. You can then take the package from the release page.
+
+Then [install it](#install-on-linux) as described below; the file names are the same.
+
+### From the release page
 
 Each [release](https://github.com/anthology-music/anthology/releases) offers these files, `<version>` being the version of the release:
 
@@ -17,7 +33,7 @@ Each [release](https://github.com/anthology-music/anthology/releases) offers the
 | Windows (64-bit Intel or AMD) | `anthology-desktop-<version>-windows-x86_64-setup.exe` |
 | macOS (Intel and Apple processors) | `anthology-desktop-<version>-macos-universal.dmg` |
 
-The file `SHA256SUMS` lists the checksum of every file. The packages are not signed with a paid certificate, so your system cannot tell you who made them. Download them only from the release page and compare the checksum before you install.
+The file `SHA256SUMS` lists the checksum of every file. The packages are not signed with a paid certificate, so your system cannot tell you who made them. Besides your own server, download them only from the release page, and compare the checksum before you install.
 
 - **Linux:** in the folder with the package and `SHA256SUMS`, run `sha256sum --check --ignore-missing SHA256SUMS`. The line of your file must end with `OK`.
 - **macOS:** in the Terminal, in that folder, run `shasum -a 256 --check --ignore-missing SHA256SUMS`. The line of your file must end with `OK`.
@@ -64,6 +80,8 @@ The sign-in is kept in the credential store of your system (keyring, Credential 
 ## A certificate of your own authority
 
 The app accepts the certificates your system trusts, and offers no way to ignore a certificate error. If your server has a certificate of an authority of your own, add that authority's certificate (a `.crt` or `.pem` file, never its private key) to your system. Then start the app again.
+
+If the person who runs your server offers the certificate, you find it under **Settings › Apps** with its fingerprint (SHA-256). **Compare the fingerprint with that person over another way**, for example on the phone, before you add the certificate: a connection your browser warns about cannot vouch for its own certificate. **Copy fingerprint** helps you to compare or send it.
 
 **Windows**
 

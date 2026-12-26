@@ -18,7 +18,7 @@ context: |
   Domains: library, sources, jobs, sync-protocol, transcoding, playback, users, works,
   publishers, sheet-music, video, library-import, quality-analysis, cd-import, review, tagging, search,
   personal-data, covers, metadata-lookup, offline,
-  client-apps.
+  client-apps (server module client_apps, client feature client-apps).
 
 rules:
   proposal:

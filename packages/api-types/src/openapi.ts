@@ -38,6 +38,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Apps
+         * @description The packages of the apps in this server's version. Asking fetches nothing.
+         */
+        get: operations["list_apps_api_v1_apps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apps/authority": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * App Authority
+         * @description The certificate of the operator's authority, if one is configured.
+         */
+        get: operations["app_authority_api_v1_apps_authority_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apps/update/{package}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Update App
+         * @description What Tauri's updater asks: ``version`` is the app's, ``origin`` the address the app
+         *     knows the server by (the server does not know it behind a proxy).
+         */
+        get: operations["update_app_api_v1_apps_update__package__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apps/{package}/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch App
+         * @description The user asks for a package: it is fetched in the background if it is not there.
+         */
+        post: operations["fetch_app_api_v1_apps__package__fetch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -582,6 +663,43 @@ export interface paths {
         get: operations["get_my_settings_api_v1_me_settings_get"];
         /** Put My Settings */
         put: operations["put_my_settings_api_v1_me_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/apps/{package}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Media Download App
+         * @description A verified package as an attachment, with range requests.
+         */
+        get: operations["media_download_app_api_v1_media_apps__package__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/authority": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Media Download Authority */
+        get: operations["media_download_authority_api_v1_media_authority_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2197,11 +2315,38 @@ export interface components {
             /** Job Id */
             job_id: string | null;
         };
+        /** AppsOut */
+        AppsOut: {
+            /** Packages */
+            packages: components["schemas"]["PackageOut"][];
+            /** Reason */
+            reason: string | null;
+            /** Releases Url */
+            releases_url: string;
+            /** Version */
+            version: string | null;
+        };
         /**
          * AudioFormat
          * @enum {string}
          */
         AudioFormat: "flac" | "wav" | "aiff" | "alac" | "mp3" | "aac" | "opus" | "vorbis";
+        /** AuthorityOut */
+        AuthorityOut: {
+            /** Expired */
+            expired: boolean;
+            /** Fingerprint Sha256 */
+            fingerprint_sha256: string;
+            /** Name */
+            name: string;
+            /**
+             * Not Valid After
+             * Format: date-time
+             */
+            not_valid_after: string;
+            /** Url */
+            url: string;
+        };
         /**
          * BitrateSetting
          * @enum {string}
@@ -2619,6 +2764,8 @@ export interface components {
         };
         /** Health */
         Health: {
+            /** Release */
+            release: boolean;
             /** Status */
             status: string;
             /** Version */
@@ -2999,6 +3146,32 @@ export interface components {
         OutputIn: {
             /** Zone Id */
             zone_id: string | null;
+        };
+        /** PackageOut */
+        PackageOut: {
+            /**
+             * Can Fetch
+             * @default false
+             */
+            can_fetch: boolean;
+            /** Id */
+            id: string;
+            /** Job Id */
+            job_id?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Purposes */
+            purposes: string[];
+            /** Reason */
+            reason?: string | null;
+            /** Retry At */
+            retry_at?: string | null;
+            /** Size */
+            size?: number | null;
+            /** State */
+            state: string;
+            /** Url */
+            url?: string | null;
         };
         /** Page[DeviceOut] */
         Page_DeviceOut_: {
@@ -3749,6 +3922,18 @@ export interface components {
             /** Job Id */
             job_id: string | null;
         };
+        /**
+         * UpdateOut
+         * @description The answer Tauri's updater reads.
+         */
+        UpdateOut: {
+            /** Signature */
+            signature: string;
+            /** Url */
+            url: string;
+            /** Version */
+            version: string;
+        };
         /** UrlsIn */
         UrlsIn: {
             /** Entry Ids */
@@ -4002,6 +4187,132 @@ export interface operations {
                 };
                 content: {
                     "text/plain": string;
+                };
+            };
+        };
+    };
+    list_apps_api_v1_apps_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppsOut"];
+                };
+            };
+        };
+    };
+    app_authority_api_v1_apps_authority_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorityOut"];
+                };
+            };
+            /** @description no authority configured */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_app_api_v1_apps_update__package__get: {
+        parameters: {
+            query: {
+                version: string;
+                origin: string;
+            };
+            header?: never;
+            path: {
+                package: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateOut"];
+                };
+            };
+            /** @description nothing newer */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not available */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fetch_app_api_v1_apps__package__fetch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                package: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -4974,6 +5285,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    media_download_app_api_v1_media_apps__package__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                package: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    media_download_authority_api_v1_media_authority_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };

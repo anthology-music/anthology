@@ -40,6 +40,16 @@ Environment=ANTHOLOGY_MUSICBRAINZ_URL=
 # comma-separated, and the URL the speakers fetch music from (e.g. http://192.168.1.10:8400)
 Environment=ANTHOLOGY_RAUMFELD_HOSTS=
 Environment=ANTHOLOGY_OUTPUT_MEDIA_URL=
+# The apps (docs/install.md, The apps): the server fetches their packages from the project's
+# release when a user asks; "false" switches that off. Packages put by hand are read from
+# ANTHOLOGY_APPS_DIR, mounted read-only (below).
+Environment=ANTHOLOGY_APPS_DOWNLOAD=true
+Environment=ANTHOLOGY_APPS_DIR=/data/apps
+# Volume=%h/anthology/apps:/data/apps:ro,z
+# Certificate of your own certificate authority, offered to users for download; mount only the
+# certificate, never a private key.
+# Volume=%h/anthology/authority.pem:/data/authority.pem:ro,z
+# Environment=ANTHOLOGY_TLS_CA_FILE=/data/authority.pem
 # Folders admins may import from, comma-separated (docs/install.md, Importing a collection)
 Environment=ANTHOLOGY_IMPORT_ROOTS=/data/imports
 Volume=anthology-keys.volume:/data/keys:U

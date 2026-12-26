@@ -12,7 +12,11 @@ All notable changes to Anthology are listed here. The format follows
   - You enter the address of your server; the app prefers HTTPS, trusts the certificates your system trusts and asks before it connects without encryption. The sign-in is kept in the system's credential store.
   - Closing the window while music plays on this computer keeps it playing; a tray icon offers show, play or pause, next and quit, and starting the app again shows its window.
   - Downloads ask where to save and show progress and result; links open in your browser.
-  - The release also holds a list of the desktop packages (`packages.json`), signed with the project's key, and an update archive for macOS; they prepare getting and updating the app through your server.
+  - The release also holds a list of the desktop packages (`packages.json`), signed with the project's key, and an update archive for macOS; they prepare updating the app through your server.
+- **The app from your own server:** signed-in users find "Apps" in the settings of the web client, with the package for their computer first, in exactly the server's version.
+  - The server fetches a package from the project's release when someone first asks for it, shows the progress or why it failed, and offers only files that the signed list covers.
+  - Operators can put the files into a folder (`ANTHOLOGY_APPS_DIR`) or switch fetching off (`ANTHOLOGY_APPS_DOWNLOAD=false`).
+  - Operators with a certificate authority of their own can offer its certificate (`ANTHOLOGY_TLS_CA_FILE`), shown with its fingerprint to compare.
   - A notice says if app and server do not belong together and which one to update; "About Anthology" also lists the licenses of the app's components.
 - **Server not reachable:** if the server does not answer when you open Anthology, a page says so and offers to try again; you stay signed in instead of being sent to the sign-in form. Signing out while the sign-in is being renewed now stays signed out.
 - **Works:**

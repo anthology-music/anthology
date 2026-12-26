@@ -558,6 +558,23 @@ package "Sources & Jobs" {
     video resolution) live in paramsJson.
   end note
 
+  class AppPackage {
+    State of fetching a package of the
+    apps (spec client-apps)
+    ==
+    +package : String
+    +version : String
+    +failures : Integer
+    +lastError : String [0..1]
+    +nextAttemptAt : DateTime [0..1]
+  }
+  note right of AppPackage
+    Primary key package and version.
+    Available follows from the verified
+    file, fetching from the job; neither
+    is stored.
+  end note
+
   class JobSchedule {
     +type : JobType
     +enabled : Boolean
@@ -1640,6 +1657,7 @@ JobItem "0..*" -- "0..1" Recording : produced >
 Job "1" -- "0..1" CdImportSession
 Job "1" -- "0..1" LibraryImport
 JobSchedule "0..*" -- "0..1" Job : last job >
+AppPackage "0..*" -- "0..1" Job : fetched by >
 JobSchedule "0..*" -- "0..1" User : updated by >
 MaintenanceRun "1" *-- "0..*" MaintenanceFinding
 MaintenanceRun "0..*" -- "0..1" Job : runs as >

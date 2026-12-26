@@ -35,6 +35,13 @@ services:
       ANTHOLOGY_IMPORT_ROOTS: /data/imports                      # folders admins may import from, comma-separated (docs/install.md)
       ANTHOLOGY_RAUMFELD_HOSTS: ""                               # Raumfeld host addresses if multicast does not reach the server (docs/install.md)
       ANTHOLOGY_OUTPUT_MEDIA_URL: ""                             # URL the speakers fetch music from, e.g. http://192.168.1.10:8400
+      # The apps (docs/install.md, The apps): the server fetches their packages from the
+      # project's release when a user asks; "false" switches that off. Packages put by hand
+      # are read from ANTHOLOGY_APPS_DIR, mounted read-only (see volumes).
+      ANTHOLOGY_APPS_DOWNLOAD: "true"
+      ANTHOLOGY_APPS_DIR: /data/apps
+      # Certificate of your own certificate authority, offered to users for download:
+      # ANTHOLOGY_TLS_CA_FILE: /data/authority.pem               # see volumes
     volumes:
       - ./secrets/db_password:/run/secrets/db_password:ro,z
       # - ./secrets/llm_api_key:/run/secrets/llm_api_key:ro,z      # key of the language model
@@ -44,6 +51,8 @@ services:
       - imports:/data/imports
       - video:/data/video
       - plugins:/data/plugins:ro          # publisher plugins (docs/install.md), read-only
+      # - ./apps:/data/apps:ro,z              # packages of the apps put by hand (docs/install.md)
+      # - ./authority.pem:/data/authority.pem:ro,z   # only the certificate, never a private key
     depends_on:
       postgres:
         condition: service_healthy
