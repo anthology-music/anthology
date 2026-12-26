@@ -153,9 +153,8 @@ _Last updated: 2026-12-26_
   **The maintainer still has to create the release key** (`docs/releasing.md`, Once per
   repository): until then `RELEASE_KEY` and the app's `pubkey` are empty and every tag stops.
 - **Offline content in the desktop app** (change `offline-sync`, ADR 0027): server, native file
-  store and interface, archived. The
-  client feature is `client/src/features/offline/`; the player talks to it through
-  `features/playback/offlineSupport.ts`. Its check by hand is step 13 of A6.
+  store and interface, archived. The client feature is `client/src/features/offline/`; the player
+  talks to it through `features/playback/offlineSupport.ts`. Its check by hand is step 13 of A6.
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).
   `effective-quality-duplicate-checks` covers CD import and sources only; it waits for them.
 
