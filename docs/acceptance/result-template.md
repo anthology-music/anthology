@@ -14,4 +14,6 @@ Result per entry of [the checklist](checklist.md): passed, failed, or not checke
 | A3 Source services | | |
 | A4 Metadata lookups | | |
 | A6 Desktop app (per system) | | |
+| A6 Connect from the browser (per system) | | |
+| A6 Update (per system; macOS: allowing and refusing the question, started from the `.dmg`) | | |
 | B1 SELinux host | | |

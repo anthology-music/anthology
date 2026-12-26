@@ -1,11 +1,17 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 
-import { platform } from '@/platform/platform';
+import { type AppUpdate, platform } from '@/platform/platform';
 import { getServices } from '@/services';
 import { CLIENT_VERSION } from '@/version';
 
 import { olderSide } from './versions';
+
+/** Also an app that stays connected for days learns of a new version. */
+export const CHECK_INTERVAL_MS = 24 * 60 * 60_000;
+
+/** What the app can do about an update: `update_state` of the native side. */
+export type UpdateAbility = Awaited<ReturnType<AppUpdate['state']>>;
 
 /**
  * The server's version, as the app sees it. The web client is loaded from its server and has
@@ -13,10 +19,20 @@ import { olderSide } from './versions';
  */
 export const useVersionStore = defineStore('versions', () => {
   const server = ref<string | null>(null);
-  /** The server version whose notice the user has closed. */
+  /** Whether the server runs a release, which has packages. */
+  const release = ref(false);
+  /** Null while unknown, and if the app cannot say. */
+  const ability = shallowRef<UpdateAbility | null>(null);
+  /** The server version whose notice about an older server the user has closed. */
   const dismissed = ref<string | null>(null);
+  /** "Later": no offer of an update until the next start. */
+  const postponed = ref(false);
   const older = computed(() => (server.value ? olderSide(CLIENT_VERSION, server.value) : null));
-  const notice = computed(() => (server.value === dismissed.value ? null : older.value));
+  /** At most one notice. */
+  const notice = computed(() => {
+    if (older.value === 'app') return postponed.value ? null : 'app';
+    return server.value === dismissed.value ? null : older.value;
+  });
   let bound = false;
 
   async function check(): Promise<void> {
@@ -24,18 +40,33 @@ export const useVersionStore = defineStore('versions', () => {
     const answer = await getServices()
       .api.GET('/api/v1/health')
       .catch(() => null);
-    if (answer?.data?.version) server.value = answer.data.version;
+    const version = answer?.data?.version;
+    if (!version) return;
+    const released = answer.data!.release === true;
+    const offers = released && olderSide(CLIENT_VERSION, version) === 'app';
+    const found = offers
+      ? await platform()
+          .appUpdate?.state()
+          .catch(() => null)
+      : null;
+    server.value = version;
+    release.value = released;
+    ability.value = found ?? null;
   }
 
-  /** Ask each time the sync connection opens, and when the server refuses the protocol. */
+  /** Ask when the sync connection opens, when the server refuses the protocol, and daily. */
   function bind(): void {
     if (bound || !platform().choosesServer) return;
     bound = true;
-    const { connection } = getServices().sync;
+    const { sync, session } = getServices();
+    const { connection } = sync;
     connection.onOpen(() => void check());
     connection.onState((state) => {
       if (state === 'outdated') void check();
     });
+    setInterval(() => {
+      if (session.signedIn) void check();
+    }, CHECK_INTERVAL_MS);
     if (connection.state === 'live' || connection.state === 'outdated') void check();
   }
 
@@ -43,5 +74,9 @@ export const useVersionStore = defineStore('versions', () => {
     dismissed.value = server.value;
   }
 
-  return { server, older, notice, bind, dismiss };
+  function postpone(): void {
+    postponed.value = true;
+  }
+
+  return { server, release, ability, older, notice, check, bind, dismiss, postpone };
 });

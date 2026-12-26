@@ -19,8 +19,8 @@
 
 ## 3. Pull request 3: app
 
-- [ ] 3.1 Table `sign_in_codes` with migration, endpoints, audit log, deletion in `_revoke`; verify, also for a code created during a sign-out, with API tests per scenario, also for sign-out and a new sign-in in between and for two redemptions at once on PostgreSQL
-- [ ] 3.2 Confirmation and order of the change in the app, "Connect app" in the web client; verify with Vitest that nothing is contacted before the confirmation, for a new, a connected and a signed-in app, an expired code, a redirect and a computer without a credential store; WebDriver test for "New app"
-- [ ] 3.3 Updates with one notice, on macOS with the announcement of the system's question, progress, download as the other way, end of playback; verify with Vitest per scenario, also after a refused protocol, for a server without a release and for an app outside the applications folder
-- [ ] 3.4 Manual, acceptance checklist (update and link per system, on macOS allowing and refusing the system's question, macOS app started from the `.dmg`; "Only by hand" with a reason for "Server was updated", "Update that is not signed by the project" and "Older package under a newer version number", which CI and Rust tests prove), roadmap, `CHANGELOG.md`, agent notes
-- [ ] 3.5 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests; archive after `desktop-app`
+- [x] 3.1 Table `sign_in_codes` with migration, endpoints, audit log, deletion in `_revoke`; verify, also for a code created during a sign-out, with API tests per scenario, also for sign-out and a new sign-in in between and for two redemptions at once on PostgreSQL
+- [x] 3.2 Confirmation and order of the change in the app, "Connect app" in the web client; verify with Vitest that nothing is contacted before the confirmation, for a new, a connected and a signed-in app, an expired code, a redirect and a computer without a credential store; WebDriver test for "New app"
+- [x] 3.3 Updates with one notice, on macOS with the announcement of the system's question, progress, download as the other way, end of playback; verify with Vitest per scenario, also after a refused protocol, for a server without a release and for an app outside the applications folder
+- [x] 3.4 Manual, acceptance checklist (update and link per system, on macOS allowing and refusing the system's question, macOS app started from the `.dmg`; "Only by hand" with a reason for "Server was updated", "Update that is not signed by the project" and "Older package under a newer version number", which CI and Rust tests prove), roadmap, `CHANGELOG.md`, agent notes
+- [x] 3.5 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests; archive after `desktop-app`

@@ -10,3 +10,8 @@ export function webSocketUrl(path: string): string {
   const base = platform().serverBase() || `${location.protocol}//${location.host}`;
   return `${base.replace(/^http/, 'ws')}${path}`;
 }
+
+/** The server's origin as the browser sees it: for the web client, which was loaded from it. */
+export function webOrigin(): string {
+  return location.origin;
+}

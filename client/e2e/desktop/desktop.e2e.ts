@@ -263,9 +263,9 @@ const appEnvironment = {
 };
 
 /** Starts the app once more; resolves with the exit code of that second process. */
-function secondStart(): Promise<number | null> {
+function secondStart(...args: string[]): Promise<number | null> {
   return new Promise((resolve, reject) => {
-    const second = spawn(APP, [], { env: appEnvironment, stdio: 'inherit' });
+    const second = spawn(APP, args, { env: appEnvironment, stdio: 'inherit' });
     const timer = setTimeout(() => {
       second.kill('SIGKILL');
       reject(new Error('the second app keeps running'));
@@ -421,7 +421,7 @@ describe('desktop app', () => {
     expect(await shown(PASSWORD)).toBe(false);
   });
 
-  // Last: it leaves the app signed out, at the same server under another address.
+  // It leaves the app signed out, at the same server under another address.
   // @scenario client-apps > Choosing the server > Signed out
   it('clears the web data at another address and names the server on the sign-in', async () => {
     const address = `127.0.0.1:${SERVER_PORT}`;
@@ -441,5 +441,38 @@ describe('desktop app', () => {
     await find('[data-testid="current-server-change"]');
     expect(storedServer()).toBe(loopback);
     expect(await driver!.executeScript("return localStorage.getItem('anthology-e2e')")).toBeNull();
+  });
+
+  // Last: the app starts as newly installed, and the browser's link reaches it as the system
+  // opens one: as the argument of a second start.
+  // @scenario client-apps > Connecting the app from the browser > New app
+  it('is connected and signed in by the link of the web client after confirming', async () => {
+    await quit();
+    rmSync(configFile);
+    await launch();
+    await find('[data-testid="server-address"]');
+
+    // What "App verbinden" does in the browser of a signed-in user.
+    const { access_token: token } = await api<{ access_token: string }>('/auth/login', {
+      username: ADMIN.username,
+      password: ADMIN.password,
+      device: { name: 'Browser', type: 'web', platform: 'test' },
+    });
+    const { code } = await api<{ code: string }>('/auth/codes', {}, token);
+    const link = `anthology://connect?${new URLSearchParams({ server: serverUrl, code })}`;
+    expect(await secondStart(link)).toBe(0);
+
+    await text('[data-testid="connect-server"]', new RegExp(host.replaceAll('.', '\\.')));
+    await find('[data-testid="connect-insecure"]');
+    expect(storedServer()).toBeUndefined();
+    await click('[data-testid="connect-confirm"]');
+
+    await text('[data-testid="connect-done"]', new RegExp(ADMIN.name));
+    expect(storedServer()).toBe(serverUrl);
+    await click('[data-testid="connect-done-close"]');
+    await find(ALBUM);
+    expect(await shown(PASSWORD)).toBe(false);
+    const { items } = await api<{ items: { type: string }[] }>('/me/devices', undefined, token);
+    expect(items.filter((device) => device.type === 'desktop')).not.toHaveLength(0);
   });
 });

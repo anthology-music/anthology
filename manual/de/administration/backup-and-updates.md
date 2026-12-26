@@ -20,4 +20,4 @@ Lies das [Changelog](https://github.com/anthology-music/anthology/blob/main/CHAN
 - **Feste Version** (ein Installationspaket oder `:X.Y.Z`): Ändere die Tags auf die neue Version oder entpacke das Paket des neuen Releases über die alten Dateien, dann neu starten (`systemctl --user daemon-reload && systemctl --user restart anthology-pod` oder `docker compose up -d`).
 - **`latest`:** mit Quadlet die Images mit `podman pull` holen und `systemctl --user restart anthology-pod` (oder `podman auto-update` mit `AutoUpdate=registry`); mit Compose `docker compose pull && docker compose up -d`.
 
-Datenbank-Migrationen laufen beim Start des Servers automatisch. **Einstellungen › Über Anthology** zeigt die laufende Version.
+Installierte [Desktop-Apps](/de/guide/desktop-app#update) bieten ihren Benutzern danach die neue Version an. Datenbank-Migrationen laufen beim Start des Servers automatisch. **Einstellungen › Über Anthology** zeigt die laufende Version.

@@ -86,12 +86,43 @@ export interface AppWindow {
   setTray(state: TrayState): Promise<void>;
 }
 
+/** A link that asks to connect the app (spec: client-apps, Connecting the app from the browser). */
+export interface AppLink {
+  /** Call `received` whenever a link arrives while the app runs; `take` then returns it. */
+  listen(received: () => void): Promise<void>;
+  /** The last link, once. Neither it nor its code is ever logged, shown or stored. */
+  take(): Promise<{ server: string; code: string } | null>;
+}
+
+/**
+ * Updating an installed app from its server. Failures reject with `{ code }`, one of
+ * `not_installable`, `update_failed`, `update_refused` and `unavailable`.
+ */
+export interface AppUpdate {
+  state(): Promise<{
+    /** The ID of the package that replaces this app. */
+    package: string | null;
+    blocked: 'linux' | 'insecure' | 'not_installed' | null;
+  }>;
+  /** Download and verify the server's version; null if there is nothing newer. */
+  download(
+    token: string,
+    progress: (received: number, total: number | null) => void,
+  ): Promise<{ version: string } | null>;
+  /** Ends the app and starts the new version. */
+  install(): Promise<void>;
+  /** The system asks for access to the stored sign-in after an update (macOS). */
+  readonly asksForSignIn: boolean;
+}
+
 export interface Platform {
   /** Base of the server's addresses; empty if the client was loaded from the server. */
   serverBase(): string;
   readonly choosesServer: boolean;
   readonly server: ServerControl | null;
   readonly appWindow: AppWindow | null;
+  readonly appLink: AppLink | null;
+  readonly appUpdate: AppUpdate | null;
   /** The licenses of an installed app's own components (Markdown); null for the web client. */
   readonly appLicenses: string | null;
   readonly sessionStorage: KeyValueStorage;
@@ -118,6 +149,8 @@ export const webPlatform: Platform = {
   choosesServer: false,
   server: null,
   appWindow: null,
+  appLink: null,
+  appUpdate: null,
   appLicenses: null,
   sessionStorage: browserStorage,
   signInKept: ref(true),

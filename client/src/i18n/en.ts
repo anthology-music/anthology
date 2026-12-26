@@ -52,6 +52,37 @@ const en: typeof de = {
       blocked: 'The server answers, but your system blocks the connection.',
     },
   },
+  connect: {
+    title: 'Connect the app?',
+    intro: 'A link wants to connect this app to this server:',
+    redirected:
+      'The server redirects to another address. Do you want to connect the app to this one instead?',
+    onlyOwn: 'Only connect if you have just chosen “Connect app” in your browser yourself.',
+    leaving:
+      'The app is connected to {url}. When you connect, you are signed out there, and everything stored from that server on this computer is deleted.',
+    insecure:
+      'The connection to this server is not encrypted. Others in the same network can read along.',
+    confirm: 'Connect',
+    cancel: 'Cancel',
+    close: 'Close',
+    expired:
+      'The link is no longer valid. Choose “Connect app” in your browser again. Your previous connection stays.',
+    failed:
+      'Signing in did not work. Your previous connection stays. Choose “Connect app” in your browser again.',
+    already: { title: 'Already signed in', text: 'You are already signed in at this server.' },
+    signedInAs: 'Signed in as {name}.',
+    web: {
+      text: 'If you have installed the app, you can connect it without typing an address or password.',
+      button: 'Connect app',
+      opened: 'The app should open now and ask whether to connect.',
+      nothing:
+        'Nothing opens? Then install the app from this page first. You can also start it yourself, enter this address and sign in with your password:',
+      copy: 'Copy address',
+      copied: 'Copied',
+      copyFailed: 'Copying did not work. Select the address and copy it yourself.',
+      failed: 'That did not work. Please try again.',
+    },
+  },
   tray: {
     show: 'Show window',
     play: 'Play',
@@ -65,6 +96,52 @@ const en: typeof de = {
       'The server ({server}) is older than the app ({app}). The server should be updated.',
     releases: 'Go to the releases',
     dismiss: 'Dismiss the notice',
+  },
+  update: {
+    later: 'Later',
+    install: 'Update',
+    retry: 'Try again',
+    progress: 'Progress of the update',
+    steps: {
+      asking: 'Asking your server …',
+      fetching: 'Your server is getting the new version …',
+      downloading: 'Downloading the new version …',
+      installing:
+        'Music on this computer stops now. Anthology installs the new version and starts again.',
+    },
+    state: {
+      current: 'This app ({app}) fits your server ({server}). There is nothing to update.',
+      newer: 'A newer version is available: {server}. You have {app}.',
+      serverOlder: 'This app ({app}) is newer than your server ({server}).',
+      unknown: 'This app has version {app}. It has not been compared with the server yet.',
+    },
+    keychain:
+      'After the update, macOS asks for your Mac password so that the new version gets your stored sign-in. Choose “Always Allow”. If you refuse, you sign in again.',
+    move: 'Anthology cannot update itself from here. First move the app into the “Applications” folder and start it from there.',
+    linux:
+      'On Linux the app installs nothing itself. Download the package for your distribution, install it over the old version and start Anthology again.',
+    insecure:
+      'The connection is not encrypted, so the app installs nothing itself. Download the package, quit Anthology and install it over the old version.',
+    manual: 'Steps in the manual',
+    files: {
+      'linux-deb': 'Package for Debian, Ubuntu',
+      'linux-rpm': 'Package for Fedora, openSUSE',
+      'windows-nsis': 'Package for Windows',
+      'macos-dmg': 'Package for macOS',
+    },
+    saved: 'The package is saved. Install it to use the new version.',
+    failed: 'The update did not work.',
+    reasons: {
+      server: 'Your server cannot be reached right now.',
+      nothing_newer: 'The server offers no newer version.',
+      save: 'The file could not be saved.',
+      no_release: 'Your server does not run a released version, so it has no packages.',
+      no_release_key: 'Your server lacks the key it checks the packages with.',
+      update_failed: 'The new version could not be downloaded or installed.',
+      update_refused: 'The new version did not pass the check and will not be installed.',
+      not_installable: 'This app cannot update itself here.',
+      failed: 'Please try again.',
+    },
   },
   unreachable: {
     title: 'Server not reachable',

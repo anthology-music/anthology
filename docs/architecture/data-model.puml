@@ -820,6 +820,16 @@ package "Users & Devices" {
     none: it plays itself
   end note
 
+  class SignInCode {
+    +codeHash : String
+    +expiresAt : DateTime
+  }
+  note right of SignInCode
+    signs in one further device,
+    once; at most one per user
+    (change app-delivery)
+  end note
+
   class UserDeviceSettings {
     +audioBitrate : BitrateSetting
     +offlineBitrate : BitrateSetting [0..1]
@@ -1676,6 +1686,8 @@ User "1" *-- "1" UserSettings
 User "1" *-- "0..*" UserDevice
 Device "1" *-- "0..*" UserDevice
 UserDevice "1" *-- "1" UserDeviceSettings
+User "1" *-- "0..1" SignInCode
+UserDevice "1" *-- "0..1" SignInCode : created >
 UserDevice "0..*" -- "0..1" OutputZone : controls >
 UserDevice "1" *-- "0..*" OfflineCopy
 UserDevice "1" *-- "0..*" OfflineSelection

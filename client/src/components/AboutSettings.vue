@@ -82,7 +82,7 @@ const source = computed(
 );
 
 const { appLicenses, choosesServer } = platform();
-/** The web client should be as new as its server; an app has only to belong to it. */
+/** The web client should be as new as its server; an app may be newer within the same line. */
 const mismatch = computed(() => {
   const server = about.value?.version;
   if (!server) return null;

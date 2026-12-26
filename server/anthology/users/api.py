@@ -19,6 +19,8 @@ _STATUS = {
     service.SetupNotAllowedError: status.HTTP_409_CONFLICT,
     service.InvalidCredentialsError: status.HTTP_401_UNAUTHORIZED,
     service.InvalidRefreshTokenError: status.HTTP_401_UNAUTHORIZED,
+    service.InvalidCodeError: status.HTTP_401_UNAUTHORIZED,
+    service.SignedOutError: status.HTTP_401_UNAUTHORIZED,
     service.NotFoundError: status.HTTP_404_NOT_FOUND,
     service.ConflictError: status.HTTP_409_CONFLICT,
     service.LastAdminError: status.HTTP_409_CONFLICT,
@@ -79,6 +81,24 @@ async def refresh(
 async def logout(request: Request, session: Session, current: CurrentSession) -> Response:
     await service.logout(session, _cache(request), current.user_device_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/auth/codes", status_code=status.HTTP_201_CREATED, tags=["auth"])
+async def post_sign_in_code(session: Session, current: CurrentSession) -> schemas.SignInCodeOut:
+    try:
+        return await service.create_sign_in_code(session, current)
+    except service.UsersError as error:
+        raise _http(error) from error
+
+
+@router.post("/auth/codes/redeem", tags=["auth"])
+async def post_redeem_sign_in_code(
+    request: Request, session: Session, body: schemas.CodeRedeemRequest
+) -> schemas.TokenResponse:
+    try:
+        return await service.redeem_sign_in_code(session, _tokens(request), _cache(request), body)
+    except service.UsersError as error:
+        raise _http(error) from error
 
 
 # --- own account ----------------------------------------------------------

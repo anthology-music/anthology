@@ -88,6 +88,7 @@ struct Setup {
     folder: TempDir,
     config: ConfigFile,
     credentials: Credentials,
+    store: Arc<CredentialStore>,
     mock: Arc<keyring_core::mock::Store>,
     refuse_set: Arc<AtomicBool>,
     refuse_delete: Arc<AtomicBool>,
@@ -108,14 +109,22 @@ impl Setup {
             set: refuse_set.clone(),
             delete: refuse_delete.clone(),
         });
+        let shared = store.clone();
         Self {
             folder,
             config,
-            credentials: Credentials::new(move || Ok(store.clone())),
+            credentials: Credentials::new(move || Ok(shared.clone())),
+            store,
             mock,
             refuse_set,
             refuse_delete,
         }
+    }
+
+    /// The same store as a new start of the app sees it.
+    fn restarted(&self) -> Credentials {
+        let store: Arc<CredentialStore> = self.store.clone();
+        Credentials::new(move || Ok(store.clone()))
     }
 
     fn get(&self) -> Option<String> {
@@ -222,14 +231,17 @@ fn an_entry_that_cannot_be_deleted_is_ignored_until_the_next_successful_write() 
         Err(Failure::UNAVAILABLE)
     );
     assert_eq!(setup.stored("https://one.test").as_deref(), Some("old"));
-    assert_eq!(setup.get(), None);
+    // This process keeps the new one; the next start finds none.
+    assert_eq!(setup.get().as_deref(), Some("new"));
+    let restarted = setup.restarted();
+    assert_eq!(restarted.get(&setup.config).value, None);
     // The mark outlives a change of the server and back.
     setup.config.set_server(None).unwrap();
     setup
         .config
         .set_server(Some(&server("https://one.test")))
         .unwrap();
-    assert_eq!(setup.get(), None);
+    assert_eq!(restarted.get(&setup.config).value, None);
 
     setup.refuse_set.store(false, Ordering::SeqCst);
     setup.credentials.set(&setup.config, "next").unwrap();
@@ -290,4 +302,37 @@ fn the_system_store_keeps_the_sign_in() {
     );
     restarted.delete(&config).unwrap();
     assert_eq!(restarted.get(&config).value, None);
+}
+
+#[test]
+fn without_a_store_the_sign_in_stays_in_memory_until_the_app_ends() {
+    let folder = TempDir::new("memory");
+    let config = ConfigFile::new(folder.path().join("server.json"));
+    config
+        .set_server(Some(&server("https://one.test")))
+        .unwrap();
+    let credentials = Credentials::new(|| Err(locked()));
+    assert_eq!(
+        credentials.set(&config, "token-1"),
+        Err(Failure::UNAVAILABLE)
+    );
+    // As after the interface was loaded afresh.
+    assert_eq!(
+        credentials.get(&config),
+        Secret {
+            value: Some("token-1".into()),
+            available: false
+        }
+    );
+    // Another server never gets it.
+    config
+        .set_server(Some(&server("https://two.test")))
+        .unwrap();
+    assert_eq!(credentials.get(&config).value, None);
+    config
+        .set_server(Some(&server("https://one.test")))
+        .unwrap();
+    // Signing out forgets it.
+    credentials.delete(&config).unwrap();
+    assert_eq!(credentials.get(&config).value, None);
 }

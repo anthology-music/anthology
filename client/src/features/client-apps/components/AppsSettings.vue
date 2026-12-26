@@ -1,8 +1,9 @@
 <template>
-  <!-- The installed app offers no packages; its own update state will go here. -->
+  <!-- The installed app offers no packages, only its own update state. -->
   <section v-if="!inApp" class="settings-section" aria-labelledby="apps-title">
     <h2 id="apps-title" class="settings-section__title">{{ t('apps.title') }}</h2>
     <p>{{ t('apps.intro') }}</p>
+    <ConnectApp v-if="!mobile" />
 
     <p v-if="loadFailed" class="form-error" role="alert">
       <q-icon name="info" aria-hidden="true" />{{ t('apps.loadFailed') }}
@@ -77,6 +78,7 @@
 
     <AuthorityCertificate v-if="authority" :authority="authority" @download="downloadAuthority" />
   </section>
+  <AppUpdateSettings v-else />
 </template>
 
 <script setup lang="ts">
@@ -89,7 +91,9 @@ import { getServices } from '@/services';
 
 import { LINUX_PACKAGES, preferredPackage, type Apps, type Authority } from '../apps';
 import AppPackageRow from './AppPackageRow.vue';
+import AppUpdateSettings from './AppUpdateSettings.vue';
 import AuthorityCertificate from './AuthorityCertificate.vue';
+import ConnectApp from './ConnectApp.vue';
 
 /** The page "Apps" (spec: client-apps, Getting the apps from the server). */
 const { t } = useI18n();

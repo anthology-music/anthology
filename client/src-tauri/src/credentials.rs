@@ -1,5 +1,6 @@
 //! The sign-in in the credential store of the system. The entry is named after the configured
-//! server, never by the interface. Nothing here writes the secret anywhere else.
+//! server, never by the interface. Nothing here writes the secret anywhere else; a sign-in the
+//! store does not take stays in memory, until the app ends.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -27,6 +28,9 @@ pub struct Credentials {
 struct Inner {
     open: Open,
     store: Option<Arc<CredentialStore>>,
+    /// The server and the sign-in that the store did not take: the interface is loaded afresh
+    /// after connecting to a server, which must not end a sign-in that cannot be kept.
+    unkept: Option<(String, String)>,
 }
 
 impl Inner {
@@ -53,6 +57,7 @@ impl Credentials {
             inner: Mutex::new(Inner {
                 open: Box::new(open),
                 store: None,
+                unkept: None,
             }),
         }
     }
@@ -69,6 +74,14 @@ impl Credentials {
     pub fn get(&self, config: &ConfigFile) -> Secret {
         let mut inner = self.lock();
         let server = config.server().map(|server| server.url);
+        if let Some((of, value)) = &inner.unkept {
+            if server.as_deref() == Some(of) {
+                return Secret {
+                    value: Some(value.clone()),
+                    available: false,
+                };
+            }
+        }
         // Without a server there is nothing to read; asking still says whether a store exists.
         let read = inner
             .entry(server.as_deref().unwrap_or("none"))
@@ -96,17 +109,20 @@ impl Credentials {
             .and_then(|entry| entry.set_password(value));
         // The mark goes only after the new value is in place.
         if written.is_ok() && config.set_sign_in_invalid(&server, false).is_ok() {
+            inner.unkept = None;
             return Ok(());
         }
         eprintln!("the sign-in cannot be stored");
         if forget(&mut inner, config, &server).is_err() {
             eprintln!("the outdated sign-in could not be marked either");
         }
+        inner.unkept = Some((server, value.to_owned()));
         Err(Failure::UNAVAILABLE)
     }
 
     pub fn delete(&self, config: &ConfigFile) -> Result<(), Failure> {
         let mut inner = self.lock();
+        inner.unkept = None;
         match config.server() {
             Some(server) => forget(&mut inner, config, &server.url),
             None => Ok(()),

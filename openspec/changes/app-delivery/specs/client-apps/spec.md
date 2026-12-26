@@ -79,7 +79,7 @@ The web client SHALL offer to connect an installed app by a link that carries th
 - **THEN** the app asks again with the new address before it sends the code
 
 ### Requirement: Updating the app from the server
-When the app is older than the server, it SHALL offer the server's version, SHALL install it only after the user agrees, and SHALL never install an older version. Where it cannot install the update itself, it SHALL offer the package for download.
+When the app is older than the server, it SHALL offer the server's version, SHALL install it only after the user agrees, and SHALL never install an older version. On Linux and over an unencrypted connection it SHALL offer the package for download instead. An app on macOS outside the applications folder SHALL ask the user to move it there first.
 
 #### Scenario: Server was updated
 - **WHEN** an older app on Windows or macOS connects over HTTPS and the user agrees to the update
@@ -101,6 +101,10 @@ When the app is older than the server, it SHALL offer the server's version, SHAL
 #### Scenario: Linux or unencrypted connection
 - **WHEN** an older app runs on Linux or is connected without encryption
 - **THEN** it offers the new package for download and installs nothing itself
+
+#### Scenario: App outside the applications folder
+- **WHEN** an older app on macOS was started from the disk image or the download folder
+- **THEN** it asks the user to move it to the applications first and installs nothing
 
 #### Scenario: Package not available
 - **WHEN** the user agrees to an update that the server cannot provide

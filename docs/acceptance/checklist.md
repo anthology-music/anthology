@@ -161,6 +161,40 @@ manual's page "The desktop app" describes what the user sees.
 
    Covers: client-apps > Changing the server > Moving to another server
 
+9. **Connect from the browser:** with the app installed and a server of a released version or a
+   candidate, choose "Connect app" in **Settings › Apps** of the web client, once with the app
+   closed and once running. The browser hands the link to the app, the app shows the server's full
+   address, "Cancel" contacts nothing, and confirming signs you in without typing anything. On
+   Linux name the desktop environment, and whether it opens such links at all.
+
+   Covers: client-apps > Connecting the app from the browser > New app
+
+10. **Update:** needs an installed app that is older than the server, both from release builds (two
+    candidates, or the previous release). Start music, open the app and agree to the update.
+    Windows and macOS over HTTPS: the music plays on while it downloads, the app says that it stops,
+    the new version starts and you are still signed in; **Settings › About Anthology** shows the
+    new version. Linux, and any system over HTTP: the app offers the package, saves it where you
+    choose and installs nothing itself; installing it as the manual says works.
+
+    Only by hand: client-apps > Updating the app from the server > Server was updated – needs an installed app replaced by a signed newer one; the workflow `desktop` proves the replacement without a person, no test drives the interface through it
+    Only by hand: client-apps > Signed packages > Update that is not signed by the project – the updater of the installed app decides; the workflow `desktop` and the Rust tests prove it, neither can name scenarios
+    Only by hand: client-apps > Signed packages > Older package under a newer version number – as above: the workflow `desktop` and the Rust tests prove it
+    Covers: client-apps > Updating the app from the server > Linux or unencrypted connection
+
+11. **macOS, the question for the stored sign-in:** after an update the system asks for the Mac
+    password before the new version may read the sign-in; the app has said so before. Do the update
+    once choosing "Always Allow" (you stay signed in, and the next start does not ask) and once
+    refusing (the app asks you to sign in again to the same server and works after that; note
+    whether it can store the new sign-in).
+
+    Covers: client-apps > Updating the app from the server > Access to the sign-in refused after an update
+
+12. **macOS, app started from the `.dmg`:** start the app in the opened disk image, not from
+    "Applications", against a newer server. It asks to move it to "Applications" first and offers
+    no update; after moving it, it does.
+
+    Covers: client-apps > Updating the app from the server > App outside the applications folder
+
 ## After the release
 
 With the published packages and images.
