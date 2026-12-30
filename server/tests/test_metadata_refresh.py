@@ -3,12 +3,15 @@ tagging, Automatic updates and tag conflicts; library-import, Existing tags pres
 
 import json
 import uuid
+from collections.abc import AsyncIterator
 
 import httpx
 import pytest
 from fastapi import FastAPI
 from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncEngine
 
+from anthology.api.app import create_app
 from anthology.core.config import Settings
 from anthology.core.request_slots import RequestSlot
 from anthology.db.types import utcnow
@@ -30,6 +33,15 @@ from tests.users_helpers import setup_admin
 pytestmark = pytest.mark.usefixtures("clean_db")
 
 MB = "musicbrainz.org"
+
+
+@pytest.fixture
+async def app(settings: Settings, engine: AsyncEngine) -> AsyncIterator[FastAPI]:
+    """Without background tasks: the tests run the job themselves, and the job runner would
+    take it as well."""
+    app = create_app(settings.model_copy(update={"background_tasks": False}))
+    async with app.router.lifespan_context(app):
+        yield app
 
 
 @pytest.fixture
