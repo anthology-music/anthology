@@ -18,6 +18,15 @@
 
 **Non-Goals:** see proposal.md.
 
+## Agreed with the maintainer (2026-12-30)
+
+- Offline content follows as a change of its own (`android-offline`).
+- The app is distributed through the user's server and GitHub first; Google Play comes later.
+- Swiping the app away stops the music; after a gap in the network it goes on by itself for up to ten minutes; the volume slider is hidden on the phone.
+- The Android SDK may be used in a local container under Google's license.
+
+Still open: the registration as a developer with Google (needed before the first release with the app) and the package name (provisional until then).
+
 ## Decisions
 
 ### 1. Capacitor, with native parts of our own
@@ -139,7 +148,7 @@ Device type `mobile`, name from the system's model name.
 
 ### 8. Package
 
-- Package name `io.github.anthology_music.anthology` (hyphens are not allowed). It can never be changed for installed apps, and Google registers it with the key.
+- Package name `io.github.anthology_music.anthology` (hyphens are not allowed). It can never be changed for installed apps, and Google registers it with the key. Until the first release it is provisional.
 - One universal `.apk`; the app has no native libraries of its own. `versionName` is the release version; `versionCode` is computed from it (`major·10⁶ + minor·10⁴ + patch·100 + n`; `n` is 99 for a release and 1 to 98 for `rc.1` to `rc.98`; the release tool refuses other suffixes and a minor version or patch above 98).
 - Package ID `android-apk`, purposes `install` and `update`, in `packages.py` and `release.py`; file `anthology-android-{version}.apk`. Server and list need nothing else: fetching, folder of the operator, checks and states are the same. A server older than this change ignores the ID.
 - **Two signatures:** the Android signature (APK Signature Scheme v2 and v3), without which Android installs nothing, and the project's signed list as for every package.
