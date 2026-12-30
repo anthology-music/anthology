@@ -75,6 +75,7 @@ The app targets API 37 and declares `ACCESS_LOCAL_NETWORK`. It asks only when it
 |---|---|
 | `describe(track)` | title, artist, album and cover for the notification |
 | `prepareNext(item \| null)` | the next entry: its ID, address and description |
+| `goOn(to)` | go to the prepared entry now, if it is `to`; playing or paused stays, and `advanced` reports it |
 | `clear()` | end playback, prepared entry, notification and stored addresses |
 | `snapshot()` | what the native player holds, for an interface that starts anew: server, account, entry, position, whether the user wants sound, and changes of track (`from`, `to`, end position) that the store has not acknowledged |
 | `seekable`, with an event | whether the bar offers seeking; the HTML element is always seekable, as today |
@@ -107,7 +108,7 @@ The interval of the reports, which slows down on a hidden page, is checked at `t
 
 The description comes with the state: `PlayQueueStateRow` gets the additional field `next` (a track row or null). An older server does not send it; then nothing is prepared.
 
-**Commands from outside** (notification, headphones). Play, pause and seeking act natively, and the store learns of it by its events. Next and previous go to the store with an ID; if it does not answer within two seconds, the player goes on to the prepared entry and withdraws the command. Both start from the same entry, so a skip that was sent already does no harm. If the web view is paused, it is woken first: resuming after a long pause may need a new address.
+**Commands from outside** (notification, headphones). Play, pause and seeking act natively, and the store learns of it by its events. Next and previous go to the store with an ID; if it does not answer within two seconds, the player goes on to the prepared entry and withdraws the command. Both start from the same entry, so a skip that was sent already does no harm. While the next entry is prepared, every "next" on this device takes `goOn` instead: it works without a network, and its skip goes the way of `advanced`. If the web view is paused, it is woken first: resuming after a long pause may need a new address.
 
 **Intent.** An interruption ends by itself and changes nothing about what the user wants. Unplugged headphones and a lasting loss of the audio focus count as a pause by the user.
 
@@ -127,7 +128,7 @@ The description comes with the state: `PlayQueueStateRow` gets the additional fi
 
 **Closing:** Back at the first page sends the app to the background. Swiping the app away from the recent apps ends playback, service and notification, because the interface and with it the queue end there. The position is the one last reported. The same holds when Android ends the whole process; playback is not resumed from the notification afterwards.
 
-**The interface is lost.** Android may end the web view's process to free memory. The player keeps playing what it has, and `onRenderProcessGone` loads the interface anew. Before `start()` subscribes, the store reads `snapshot()`. If the user still wants sound there (also during a call or without a network), the store takes over entry, position and intent and sends the skips that were not acknowledged. `clear()` follows only once it is known that nobody or another account is signed in, or that the server is another one; while the server cannot be reached, the music goes on. In every other case a fresh start shows the queue paused, as today. While the user wants sound, the renderer keeps the priority of the app (`setRendererPriorityPolicy`) and the web view is not paused.
+**The interface is lost.** Android may end the web view's process to free memory. The player keeps playing what it has, and `onRenderProcessGone` loads the interface anew. Before `start()` subscribes, the store reads `snapshot()`. The store takes over entry, position and intent (the wish for sound also counts during a call or without a network) and always sends the skips that were not acknowledged; without the wish, it shows the entry the player holds, paused. `clear()` follows only once it is known that nobody or another account is signed in, or that the server is another one; while the server cannot be reached, the music goes on. If the player holds nothing, or plays for another account or server, a fresh start shows the queue paused, as today. While the user wants sound, the renderer keeps the priority of the app (`setRendererPriorityPolicy`) and the web view is not paused.
 
 **Proof first** (pull request 1): whether the web view reacts to the player's events with the screen off and the device idle is the one thing the documentation does not say. The proof plays a queue in the emulator with the screen off, in forced idle mode (`dumpsys deviceidle force-idle`), with the renderer killed and with the network cut and returned, and requires that every track plays, that the server's queue follows and that each play is counted exactly once, also when answers get lost. If it fails, the design is revised (a native queue) before anything is built on it.
 

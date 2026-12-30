@@ -176,13 +176,18 @@ class StateStream:
         return KeyQuery(query=select(PlayQueue).where(_controlled(ctx)), columns=(PlayQueue.id,))
 
     async def _row(self, db: AsyncSession, queue: PlayQueue, ctx: StreamContext) -> Row:
-        current = track = None
+        current = track = following_track = None
         if queue.current_entry_id is not None:
             current = await db.get(PlayQueueEntry, queue.current_entry_id, populate_existing=True)
-        if current is not None:
-            track = (await _track_rows(db, [current.track_id])).get(current.track_id)
-        count = await db.scalar(select(func.count()).where(PlayQueueEntry.queue_id == queue.id))
         following = await service.neighbour(db, queue, 1) if current is not None else None
+        if current is not None:
+            after = await db.get(PlayQueueEntry, following) if following is not None else None
+            tracks = await _track_rows(
+                db, [current.track_id, *([after.track_id] if after is not None else [])]
+            )
+            track = tracks.get(current.track_id)
+            following_track = tracks.get(after.track_id) if after is not None else None
+        count = await db.scalar(select(func.count()).where(PlayQueueEntry.queue_id == queue.id))
         # The row keeps its ID when the device switches between itself and a zone.
         model = PlayQueueStateRow(
             id=str(ctx.session.user_device_id),
@@ -192,6 +197,7 @@ class StateStream:
             current_entry_id=str(current.id) if current is not None else None,
             current=_track(track) if track is not None else None,
             next_entry_id=str(following) if following is not None else None,
+            next=_track(following_track) if following_track is not None else None,
             position_ms=queue.position_ms,
             playing=queue.playing,
             entries=count or 0,
@@ -220,12 +226,14 @@ class StateStream:
             if own is None or own.id != event.entity_id:
                 return []
         if event.entity_type == "track":
-            current = (
-                await db.get(PlayQueueEntry, queue.current_entry_id)
-                if queue.current_entry_id is not None
-                else None
+            # The row shows the current track and the next one.
+            shown = [queue.current_entry_id, await service.neighbour(db, queue, 1)]
+            track_ids = await db.scalars(
+                select(PlayQueueEntry.track_id).where(
+                    PlayQueueEntry.id.in_([entry for entry in shown if entry is not None])
+                )
             )
-            if current is None or current.track_id != event.entity_id:
+            if event.entity_id not in set(track_ids):
                 return []
         row = await self._row(db, queue, ctx)
         return [RowChange(op="upsert", id=row.id, key=row.key, row=row)]

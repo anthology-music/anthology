@@ -6,6 +6,8 @@ Choose **Play** on an album to play it from the start, or the play button of a t
 
 The player at the bottom shows the current track, its position and the volume, with buttons for previous, play/pause and next.
 
+If the connection to your server is lost while you listen, the player keeps your place and marks no track as missing: press play to go on. This also works after a long pause.
+
 <Screenshot name="player" alt="The player at the bottom of the page" />
 
 ## The queue

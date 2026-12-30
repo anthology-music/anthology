@@ -42,8 +42,11 @@ export interface AudioSnapshot {
  */
 export type AudioFailure = 'network' | 'expired' | 'source';
 
-/** Why a player paused by itself. */
-export type PauseReason = 'interrupted' | 'unplugged' | 'focus_lost';
+/**
+ * Why a player paused or started by itself: `user` is the system's media controls (and, for a
+ * pause, the end of the ten minutes without a network).
+ */
+export type PauseReason = 'interrupted' | 'unplugged' | 'focus_lost' | 'user';
 
 /** A command from the system's media controls that the queue has to carry out. */
 export interface AudioCommand {
@@ -54,7 +57,7 @@ export interface AudioCommand {
 /**
  * What a native player can do beyond the HTML element (change android-app, decision 5). Its
  * events: `advanced`, `seekablechange` and `command`; `failure` is set at `error`, `reason` at
- * `pause`.
+ * `pause` and `play` (null: the interface asked for it).
  */
 export interface NativeAudio {
   /** The server and account it plays for; must be called before anything is loaded. */
@@ -62,6 +65,11 @@ export interface NativeAudio {
   /** What the next value of `src` is. */
   describe(entry: string, track: TrackDescription): void;
   prepareNext(item: AudioItem | null): void;
+  /**
+   * Go on to the prepared entry now if that is `to`, else ignore the call. Playing or paused
+   * stays; `advanced` reports it like every change of track.
+   */
+  goOn(to: string): void;
   /** End playback, the prepared entry, the notification and all addresses. */
   clear(): void;
   /** Null if it holds nothing. */
@@ -86,6 +94,8 @@ export interface AudioLike extends EventTarget {
   readonly duration: number;
   readonly paused: boolean;
   volume: number;
+  /** The HTML element's error; missing in fakes and native players. */
+  readonly error?: { code: number } | null;
   play(): Promise<void>;
   pause(): void;
   canPlayType(type: string): string;

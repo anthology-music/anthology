@@ -193,7 +193,7 @@ describe('player', () => {
     audio.emit('ended');
     await vi.waitFor(() =>
       expect(posted(calls, '/api/v1/playback/skip')).toEqual([
-        { by: 1, playing: true, position_ms: expect.any(Number) },
+        { by: 1, playing: true, position_ms: expect.any(Number), from_entry_id: '1' },
       ]),
     );
     await serveState(socket, state('2', { playing: true }), 3);
@@ -211,7 +211,7 @@ describe('player', () => {
 
     await vi.waitFor(() =>
       expect(posted(calls, '/api/v1/playback/skip')).toEqual([
-        { by: 1, playing: true, position_ms: expect.any(Number) },
+        { by: 1, playing: true, position_ms: expect.any(Number), from_entry_id: 'failed' },
       ]),
     );
     expect(wrapper.find('[data-testid="player-problem"]').text()).toContain(
@@ -237,7 +237,7 @@ describe('player', () => {
     await wrapper.find('[data-testid="player-previous"]').trigger('click');
     await vi.waitFor(() =>
       expect(posted(calls, '/api/v1/playback/skip')).toEqual([
-        { by: -1, playing: false, position_ms: 2_000 },
+        { by: -1, playing: false, position_ms: 2_000, from_entry_id: '1' },
       ]),
     );
   });

@@ -14,6 +14,7 @@ from sqlalchemy import delete, select, update
 
 from anthology.core.changes import ChangeOperation, ChangeScope, record_change
 from anthology.library.models import AudioFile, Track
+from anthology.personal_data.models import PlayHistory
 from anthology.playback import service
 from anthology.playback.models import PlayQueue, PlayQueueEntry
 from anthology.users.models import Device
@@ -363,6 +364,123 @@ async def test_media_urls_serve_originals_with_ranges(
     assert swapped.status_code == 403  # signed for another original
     assert missing.status_code == 404  # the generated library has no files
     assert revoked.status_code == 403
+
+
+async def _state_row(app: FastAPI, account: Account) -> dict:
+    async with ws_connect(app) as ws:
+        await ws.hello(account.access_token)
+        await ws.subscribe("s", "playback.state")
+        [row] = await ws.rows("s", 1)
+    return row
+
+
+async def _play_count(app: FastAPI) -> int:
+    async with app.state.sessionmaker() as session:
+        return len(list(await session.scalars(select(PlayHistory))))
+
+
+@pytest.mark.scenario("playback > Play queue > Skip sent twice")
+async def test_a_skip_that_names_its_entry_is_carried_out_once(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    admin = await setup_admin(client)
+    data = await _library(app)
+    await _start(client, admin, ids=[str(track.id) for track in data["tracks"]])
+    first = (await _state_row(app, admin))["current_entry_id"]
+
+    async def skip(from_entry_id: str, **body) -> str:
+        response = await client.post(
+            "/api/v1/playback/skip",
+            headers=admin.headers,
+            json={"by": 1, "from_entry_id": from_entry_id, **body},
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["current_entry_id"]
+
+    # The first answer got lost: the client sends the same skip again.
+    second = await skip(first, position_ms=200_000, playing=True)
+    again = await skip(first, position_ms=200_000, playing=True)
+    after = await _state_row(app, admin)
+    counted = await _play_count(app)
+    # A late skip changes nothing, neither position, playing nor the count.
+    late = await skip(first, position_ms=150_000, playing=False)
+    unchanged = await _state_row(app, admin)
+
+    assert second != first and again == second
+    assert after["current_entry_id"] == second and after["current"]["title"] == "Treibeis"
+    assert counted == 1
+    assert late == second and await _play_count(app) == 1
+    assert (unchanged["playing"], unchanged["position_ms"]) == (True, 0)
+
+
+async def test_a_repeated_skip_at_the_end_and_from_a_removed_entry(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    admin = await setup_admin(client)
+    data = await _library(app)
+    await _start(client, admin, ids=[str(track.id) for track in data["tracks"][:2]])
+    first = (await _state_row(app, admin))["current_entry_id"]
+
+    async def skip(from_entry_id: str, **body):
+        return await client.post(
+            "/api/v1/playback/skip",
+            headers=admin.headers,
+            json={"by": 1, "from_entry_id": from_entry_id, "playing": True, **body},
+        )
+
+    last = (await skip(first)).json()["current_entry_id"]
+    ended = await skip(last, position_ms=200_000)
+    repeated = await skip(last, position_ms=200_000)
+    stopped = await _state_row(app, admin)
+    counted = await _play_count(app)
+    await client.delete(f"/api/v1/playback/queue/entries/{last}", headers=admin.headers)
+    await _start(client, admin, mode="append", ids=[str(data["others"][0].id)])
+    before = await _state_row(app, admin)
+    gone = await skip(last)
+    after = await _state_row(app, admin)
+    invalid = await skip("x")
+
+    assert ended.json() == repeated.json() == {"current_entry_id": last}
+    assert stopped["playing"] is False and counted == 1
+    assert gone.status_code == 200
+    assert gone.json()["current_entry_id"] == before["current_entry_id"]
+    assert (after["current_entry_id"], after["playing"]) == (
+        before["current_entry_id"],
+        before["playing"],
+    )
+    assert invalid.status_code == 422
+
+
+async def test_the_state_names_the_next_track(app: FastAPI, client: AsyncClient) -> None:
+    admin = await setup_admin(client)
+    data = await _library(app)
+    await _start(client, admin, ids=[str(data["tracks"][0].id), str(data["tracks"][1].id)])
+
+    def follows(title: str | None):
+        return lambda d: bool(d["row"]) and (d["row"]["next"] or {}).get("title") == title
+
+    async with ws_connect(app) as ws:
+        await ws.hello(admin.access_token)
+        await ws.subscribe("s", "playback.state")
+        [state] = await ws.rows("s", 1)
+        # The queue changes: another entry comes next.
+        await _start(client, admin, mode="next", ids=[str(data["others"][0].id)])
+        inserted = await _delta(ws, "s", follows("Abendrot"))
+        # The next track is renamed: the row follows.
+        await client.post(
+            "/api/v1/tagging/edits",
+            headers=admin.headers,
+            json={"ids": [str(data["others"][0].id)], "fields": {"recording": {"title": "Morgen"}}},
+        )
+        renamed = await _delta(ws, "s", follows("Morgen"))
+        for _ in range(2):
+            await client.post("/api/v1/playback/skip", headers=admin.headers, json={"by": 1})
+        last = await _delta(ws, "s", lambda d: d["row"]["current"]["title"] == "Treibeis")
+
+    assert state["next"]["title"] == "Treibeis"
+    assert inserted["row"]["next_entry_id"] != state["next_entry_id"]
+    assert renamed["row"]["current"]["title"] == "Eisfeld"
+    assert last["row"]["next"] is None and last["row"]["next_entry_id"] is None
 
 
 async def test_skip_moves_through_the_queue(app: FastAPI, client: AsyncClient) -> None:

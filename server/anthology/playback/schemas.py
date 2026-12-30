@@ -57,6 +57,9 @@ class SkipIn(BaseModel):
     playing: bool = True
     # Where the current entry was left (it may complete a play, spec: personal-data).
     position_ms: int | None = Field(default=None, ge=0)
+    # The entry the skip starts from: if another one is current by now, nothing is changed, so
+    # that a skip may be sent again (spec: playback, Play queue).
+    from_entry_id: str | None = None
 
 
 class SkipOut(BaseModel):
@@ -129,6 +132,8 @@ class PlayQueueStateRow(StreamRow):
     current: LibraryTrackRow | None
     # The entry after the current one (the client prepares it).
     next_entry_id: str | None
+    # Its track, so that a client can describe it before it is current.
+    next: LibraryTrackRow | None = None
     position_ms: int
     playing: bool
     entries: int
