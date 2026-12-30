@@ -50,6 +50,7 @@ All notable changes to Anthology are listed here. The format follows
 
 ### Fixed
 
+- **History:** a track that cannot be played on the device and is passed over no longer counts as played.
 - **Security, only servers started from a checkout of the repository without `ANTHOLOGY_DATA_DIR`:** the folder `server/data` with its signing keys was part of the repository, so these servers used keys that are public. The files are removed. If you run such a server, stop it, delete `server/data/keys/` and start it again; everyone then has to sign in again. The container images never contained the keys.
 - **Jobs:** the overview counts waiting and paused jobs separately.
 - **Playback with SQLite:** starting another album or list while music plays no longer keeps the old track playing under the new title.
