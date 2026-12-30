@@ -3,9 +3,10 @@
  * decision 5 of change android-app needs to start playback through the app's own store, and to
  * see what the native player reported meanwhile. It decides nothing about the queue.
  */
-import { createAudio } from '@/features/playback/audio';
 import { usePlayerStore } from '@/features/playback/store';
 import { getServices } from '@/services';
+
+import type { AppPlayer, PlayerSnapshot } from './platform';
 
 const LOG = 'anthology.proofLog';
 
@@ -21,38 +22,22 @@ function log(event: string, data: Record<string, unknown> = {}): void {
   localStorage.setItem(LOG, JSON.stringify(entries));
 }
 
-const EVENTS = [
-  'play',
-  'pause',
-  'playing',
-  'waiting',
-  'ended',
-  'error',
-  'advanced',
-  'command',
-  'seekablechange',
-];
+const logged = (snapshot: PlayerSnapshot) => ({
+  position: snapshot.positionMs / 1000,
+  entry: snapshot.entry?.id ?? null,
+  wanted: snapshot.wanted,
+  waiting: snapshot.waiting,
+  seekable: snapshot.seekable,
+});
 
-export function startProof(): void {
-  const audio = createAudio();
-  const native = audio.native!;
-  for (const type of EVENTS) {
-    audio.addEventListener(type, () =>
-      log(type, {
-        position: audio.currentTime,
-        ...(type === 'play' || type === 'pause' ? { reason: native.reason } : {}),
-        ...(type === 'error' ? { failure: native.failure } : {}),
-        ...(type === 'advanced' ? { changes: native.advances.length } : {}),
-        ...(type === 'seekablechange' ? { seekable: native.seekable } : {}),
-      }),
-    );
-  }
+export function startProof(player: AppPlayer): void {
+  void player.listen((snapshot) => log('change', logged(snapshot)));
   log('interface');
   Object.assign(window, {
     anthologyProof: {
       services: getServices,
       player: () => usePlayerStore(),
-      audio: () => audio,
+      snapshot: () => player.snapshot(),
       log: () => JSON.parse(localStorage.getItem(LOG) ?? '[]') as unknown,
       clearLog: () => localStorage.removeItem(LOG),
     },

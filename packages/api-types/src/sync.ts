@@ -482,7 +482,6 @@ export interface PlayQueueStateRow {
   current_entry_id: string | null;
   current: LibraryTrackRow | null;
   next_entry_id: string | null;
-  next?: LibraryTrackRow | null;
   position_ms: number;
   playing: boolean;
   entries: number;

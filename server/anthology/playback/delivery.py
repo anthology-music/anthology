@@ -2,7 +2,8 @@
 the key that names the file (spec: playback, Playback on this device, Delivery to outputs; spec:
 offline, Offline quality).
 
-Used by the route ``/playback/urls``, the zone player and ``offline``. Signer, transcoder and
+Used by the routes ``/playback/urls`` and ``/playback/progress``, the zone player and
+``offline``. Signer, transcoder and
 the builder of paths are passed in, so that no request reaches a service.
 """
 
@@ -11,6 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urlencode
 
+from anthology.core.media_urls import IMAGE_PREFIX
 from anthology.library.models import AudioFile, AudioFormat
 from anthology.playback.media import MEDIA_TYPES, TRANSCODE_MEDIA_TYPE
 from anthology.transcoding import delivery as decision
@@ -74,6 +76,24 @@ class Deliverer:
     path_for: Callable[..., str]
     sign: Callable[[str, uuid.UUID, uuid.UUID, int], dict[str, str]]
     transcoder: transcoding.Transcoder
+    # How long the addresses given to clients are valid (``media_url_client_ttl_seconds``).
+    client_ttl: int = URL_TTL_SECONDS
+
+    async def address(
+        self, track_id: uuid.UUID, choice: Choice, user_id: uuid.UUID, target_id: uuid.UUID
+    ) -> str | None:
+        """The signed address of what a client receives; its transcode is started here. None
+        if that failed."""
+        try:
+            await self.prepare(choice)
+        except transcoding.TranscodeFailed:
+            return None
+        return self.url(self.path(track_id, choice), user_id, target_id, self.client_ttl)
+
+    def image_url(self, image_id: str, user_id: uuid.UUID, target_id: uuid.UUID) -> str:
+        """The 600-pixel JPEG of an image, signed for images only."""
+        grant = self.sign(IMAGE_PREFIX, user_id, target_id, self.client_ttl)
+        return f"{IMAGE_PREFIX}/{image_id}/600?format=jpeg&{urlencode(grant)}"
 
     def path(self, track_id: uuid.UUID, choice: Choice) -> str:
         if choice.variant is None:

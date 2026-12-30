@@ -96,6 +96,7 @@ import DownloadNotice from '@/features/library/components/DownloadNotice.vue';
 import OfflineNotice from '@/features/offline/components/OfflineNotice.vue';
 import { useOfflineState } from '@/features/offline/state';
 import PlayerBar from '@/features/playback/components/PlayerBar.vue';
+import { usePlayerStore } from '@/features/playback/store';
 import ReviewNavCount from '@/features/review/components/ReviewNavCount.vue';
 import { useAuthStore } from '@/features/users/store';
 import { platform } from '@/platform/platform';
@@ -123,6 +124,7 @@ async function logout() {
 }
 
 async function signOut() {
+  await usePlayerStore().signingOut();
   await auth.logout();
   await router.replace({ name: 'login' });
 }

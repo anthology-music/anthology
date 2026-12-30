@@ -1,9 +1,7 @@
 /** The Android app (change android-app): what Capacitor and the app's own plugins do. */
 import { registerPlugin } from '@capacitor/core';
 
-import { setAudioFactory } from '@/features/playback/audio';
-
-import { AndroidAudio, type PlayerBridge } from './androidAudio';
+import { androidPlayer, type PlayerPlugin } from './androidPlayer';
 import { nativeSessionStorage, type ServerRecord } from './nativeStorage';
 import {
   type Platform,
@@ -25,8 +23,6 @@ interface SignInPlugin {
   set(options: { value: string }): Promise<void>;
   delete(): Promise<void>;
 }
-
-type FormatsPlugin = PlayerBridge & { formats(): Promise<{ formats: string[] }> };
 
 const CHECK_TIMEOUT_MS = 10_000;
 
@@ -60,7 +56,7 @@ async function checkServer(address: string): Promise<ServerCheck> {
 export async function androidPlatform(): Promise<Platform> {
   const native = registerPlugin<ServerPlugin>('Server');
   const signIn = registerPlugin<SignInPlugin>('SignIn');
-  const player = registerPlugin<FormatsPlugin>('Player');
+  const player = registerPlugin<PlayerPlugin>('Player');
 
   // Capacitor hands a call on before it has noted which document asked, so after a reload the
   // answer to the first call can go to the document before. Nothing may wait for that one.
@@ -79,11 +75,9 @@ export async function androidPlatform(): Promise<Platform> {
     clearWebData: () => native.clearWebData(),
   };
   const device = await native.deviceInfo();
-  // The bridge is asynchronous and `canPlayType` is not: read once.
-  const formats = new Set((await player.formats()).formats);
-  let audio: AndroidAudio | null = null;
-  const nativeAudio = () => (audio ??= new AndroidAudio(player, formats));
-  setAudioFactory(nativeAudio);
+  // The bridge is asynchronous and `hello` is not: read once.
+  const { formats } = await player.formats();
+  const appPlayer = androidPlayer(player, formats);
   const { storage, kept } = await nativeSessionStorage(record, {
     // In the memory of the app's process until the Keystore (pull request 2).
     get: async () => ({ value: (await signIn.get()).value ?? null, available: false }),
@@ -96,7 +90,7 @@ export async function androidPlatform(): Promise<Platform> {
 
   // Only in the build that tools/android-check drives.
   if (import.meta.env.ANTHOLOGY_PROOF) {
-    void import('./androidProof').then(({ startProof }) => startProof());
+    void import('./androidProof').then(({ startProof }) => startProof(appPlayer));
   }
 
   return {
@@ -104,6 +98,7 @@ export async function androidPlatform(): Promise<Platform> {
     serverBase: () => server?.url ?? '',
     choosesServer: true,
     server: control,
+    player: appPlayer,
     sessionStorage: storage,
     signInKept: kept,
     describeDevice: () => ({

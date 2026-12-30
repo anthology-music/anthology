@@ -10,7 +10,7 @@ import App from '@/App.vue';
 import { type AudioLike, setAudioFactory } from '@/features/playback/audio';
 import { usePlayerStore } from '@/features/playback/store';
 
-import { json, tokens } from './fakeServer';
+import { type Handler, json, tokens } from './fakeServer';
 import { type FakeSocket, welcome } from './fakeSocket';
 import { fakeServices, mountWithApp } from './mount';
 
@@ -60,16 +60,13 @@ export function fakeQueue() {
     held: null as Promise<void> | null,
     /** An entry the server has no delivery for. */
     noUrl: null as string | null,
-    /** The server sends no `next` (before the change). */
-    older: false,
-    nextFormat: 'flac' as string | null,
   };
 }
 
 export type FakeQueue = ReturnType<typeof fakeQueue>;
 
 export function stateRow(queue: FakeQueue, change: Partial<FakeQueue> = {}) {
-  const { current, entries, position, playing, zone, older, nextFormat } = { ...queue, ...change };
+  const { current, entries, position, playing, zone } = { ...queue, ...change };
   const index = current ? entries.indexOf(current) : -1;
   const next = index >= 0 ? (entries[index + 1] ?? null) : null;
   return {
@@ -80,7 +77,6 @@ export function stateRow(queue: FakeQueue, change: Partial<FakeQueue> = {}) {
     current_entry_id: current,
     current: current ? track(`t-${current}`) : null,
     next_entry_id: next,
-    ...(older ? {} : { next: next ? track(`t-${next}`, nextFormat) : null }),
     position_ms: position,
     playing,
     entries: entries.length,
@@ -100,11 +96,18 @@ export interface WorldOptions {
   /** The server does not answer the renewal of the session. */
   unreachable?: boolean;
   path?: string;
+  /** Further answers of the server, or other ones. */
+  routes?: Record<string, Handler>;
 }
 
 export async function playerWorld(
   audio: AudioLike,
-  { queue = fakeQueue(), unreachable = false, path = '/local/albums' }: WorldOptions = {},
+  {
+    queue = fakeQueue(),
+    unreachable = false,
+    path = '/local/albums',
+    routes = {},
+  }: WorldOptions = {},
 ) {
   setAudioFactory(() => audio);
   const calls: Call[] = [];
@@ -172,6 +175,7 @@ export async function playerWorld(
         await record(request);
         return new Response(null, { status: 204 });
       },
+      ...routes,
     },
     { 'anthology.refreshToken': 'device-1.stored' },
   );

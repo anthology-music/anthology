@@ -7,7 +7,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import PrivateAttr, SecretStr, field_validator, model_validator
+from pydantic import Field, PrivateAttr, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
@@ -32,7 +32,8 @@ class Settings(BaseSettings):
 
     access_token_ttl_seconds: int = 15 * 60
     session_cache_ttl_seconds: float = 5.0
-    media_url_client_ttl_seconds: int = 60 * 60
+    # How long a client's media addresses are valid: an hour at most (spec: sync-protocol).
+    media_url_client_ttl_seconds: int = Field(60 * 60, ge=1, le=60 * 60)
     media_url_output_max_ttl_seconds: int = 24 * 60 * 60
     media_key_overlap_seconds: int = 24 * 60 * 60
     sync_changelog_retention_days: int = 7
