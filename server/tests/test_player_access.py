@@ -143,8 +143,9 @@ async def test_the_player_learns_the_current_and_the_next_entry(
     )
     assert current["duration_ms"] == 180_001 and current["image"] is None
     assert current["address"]["expires_in"] == 3600 and following["address"] is not None
-    # The generated library has no files: the signature was accepted.
-    assert fetched.status_code == 404
+    # The signature was accepted (else 403). The generated library has no files: the answer is
+    # 200 while the transcode still starts, and 404 once it has failed.
+    assert fetched.status_code in (200, 404)
     assert answer["position_ms"] == 0 and answer["zone"] is False
     assert await _state(app, admin) == (entries[0], 0, True)
 
