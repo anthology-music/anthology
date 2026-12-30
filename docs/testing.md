@@ -116,7 +116,8 @@ they were skipped after such a failure.
 The workflow `android` builds the image of `tools/android-check`, which holds Google's Android
 SDK, in its job and passes it nowhere: the SDK may not be redistributed. In it run the app's unit
 tests (Kotlin, on the JVM), Android's lint, ktlint and the tests of the installed app in
-`client/e2e/android/` in an emulator, against the real server.
+`client/e2e/android/` in an emulator, against the real server: one job per system image (API 37.2
+and 35), side by side, because each takes about 45 minutes.
 
 Required checks for `main` (repository settings, only the maintainer can set them; without them a
 red check does not prevent a merge):

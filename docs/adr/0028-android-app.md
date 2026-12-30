@@ -1,6 +1,6 @@
 # ADR 0028: The Android app plays with the system's media library
 
-- Status: Proposed, until the proof of the playback in the background has passed
+- Status: Accepted
 - Date: 2026-12-30
 - Amends: [ADR 0007](0007-vue-quasar-client.md), [ADR 0025](0025-desktop-app.md),
   [ADR 0026](0026-signed-delivery-of-the-apps.md)
@@ -68,11 +68,24 @@ visible activity nor a foreground service.
   wrote it before: the index at the end of the file pointed beside its fragments. The tagger
   corrects the index since; its tests check the positions in the file.
 
-> **OPEN – result of the proof (change `android-app`, task 1.5):** seeking and resuming with
-> FLAC, MP3, M4A, a finished transcode (also its tagged copy) and one still being written; playing
-> a queue with the screen off, in forced idle mode, with the renderer killed and with the network
-> cut, with every play counted once. Fill in per system image what passed, and what was not tried,
-> then set the status to "Accepted".
+- `client/e2e/android/` passed on API 37.2 (web view 149; 23 cases) and API 35 (web view 124; the
+  same without the one for a web view that stops by itself), against the real server, in an
+  emulator, on 2026-12-30:
+  - seeking and resuming in FLAC, MP3, M4A, a finished transcode with its tags and one still being
+    written;
+  - twelve tracks with the interface stopped, longer than addresses and access tokens live, and
+    six tracks in forced idle mode, every play counted once;
+  - a network lost for a minute, at a change of track, while an index is read and for too long,
+    and lost answers;
+  - next, previous, pause and play from the media session, also without a network;
+  - entries that cannot be delivered or were removed, the renderer killed, the device signed out
+    elsewhere.
+- Android did not freeze the renderer of an app that plays. A renderer stopped while a frame is
+  being drawn blocks the app's main thread and the player with it; one stopped 10 s or more after
+  the app was left never did (15 times).
+- Not tried: a real phone, the energy it takes, calls, headphones and the rules that manufacturers
+  add. The ten minutes without a network were shortened to two in the proof build; the full time is
+  covered by a unit test.
 
 ## Consequences
 

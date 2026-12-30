@@ -11,9 +11,9 @@
 - [x] 1.5 `client/e2e/android/` and `tools/android-check/`: the proof of decision 5 on API 37.2 and 35, and each format and transcode with seeking and resuming; stop and tell the maintainer if one of them fails
 - [x] 1.5a The tagger keeps the index of a fragmented MP4 valid (`Mp4Family.save()`); verify with files that FFmpeg generates: copy, atomic and in place, growing and shrinking, tagged twice, `tfra` version 0 and 1, several tracks, without an index, with a damaged one
 - [x] 1.5b Migration that marks the tagged copies of transcodes as stale; verify that the next request writes them anew and that transcodes, copies of originals and running ones stay; renumbered to 0036 after pull request #116, and the proof then no longer changes the table of entries
-- [ ] 1.6 Workflow `android` with `changes`, build, lint, unit tests, emulator and the final `android checks`; Gradle wrapper checksum, dependency verification, Dependabot for `gradle` and `src-capacitor`; `docs/testing.md`
-- [ ] 1.7 License tool for the Gradle dependencies and the workflow `licenses`; verify in `server/tests/test_license_tool.py`
-- [ ] 1.8 ADR 0028 (amends 0007, 0025 and 0026), `AGENTS.md`, `client/AGENTS.md`
+- [x] 1.6 Workflow `android` with `changes`, build, lint, unit tests, emulator and the final `android checks`; Gradle wrapper checksum, dependency verification, Dependabot for `gradle` and `src-capacitor`; `docs/testing.md`
+- [x] 1.7 License tool for the Gradle dependencies and the workflow `licenses`; verify in `server/tests/test_license_tool.py`
+- [x] 1.8 ADR 0028 (amends 0007, 0025 and 0026), `AGENTS.md`, `client/AGENTS.md`
 
 ## 2. Pull request 2: app
 

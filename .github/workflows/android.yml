@@ -53,11 +53,17 @@ jobs:
             .github/actions/**
 
   app:
-    name: build, tests and emulator
+    name: build, tests and emulator (${{ matrix.image }})
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      # The newest and the oldest system of the proof side by side: each takes about 45 minutes.
+      # Each builds the app itself: neither the image nor what is built from it is handed on.
+      matrix:
+        image: ['37.2', '35']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,14 +103,17 @@ jobs:
       # The release build also proves that app/gradle.lockfile, which the license check reads,
       # matches what it contains.
       - name: ktlint and the release build
+        if: matrix.image == '37.2'
         run: |
           docker run --rm -v "$PWD:/work" -e GRADLE_USER_HOME=/work/.cache/android/gradle \
             -w /work/client/src-capacitor/android anthology-android ./gradlew ktlint assembleRelease
 
-      - name: The app in an emulator, on the newest and the oldest system
+      - name: The app in an emulator
+        env:
+          IMAGE: ${{ matrix.image }}
         run: |
           docker run --rm --device /dev/kvm -v "$PWD:/work" \
-            -e ANTHOLOGY_ANDROID_IMAGES="37.2 35" \
+            -e ANTHOLOGY_ANDROID_IMAGES="$IMAGE" \
             anthology-android /work/tools/android-check/linux.sh proof
 
   android-checks:

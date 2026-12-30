@@ -17,7 +17,7 @@ across sessions goes here, so every agent and every maintainer sees the same sta
 
 ## Current state
 
-_Last updated: 2026-12-26_
+_Last updated: 2026-12-30_
 
 - **Milestone 1 (Foundation)** is implemented: server skeleton, sync protocol with progressive
   loading, users and devices, jobs (core and view), client foundation with sign-in, sync layer and
@@ -155,6 +155,15 @@ _Last updated: 2026-12-26_
 - **Offline content in the desktop app** (change `offline-sync`, ADR 0027): server, native file
   store and interface, archived. The client feature is `client/src/features/offline/`; the player
   talks to it through `features/playback/offlineSupport.ts`. Its check by hand is step 13 of A6.
+- **Android app** (change `android-app`, ADR 0028), in three pull requests: 1 the proof of the
+  playback in the background (Capacitor project, Media3 player that follows the queue itself,
+  `tools/android-check`, workflow `android`), 2 the app, 3 its delivery. Archive the change with
+  the third. Agreed with the maintainer: distribution through the own server and GitHub first,
+  Google Play later; swiping the app away stops the music; it goes on by itself after up to ten
+  minutes without a network; no volume slider on the phone; offline content on Android is a change
+  of its own (`android-offline`). **The maintainer still has to decide** on registering as a
+  developer with Google and the final package name (`io.github.anthology_music.anthology` for
+  now), both before the first release with the app.
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).
   `effective-quality-duplicate-checks` covers CD import and sources only; it waits for them.
 
@@ -216,6 +225,10 @@ _Last updated: 2026-12-26_
 - Killing a PostgreSQL test run leaves its backend running (e.g. a `COPY` of the 500,000-track
   seed); the next run then blocks or crawls. Terminate leftover sessions first:
   `select pg_terminate_backend(pid) from pg_stat_activity where datname='anthology-test'`.
+- Tests that write much (the four server parts, several environments) fill a `/tmp` in memory:
+  put `--basetemp` under the git-ignored `.cache/` of the worktree.
+- `kill -STOP` of a web view's renderer while it draws blocks the Android app's main thread, and
+  the player with it: in tests stop it only once no frame is drawn (`client/e2e/android`).
 - Bulk loads on PostgreSQL after a small load: the planner keeps sequential-scan plans for the
   foreign key checks from the small tables' statistics, so the load becomes quadratic (the
   500,000-track seed took over 16 minutes in CI). `seed_library` runs ANALYZE after its first
