@@ -18,6 +18,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   adb,
   appPid,
+  framesDrawn,
   grantLocalNetwork,
   mediaSession,
   Page,
@@ -27,15 +28,15 @@ import {
   until,
 } from './device';
 import { examine } from './mp4';
-import { ADMIN, APP_ADDRESS, Server, TRACKS } from './server';
+import { ADMIN, APP_ADDRESS, Server } from './server';
 
 const server = new Server();
 let page: Page;
 let ids: Record<string, string>;
 
-const QUEUE = TRACKS.filter((track) => track.title.startsWith('Queue ')).map((t) => t.title);
 /** Eleven changes of track, five minutes. */
-const TWICE = [...QUEUE, ...QUEUE];
+const TWELVE = Array.from({ length: 12 }, (_, i) => `Queue ${i + 1}`);
+const QUEUE = TWELVE.slice(0, 6);
 const sdk = Number(shell('getprop ro.build.version.sdk'));
 
 interface Logged {
@@ -192,7 +193,31 @@ async function sleeping(stop = true): Promise<void> {
   await sleep(1_000);
   // The screen is off: asleep or, on newer systems, dozing.
   expect(shell('dumpsys power | grep -m1 mWakefulness=')).toMatch(/Asleep|Dozing/);
-  if (stop) stopRenderer();
+  if (!stop) return;
+  // Not before Android could freeze a process (10 s), and not while the web view still draws:
+  // a renderer stopped with a frame in flight makes the app's main thread wait for it, and the
+  // player lives there. Android does not freeze the renderer of an app that plays (measured),
+  // and a web view that stops by itself stops only its page's JavaScript.
+  await sleep(9_000);
+  let drawn = framesDrawn();
+  await until(
+    'the web view has drawn its last frame',
+    async () => {
+      await sleep(3_000);
+      const before = drawn;
+      drawn = framesDrawn();
+      return drawn === before ? true : undefined;
+    },
+    60_000,
+  );
+  stopRenderer();
+}
+
+/** Wait until `seconds` after `since`, when the case's queue was started. */
+async function at(since: number, seconds: number): Promise<void> {
+  const left = since + seconds * 1000 - Date.now();
+  expect(left, `already past ${seconds} s`).toBeGreaterThan(0);
+  await sleep(left);
 }
 
 function report(entries: Logged[], since: number): void {
@@ -300,14 +325,14 @@ async function queueAsleep(
 
 /** Play a queue while the interface is stopped and let `during` disturb it. */
 async function queuePlays(
-  during: () => Promise<void> = async () => {},
+  during: (since: number) => Promise<void> = async () => {},
   titles = QUEUE,
   { stop = true, counts = titles } = {},
 ): Promise<void> {
   const { before, since } = await queueAsleep(titles, stop);
   const watched = watch();
   try {
-    await during();
+    await during(since);
     await counted(before, counts, since);
   } finally {
     watched.end();
@@ -497,12 +522,12 @@ describe('Android app', () => {
   // @scenario client-apps > Playback in the background > Screen off
   // @scenario client-apps > Playback in the background > Longer than an address is valid
   it('goes on through twelve entries while the interface is stopped', async () => {
-    await queuePlays(undefined, TWICE);
+    await queuePlays(undefined, TWELVE);
   });
 
   // Android 17 stops the web view by itself about a minute after the screen is off.
   it.runIf(sdk >= 37)('goes on while the interface stops by itself', async () => {
-    await queuePlays(undefined, TWICE, { stop: false });
+    await queuePlays(undefined, TWELVE, { stop: false });
   });
 
   it('plays the whole queue in forced idle mode', async () => {
@@ -520,19 +545,22 @@ describe('Android app', () => {
   // @scenario playback > Playback on this device > Short interruption of the network
   it('plays on through a network lost for a minute in the middle of a track', async () => {
     const titles = ['Long FLAC', 'Queue 1'];
+    const from = Date.now();
     await queuePlays(async () => {
       airplane(true);
       await sleep(60_000);
       airplane(false);
     }, titles);
+    // Nothing was jumped over: the two took at least as long as they last.
+    expect(Date.now() - from).toBeGreaterThan((120 + 25) * 1000);
   });
 
   it('gets to the end of the prepared entry without a network, and on when it is back', async () => {
-    await queuePlays(async () => {
+    await queuePlays(async (since) => {
       // Shortly before the first change of track, until after the end of the next one.
-      await sleep(19_000);
+      await at(since, 22);
       airplane(true);
-      await sleep(40_000);
+      await at(since, 62);
       expect(mediaSession()).toMatchObject({ state: 'BUFFERING', title: 'Queue 2' });
       airplane(false);
     });
@@ -540,15 +568,16 @@ describe('Android app', () => {
 
   it('pauses after a network that stays away too long', async () => {
     const { before, since } = await queueAsleep();
-    await sleep(19_000);
+    await at(since, 22);
     airplane(true);
     // The track that plays, the prepared one, and the two minutes of the proof build.
     await sleep(200_000);
     expect(mediaSession().state).toBe('PAUSED');
     airplane(false);
     await sleep(30_000);
-    expect(mediaSession().state).toBe('PAUSED');
-    console.log(`system: ${JSON.stringify(mediaSession())}, server: ${server.queueAt()}`);
+    // At the start of the entry after the last one that played (decision 5).
+    expect(mediaSession()).toMatchObject({ state: 'PAUSED', title: 'Queue 3', position: 0 });
+    expect(server.queueAt()).toBe('Queue 3');
     expect(server.plays().slice(before)).toEqual(QUEUE.slice(0, 2));
     await wake(since);
     expect((await player()).wanted).toBe(false);
@@ -590,20 +619,24 @@ describe('Android app', () => {
     press('play');
     await shows('PLAYING', 'Queue 1', 20_000);
     await sleep(3_000);
+    // At the same position: not from the start, and nothing jumped over.
     expect(mediaSession().position).toBeGreaterThanOrEqual(paused);
+    expect(mediaSession().position).toBeLessThan(paused + 10);
     press('pause');
     await wake(since);
     expect((await player()).missing).toEqual([]);
   });
 
   it('goes on to the prepared entry without a network', async () => {
-    const { before, since } = await queueAsleep();
+    // The first track is long, so that it is left long before its half and is not counted.
+    const titles = ['Long FLAC', ...QUEUE.slice(1)];
+    const { before, since } = await queueAsleep(titles);
     airplane(true);
     await sleep(3_000);
     press('next');
     await shows('PLAYING', 'Queue 2');
     await sleep(6_000);
-    expect(server.queueAt()).toBe('Queue 1');
+    expect(server.queueAt()).toBe('Long FLAC');
     airplane(false);
     await until('the server follows', () => server.queueAt() === 'Queue 2' || undefined, 90_000);
     await counted(before, QUEUE.slice(1), since);
@@ -619,8 +652,8 @@ describe('Android app', () => {
 
   // @scenario client-apps > Playback in the background > Track removed with the screen off
   it('does not play a next entry that was removed more than a minute before', async () => {
-    const titles = ['Long FLAC', 'Queue 1', 'Queue 2'];
-    await queuePlays(() => Promise.resolve(server.removeEntry('Queue 1')), titles, {
+    const titles = ['Long FLAC', 'Withdrawn', 'Queue 2'];
+    await queuePlays(() => Promise.resolve(server.removeTrack('Withdrawn')), titles, {
       counts: ['Long FLAC', 'Queue 2'],
     });
   });
@@ -641,6 +674,8 @@ describe('Android app', () => {
   it('ends when the current track is removed from the library', async () => {
     const { since } = await queueAsleep(['Doomed', 'Queue 1']);
     server.removeTrack('Doomed');
+    // Removed in time: it is the track that still plays.
+    expect(mediaSession()).toMatchObject({ state: 'PLAYING', title: 'Doomed' });
     await silent(70_000);
     await wake(since);
     expect((await player()).title).toBeNull();
@@ -656,6 +691,7 @@ describe('Android app', () => {
     await playsFrom(3);
     await sleeping(false);
     await sleep(35_000);
+    const killedAt = Date.now();
     shell(`kill -9 ${rendererPids().join(' ')}`);
     await counted(before, QUEUE, since);
     expect(appPid()).toBe(app);
@@ -667,15 +703,19 @@ describe('Android app', () => {
         ? true
         : undefined,
     );
-    expect((await log()).filter((entry) => entry.event === 'interface')).toHaveLength(2);
+    // Loaded anew, once: the first load was before the log of this case began.
+    const loads = (await log()).filter((entry) => entry.event === 'interface');
+    expect(loads).toHaveLength(1);
+    expect(loads[0]!.at).toBeGreaterThan(killedAt);
     askedSince(since);
   });
 
   // Last: the app is signed out afterwards.
   // @scenario playback > Access of the app's player > Device signed out
   it('ends the music when the device is signed out elsewhere', async () => {
-    const { before, since } = await queueAsleep(TWICE);
+    const { before, since } = await queueAsleep(TWELVE);
     await sleep(10_000);
+    const from = Date.now();
     await server.signAppOut();
     const signedOutAt = server.queueAt();
     // The playing track and the loaded next one at most, 25 s each.
@@ -684,6 +724,10 @@ describe('Android app', () => {
     expect(['PLAYING', 'BUFFERING']).not.toContain(mediaSession().state);
     console.log(`signed out at ${signedOutAt}; system: ${JSON.stringify(mediaSession())}`);
     expect(server.plays().length - before).toBeLessThanOrEqual(1);
+    // The server rejects the player's access from then on.
+    const asked = server.proxy.progress.filter((request) => request.at > from + 5_000);
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.filter((request) => request.status !== 401)).toEqual([]);
     await wake(since, { stillSignedIn: false });
   });
 });

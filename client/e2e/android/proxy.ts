@@ -14,6 +14,8 @@ export interface Asked {
     playing: boolean;
     addresses: string[];
   };
+  /** The server's answer. */
+  status: number;
   /** The answer did not reach the app. */
   lost: boolean;
 }
@@ -58,7 +60,7 @@ export class Proxy {
           headers: incoming.headers,
         },
         (answer) => {
-          if (progress && this.note(Buffer.concat(body))) {
+          if (progress && this.note(Buffer.concat(body), answer.statusCode ?? 0)) {
             answer.resume();
             answer.on('end', () => incoming.socket.destroy());
             return;
@@ -107,12 +109,12 @@ export class Proxy {
     return new Promise((resolve) => server.listen(port, '0.0.0.0', resolve));
   }
 
-  private note(body: Buffer): boolean {
+  private note(body: Buffer, status: number): boolean {
     const parsed = JSON.parse(body.toString()) as Asked['body'];
     const key = JSON.stringify([parsed.entry_id, parsed.by, parsed.addresses]);
     const lost = this.losing && !this.lost.has(key);
     if (lost) this.lost.add(key);
-    this.progress.push({ at: Date.now(), body: parsed, lost });
+    this.progress.push({ at: Date.now(), body: parsed, status, lost });
     return lost;
   }
 

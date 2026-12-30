@@ -48,6 +48,11 @@ export function mediaSession(): { state: string; title: string; position: number
   };
 }
 
+/** How many frames the app has drawn, the web view's included. */
+export function framesDrawn(): string {
+  return /Total frames rendered: (\d+)/.exec(shell(`dumpsys gfxinfo ${PACKAGE}`))?.[1] ?? '';
+}
+
 export function appPid(): number | undefined {
   try {
     return Number(shell(`pidof ${PACKAGE}`)) || undefined;

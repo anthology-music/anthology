@@ -102,7 +102,7 @@ class PlayerCore(
         data class Renew(val entry: String) : Job
 
         /** What is current? */
-        data object Ask : Job
+        class Ask : Job
     }
 
     /** An entry the player is at or has prepared, with its address if it has one. */
@@ -126,6 +126,12 @@ class PlayerCore(
 
     private val jobs = mutableListOf<Job>()
     private var sent: Job? = null
+
+    /** What was on its way at a `sync`: its answer is not used to load anything. */
+    private var outdated: Job? = null
+
+    /** The job whose answer is being taken over. */
+    private var answering: Job? = null
 
     /** Raised by everything that makes an answer still on its way out of date. */
     private var round = 0
@@ -238,6 +244,7 @@ class PlayerCore(
         cancelHold?.invoke()
         holdWaiter = null
         holding = false
+        outdated = sent
         if (play) {
             // Changes since `hold` are about a queue that no longer is.
             drop()
@@ -250,8 +257,8 @@ class PlayerCore(
             }
         }
         syncJob = if (play || current == null) {
-            if (Job.Ask !in jobs) jobs.add(Job.Ask)
-            Job.Ask
+            // One that is on its way was asked before the change.
+            jobs.lastOrNull { it is Job.Ask && it !== sent } ?: Job.Ask().also(jobs::add)
         } else {
             report()
         }
@@ -500,6 +507,11 @@ class PlayerCore(
         val to = prepared ?: return
         jobs.add(Job.Change(from.id, endPositionMs, to.id))
         moveTo(to)
+        // Without a gap the media player never stopped sounding and will not say that it does.
+        if (sounding) {
+            sounded = true
+            skipDelayMs = 0
+        }
         settle()
         send()
         changed()
@@ -589,7 +601,7 @@ class PlayerCore(
             is Job.Press -> Progress(job.entry, job.by, job.positionMs, wanted, both)
             is Job.Unplayable -> Progress(job.entry, 1, job.positionMs, wanted, both)
             is Job.Renew -> Progress(job.entry, 0, position, wanted, both)
-            Job.Ask -> Progress(null, 0, position, wanted, both)
+            is Job.Ask -> Progress(null, 0, position, wanted, both)
         }
     }
 
@@ -617,8 +629,10 @@ class PlayerCore(
                 if (job is Job.Press) cancelPress?.invoke()
                 // A change stays until an answer confirms it.
                 if (job !is Job.Change) jobs.remove(job)
+                answering = job
                 follow(job, request, reply.answer)
-                if (syncJob != null && syncJob !in jobs && Job.Ask !in jobs) synced()
+                answering = null
+                if (syncJob != null && syncJob !in jobs && jobs.none { it is Job.Ask }) synced()
             }
         }
         send()
@@ -634,8 +648,9 @@ class PlayerCore(
         rejected = true
         if (job is Job.Press) cancelPress?.invoke()
         jobs.clear()
-        jobs.add(Job.Ask)
-        if (syncJob != null) syncJob = Job.Ask
+        val ask = Job.Ask()
+        jobs.add(ask)
+        if (syncJob != null) syncJob = ask
         pauseSending()
     }
 
@@ -673,7 +688,7 @@ class PlayerCore(
                 }
 
                 // Asked ahead of the change: the server does not know of it yet.
-                entry.id == first.from && job !== first && job != Job.Ask -> Unit
+                entry.id == first.from && job !== first && job !is Job.Ask -> Unit
 
                 entry.id == first.from && job === first -> {
                     jobs.removeAll(changes)
@@ -760,6 +775,8 @@ class PlayerCore(
 
     /** Load the entry that the answer names, with its address or after asking for it. */
     private fun take(entry: Entry, answer: Answer, request: Progress) {
+        // What `sync` sent is still to be answered, and says what to load.
+        if (answering != null && answering === outdated) return
         val known = prepared?.takeIf { it.id == entry.id && !expired(it) }
         val address = entry.address
         val held = when {
@@ -771,7 +788,7 @@ class PlayerCore(
             known != null -> Held(entry.id, entry.track, known.url, known.expiresAt)
 
             else -> {
-                if (Job.Ask !in jobs) jobs.add(0, Job.Ask)
+                if (jobs.none { it is Job.Ask }) jobs.add(0, Job.Ask())
                 return
             }
         }
@@ -800,7 +817,6 @@ class PlayerCore(
         nextId = null
         seekable = true
         sounded = false
-        sounding = false
         renewedForRefusal = false
         schedule()
     }

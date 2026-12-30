@@ -86,13 +86,17 @@ class PlaybackService : MediaSessionService() {
                 .removeIf(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, !core.seekable)
                 .build()
             val builder = state.buildUpon().setAvailableCommands(commands)
-            // While sound is wanted and the media player waits for the core (no answer yet, an
-            // entry that is skipped), it is loading: so the service stays in the foreground.
-            val idle = state.playbackState == Player.STATE_IDLE || state.playbackState == Player.STATE_ENDED
-            if (core.wanted && core.currentId != null && idle && !state.timeline.isEmpty) {
+            val shown = shownAs(
+                core.wanted,
+                core.currentId != null && !state.timeline.isEmpty,
+                state.playbackState == Player.STATE_IDLE,
+                state.playbackState == Player.STATE_ENDED,
+            )
+            if (shown != Shown.AS_IS) {
+                val loading = shown == Shown.LOADING
                 builder.setPlayerError(null)
-                    .setPlaybackState(Player.STATE_BUFFERING)
-                    .setPlayWhenReady(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+                    .setPlaybackState(if (loading) Player.STATE_BUFFERING else Player.STATE_READY)
+                    .setPlayWhenReady(loading, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             }
             return builder.build()
         }

@@ -71,4 +71,15 @@ class RulesTest {
         listOf(400, 403, 404, 409, 422).forEach { assertTrue(isFinal(it)) }
         assertFalse(isFinal(401))
     }
+
+    @Test
+    fun `shows the system loading while sound is awaited, and paused where nothing plays on`() {
+        assertEquals(Shown.LOADING, shownAs(wanted = true, holds = true, idle = true, ended = false))
+        assertEquals(Shown.LOADING, shownAs(wanted = true, holds = true, idle = false, ended = true))
+        // The ten minutes ran out at the end of a track: paused there, not stopped.
+        assertEquals(Shown.PAUSED, shownAs(wanted = false, holds = true, idle = false, ended = true))
+        assertEquals(Shown.AS_IS, shownAs(wanted = false, holds = true, idle = true, ended = false))
+        assertEquals(Shown.AS_IS, shownAs(wanted = true, holds = true, idle = false, ended = false))
+        assertEquals(Shown.AS_IS, shownAs(wanted = true, holds = false, idle = true, ended = false))
+    }
 }

@@ -14,6 +14,21 @@ fun failureOf(status: Int?, transport: Boolean): Failure = when {
     else -> Failure.SOURCE
 }
 
+/** What the system is told the player does, where that differs from the media player. */
+enum class Shown { AS_IS, LOADING, PAUSED }
+
+/**
+ * While sound is wanted and the media player has nothing to play (no answer yet, an entry that is
+ * skipped), it is loading: so the service stays in the foreground. A track that is over with
+ * nothing after it and no wish for sound is paused.
+ */
+fun shownAs(wanted: Boolean, holds: Boolean, idle: Boolean, ended: Boolean): Shown = when {
+    !holds -> Shown.AS_IS
+    wanted && (idle || ended) -> Shown.LOADING
+    !wanted && ended -> Shown.PAUSED
+    else -> Shown.AS_IS
+}
+
 /** Who may control playback: the app itself and the system's controllers. */
 fun admits(own: String, controller: String, trusted: Boolean): Boolean = controller == own || trusted
 

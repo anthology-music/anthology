@@ -41,12 +41,15 @@ export interface Track {
 }
 
 export const TRACKS: Track[] = [
-  ...(['flac', 'mp3', 'm4a', 'flac', 'mp3', 'm4a'] as const).map((format, i) => ({
-    title: `Queue ${i + 1}`,
-    album: `Queue ${format}`,
-    format,
-    seconds: 25,
-  })),
+  // Twelve short tracks: a queue keeps a track only once.
+  ...(['flac', 'mp3', 'm4a'] as const).flatMap((format, first) =>
+    [1, 4, 7, 10].map((start) => ({
+      title: `Queue ${start + first}`,
+      album: `Queue ${format}`,
+      format,
+      seconds: 25,
+    })),
+  ),
   { title: 'Long FLAC', album: 'Long flac', format: 'flac', seconds: 120 },
   { title: 'Long MP3', album: 'Long mp3', format: 'mp3', seconds: 120 },
   { title: 'Long M4A', album: 'Long m4a', format: 'm4a', seconds: 120 },
@@ -56,7 +59,9 @@ export const TRACKS: Track[] = [
   { title: 'Noise 2', album: 'Noise', format: 'flac', seconds: 25, noise: true },
   // Their files or rows are destroyed by a case.
   { title: 'Broken', album: 'Broken', format: 'flac', seconds: 25 },
-  { title: 'Doomed', album: 'Doomed', format: 'flac', seconds: 25 },
+  // Long enough to be removed while it still plays.
+  { title: 'Doomed', album: 'Doomed', format: 'flac', seconds: 90 },
+  { title: 'Withdrawn', album: 'Withdrawn', format: 'flac', seconds: 25 },
 ];
 
 /** How long signed addresses and access tokens live: several times within a queue. */
@@ -67,6 +72,7 @@ const CHANGE = `
 import asyncio, sys, uuid
 from sqlalchemy import delete
 import anthology.models
+from anthology.core.changes import ChangeOperation, ChangeScope, record_change
 from anthology.core.config import Settings
 from anthology.db import create_engine, create_sessionmaker
 from anthology.library.models import Track
@@ -80,7 +86,11 @@ async def main(what, key):
             entry = await session.get(PlayQueueEntry, int(key))
             await service.remove(session, await session.get(PlayQueue, entry.queue_id), entry.id)
         else:
-            await session.execute(delete(Track).where(Track.id == uuid.UUID(key)))
+            track = uuid.UUID(key)
+            await session.execute(delete(Track).where(Track.id == track))
+            # The change entry makes playback take the track's entries out of the queues.
+            await record_change(session, entity_type="track", entity_id=track,
+                                operation=ChangeOperation.DELETE, scope=ChangeScope.SHARED)
     await engine.dispose()
 
 asyncio.run(main(*sys.argv[1:]))
@@ -335,11 +345,15 @@ exec ffmpeg "$@"
     });
     const headers = { Authorization: `Bearer ${access_token}` };
     const listed = await fetch(`${loopback}/api/v1/me/devices`, { headers });
-    const devices = (await listed.json()) as { id: string; type: string; platform: string }[];
-    const apps = devices.filter((device) => device.platform.toLowerCase().includes('android'));
+    const devices = (await listed.json()) as {
+      items: { device_id: string; platform: string }[];
+    };
+    const apps = devices.items.filter((device) =>
+      device.platform.toLowerCase().includes('android'),
+    );
     if (!apps.length) throw new Error(`no app device in ${JSON.stringify(devices)}`);
     for (const device of apps) {
-      const answer = await fetch(`${loopback}/api/v1/me/devices/${device.id}`, {
+      const answer = await fetch(`${loopback}/api/v1/me/devices/${device.device_id}`, {
         method: 'DELETE',
         headers,
       });

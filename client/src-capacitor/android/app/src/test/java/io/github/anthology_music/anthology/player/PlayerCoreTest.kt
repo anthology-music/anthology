@@ -186,6 +186,20 @@ class PlayerCoreTest {
     }
 
     @Test
+    fun `knows that it still sounds after a change of track without a gap`() {
+        playing()
+        // The media player goes on without ever having stopped: it reports nothing.
+        engine.positionMs = 0
+        core.onAdvanced(200_000)
+        answer(entry("2", address = false), entry("3"))
+        assertFalse(core.snapshot().waiting)
+        assertFalse(engine.awake)
+        time.pass(PlayerCore.SILENCE_LIMIT_MS)
+        assertTrue(core.wanted)
+        assertEquals(0, request().by)
+    }
+
+    @Test
     fun `repeats a change of track until it is answered`() {
         playing()
         advance()
@@ -291,7 +305,7 @@ class PlayerCoreTest {
         core.seek(40_000)
         core.release()
         assertFalse(core.wanted)
-        answer(entry("1"), entry("2"))
+        while (source.open > 0) answer(entry("1"), entry("2"))
         assertEquals(listOf("load 1 0 false", "prepare 2"), engine.calls.filter { it != "pause" })
     }
 
@@ -453,6 +467,56 @@ class PlayerCoreTest {
         core.sync(true)
         answer(entry("1"), entry("2"), positionMs = 9_000)
         assertFalse(engine.calls.any { it.startsWith("load") })
+    }
+
+    @Test
+    fun `keeps the wish to play when the queue is changed during sync(true)`() {
+        core.sync(true)
+        core.sync(false)
+        assertTrue(core.wanted)
+        // What was asked before the change loads nothing; what was asked after it does.
+        answer(entry("7"), entry("8"))
+        answer(entry("1"), entry("2"))
+        assertEquals("load 1 0 true", engine.calls.first { it.startsWith("load") })
+        playing()
+        core.sync(true)
+        core.sync(false)
+        assertTrue(core.wanted)
+    }
+
+    @Test
+    fun `ends a waiting hold, and a granted one, with clear`() {
+        playing()
+        val held = mutableListOf<Boolean>()
+        core.hold(held::add)
+        core.clear()
+        assertEquals(listOf(false), held)
+        time.pass(PlayerCore.HOLD_MS)
+        assertEquals(listOf(false), held)
+        core.start(OWNER, "ticket")
+        core.sync(true)
+        answer(entry("1"))
+        answer(entry("1"))
+        core.hold(held::add)
+        while (source.open > 0) answer(entry("1"))
+        core.clear()
+        while (source.open > 0) answer(entry("1"))
+        core.start(OWNER, "ticket")
+        source.requests.clear()
+        core.sync(true)
+        assertEquals(1, source.requests.size)
+    }
+
+    @Test
+    fun `loads nothing from an answer to what was asked before a sync`() {
+        playing()
+        engine.positionMs = 60_000
+        time.pass(PlayerCore.REPORT_MS)
+        core.sync(false)
+        answer(entry("7"), entry("8"))
+        assertFalse(engine.calls.any { it.startsWith("load") })
+        answer(entry("9"), entry("10"))
+        assertEquals("9", engine.loaded?.entry)
     }
 
     @Test
