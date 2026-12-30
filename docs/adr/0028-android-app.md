@@ -53,8 +53,11 @@ visible activity nor a foreground service.
   the first version, refuted by its proof. On API 37.2 with web view 149 the web view runs no
   JavaScript about a minute after the screen is off, neither timers nor events of the player, and
   three of six tracks were counted. On API 35 with web view 124 it passed.
-- **Keeping the web view awake:** overrides undocumented behavior of a component that is updated
-  apart from Android, and keeps a renderer busy all night.
+- **Keeping the web view awake:** the measurement showed that the page is frozen (`freeze`) 60
+  seconds after it is hidden. Reporting its window as visible while music plays prevented that for
+  six and a half minutes in the emulator, at about 3.5 times the processor time of the app and 6
+  times that of the renderer. But it only happens to work: how the web view decides that a page is
+  hidden is not documented, and it is updated apart from Android.
 - **Several entries handed over ahead:** their signed addresses live for an hour.
 - **The player with the session's tokens:** a refresh token may be used once, so two parts would
   share it across the bridge, and the player would hold all rights of the user.

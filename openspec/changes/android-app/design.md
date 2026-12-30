@@ -72,7 +72,7 @@ The app targets API 37 and declares `ACCESS_LOCAL_NETWORK`. It asks only when it
 
 **Why the player follows the queue itself.** The first version of this decision left the queue to the store, as in browser and desktop app, and gave the player one prepared entry. The proof refuted it on 2026-12-30: on API 37.2 (web view 149) the web view runs no JavaScript about a minute after the screen is off, neither timers nor events of the player; three of six tracks were counted. On API 35 (web view 124) everything passed. Nothing that has to happen with the screen off may therefore need the interface. Rejected:
 
-- *Keeping the web view awake* (reporting its window as visible): overrides undocumented behavior of a component that is updated apart from Android, and keeps a renderer busy all night.
+- *Keeping the web view awake* (reporting its window as visible): it worked in the emulator, but overrides undocumented behavior of a component that is updated apart from Android, and keeps a renderer busy all night.
 - *Handing over several entries ahead:* their addresses live for an hour, by the rule for signed addresses; asking for them starts a transcode each; the server's queue and the plays would lag behind.
 - *The player with the tokens of the session:* the refresh token may be used once, so two parts would have to share it across the bridge, and the player would hold all rights of the user.
 
@@ -121,7 +121,7 @@ There is no switch between an interface that is awake and one that sleeps: the w
 | `sync(play)` | the queue was changed: ask the server and follow |
 | `play`, `pause`, `seek`, `next`, `previous` | as from the lock screen |
 | `clear()` | end playback, notification, addresses and ticket: signing out, another server, a zone |
-| `snapshot()` | entry with description, ID of the next entry from the last answer (also if it cannot be delivered), position, whether the user wants sound, waiting, `seekable`, missing entries, whether a ticket is there and was accepted |
+| `snapshot()` | server and account it plays for, entry with description, ID of the next entry from the last answer (also if it cannot be delivered), position, whether the user wants sound, waiting, `seekable`, missing entries, whether a ticket is there and was accepted |
 | event `change` | the snapshot has changed; the position is sent only while the app is visible |
 
 - `hold()` sends a last report, waits until nothing is unanswered, and from then on the player sends nothing until `sync` or `release()`, for ten seconds at most. It fails if there is no answer within ten seconds; the interface then says that the server cannot be reached and changes nothing. The interface calls it before starting a queue, choosing an entry and choosing a zone or this device, and `release()` if its request failed. Without it a skip could move on from an entry that the user has just chosen again.
