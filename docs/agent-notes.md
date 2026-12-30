@@ -229,6 +229,8 @@ _Last updated: 2026-12-30_
   put `--basetemp` under the git-ignored `.cache/` of the worktree.
 - `kill -STOP` of a web view's renderer while it draws blocks the Android app's main thread, and
   the player with it: in tests stop it only once no frame is drawn (`client/e2e/android`).
+- The Android emulator on GitHub has no mobile network, and with the screen off Android does not
+  look for the Wi-Fi for minutes: after airplane mode start a search (`cmd wifi start-scan`).
 - Bulk loads on PostgreSQL after a small load: the planner keeps sequential-scan plans for the
   foreign key checks from the small tables' statistics, so the load becomes quadratic (the
   500,000-track seed took over 16 minutes in CI). `seed_library` runs ANALYZE after its first

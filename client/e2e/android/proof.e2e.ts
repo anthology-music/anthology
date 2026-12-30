@@ -167,8 +167,24 @@ const screenOn = () => {
   shell('input keyevent KEYCODE_WAKEUP');
   shell('wm dismiss-keyguard');
 };
-const airplane = (on: boolean) =>
+async function airplane(on: boolean): Promise<void> {
   shell(`cmd connectivity airplane-mode ${on ? 'enable' : 'disable'}`);
+  if (on) return;
+  // The mobile network is back at once, but not every emulator has one (none on GitHub), and with
+  // the screen off Android does not look for the Wi-Fi for minutes. The cases are about a network
+  // that is back.
+  await until(
+    'the device has a network again',
+    async () => {
+      if (/Active default network: \d+/.test(shell('dumpsys connectivity'))) return true;
+      shell('cmd wifi start-scan');
+      // A search takes a few seconds.
+      await sleep(3_000);
+      return undefined;
+    },
+    60_000,
+  );
+}
 const press = (key: 'next' | 'previous' | 'pause' | 'play') =>
   shell(`cmd media_session dispatch ${key}`);
 
@@ -419,7 +435,7 @@ describe('Android app', () => {
     // For killing the renderer; only emulators without Google's services allow it.
     adb('root');
     adb('wait-for-device');
-    airplane(false);
+    await airplane(false);
     screenOn();
     shell(`pm clear ${PACKAGE}`);
     grantLocalNetwork();
@@ -430,7 +446,7 @@ describe('Android app', () => {
 
   // A case that failed must not take the following ones with it.
   afterEach(async () => {
-    airplane(false);
+    await airplane(false);
     shell('dumpsys deviceidle unforce');
     shell('dumpsys battery reset');
     server.slowDown(false);
@@ -547,9 +563,9 @@ describe('Android app', () => {
     const titles = ['Long FLAC', 'Queue 1'];
     const from = Date.now();
     await queuePlays(async () => {
-      airplane(true);
+      await airplane(true);
       await sleep(60_000);
-      airplane(false);
+      await airplane(false);
     }, titles);
     // Nothing was jumped over: the two took at least as long as they last.
     expect(Date.now() - from).toBeGreaterThan((120 + 25) * 1000);
@@ -559,21 +575,21 @@ describe('Android app', () => {
     await queuePlays(async (since) => {
       // Shortly before the first change of track, until after the end of the next one.
       await at(since, 22);
-      airplane(true);
+      await airplane(true);
       await at(since, 62);
       expect(mediaSession()).toMatchObject({ state: 'BUFFERING', title: 'Queue 2' });
-      airplane(false);
+      await airplane(false);
     });
   });
 
   it('pauses after a network that stays away too long', async () => {
     const { before, since } = await queueAsleep();
     await at(since, 22);
-    airplane(true);
+    await airplane(true);
     // The track that plays, the prepared one, and the two minutes of the proof build.
     await sleep(200_000);
     expect(mediaSession().state).toBe('PAUSED');
-    airplane(false);
+    await airplane(false);
     await sleep(30_000);
     // At the start of the entry after the last one that played (decision 5).
     expect(mediaSession()).toMatchObject({ state: 'PAUSED', title: 'Queue 3', position: 0 });
@@ -631,13 +647,13 @@ describe('Android app', () => {
     // The first track is long, so that it is left long before its half and is not counted.
     const titles = ['Long FLAC', ...QUEUE.slice(1)];
     const { before, since } = await queueAsleep(titles);
-    airplane(true);
+    await airplane(true);
     await sleep(3_000);
     press('next');
     await shows('PLAYING', 'Queue 2');
     await sleep(6_000);
     expect(server.queueAt()).toBe('Long FLAC');
-    airplane(false);
+    await airplane(false);
     await until('the server follows', () => server.queueAt() === 'Queue 2' || undefined, 90_000);
     await counted(before, QUEUE.slice(1), since);
     await wake(since);
