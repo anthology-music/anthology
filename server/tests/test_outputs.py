@@ -418,6 +418,7 @@ async def test_handover_shared_zone_pause_and_take_back(
     assert (await rig.fake())["fetches"] == [{"uri": playing["uri"], "status": 206}]
     assert remote_state["output_zone_id"] == str(zone.id) and remote_state["playing"] is True
     assert remote_titles == titles
+    assert remote_state["next"]["title"] == "Tauwetter"
     assert own.playing is False
 
     # A second user selects the zone that plays: the same queue, and pause acts on the zone.

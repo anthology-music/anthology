@@ -6,6 +6,8 @@ Wähle bei einem Album **Abspielen**, um es von vorne zu spielen, oder die Wiede
 
 Der Player unten zeigt den aktuellen Titel, die Position und die Lautstärke, mit Tasten für vorheriger, Wiedergabe/Pause und nächster Titel.
 
+Reißt die Verbindung zu deinem Server beim Hören ab, behält der Player deine Stelle und markiert keinen Titel als fehlend: Mit Wiedergabe geht es weiter. Das gilt auch nach einer langen Pause.
+
 <Screenshot name="player" alt="Der Player unten auf der Seite" />
 
 ## Die Warteschlange

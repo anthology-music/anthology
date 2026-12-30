@@ -138,10 +138,18 @@ async def set_state(session: Session, current: CurrentSession, body: StateIn) ->
 
 @router.post("/playback/skip")
 async def skip(session: Session, current: CurrentSession, body: SkipIn) -> SkipOut:
-    """Next (``by`` = 1) or previous (-1) entry of the queue, from its start."""
+    """Next (``by`` = 1) or previous (-1) entry of the queue, from its start. With
+    ``from_entry_id``, only if that entry is still the current one."""
+    from_id = _entry_id(body.from_entry_id) if body.from_entry_id is not None else None
     queue = await _queue(session, current)
-    queue.playing = body.playing
-    entry_id = await service.skip(session, queue, body.by, position_ms=body.position_ms)
+    entry_id = await service.skip(
+        session,
+        queue,
+        body.by,
+        position_ms=body.position_ms,
+        playing=body.playing,
+        from_entry_id=from_id,
+    )
     await session.commit()
     return SkipOut(current_entry_id=str(entry_id) if entry_id is not None else None)
 

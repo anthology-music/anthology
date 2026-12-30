@@ -65,6 +65,11 @@ export interface NativeAudio {
   /** What the next value of `src` is. */
   describe(entry: string, track: TrackDescription): void;
   prepareNext(item: AudioItem | null): void;
+  /**
+   * Go on to the prepared entry now if that is `to`, else ignore the call. Playing or paused
+   * stays; `advanced` reports it like every change of track.
+   */
+  goOn(to: string): void;
   /** End playback, the prepared entry, the notification and all addresses. */
   clear(): void;
   /** Null if it holds nothing. */
@@ -89,6 +94,8 @@ export interface AudioLike extends EventTarget {
   readonly duration: number;
   readonly paused: boolean;
   volume: number;
+  /** The HTML element's error; missing in fakes and native players. */
+  readonly error?: { code: number } | null;
   play(): Promise<void>;
   pause(): void;
   canPlayType(type: string): string;

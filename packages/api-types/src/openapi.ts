@@ -1128,7 +1128,8 @@ export interface paths {
         put?: never;
         /**
          * Skip
-         * @description Next (``by`` = 1) or previous (-1) entry of the queue, from its start.
+         * @description Next (``by`` = 1) or previous (-1) entry of the queue, from its start. With
+         *     ``from_entry_id``, only if that entry is still the current one.
          */
         post: operations["skip_api_v1_playback_skip_post"];
         delete?: never;
@@ -4117,6 +4118,8 @@ export interface components {
              * @enum {integer}
              */
             by: 1 | -1;
+            /** From Entry Id */
+            from_entry_id?: string | null;
             /**
              * Playing
              * @default true

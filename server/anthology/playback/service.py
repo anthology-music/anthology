@@ -511,11 +511,24 @@ async def neighbour(session: AsyncSession, queue: PlayQueue, by: int) -> int | N
 
 
 async def skip(
-    session: AsyncSession, queue: PlayQueue, by: int, *, position_ms: int | None = None
+    session: AsyncSession,
+    queue: PlayQueue,
+    by: int,
+    *,
+    position_ms: int | None = None,
+    playing: bool | None = None,
+    from_entry_id: int | None = None,
 ) -> int | None:
     """Make the next (1) or previous (-1) entry current from its start; at the end of the
     queue playback stops on the last entry. ``position_ms`` is where the current entry was
-    left (it may complete a play). Returns the new current entry."""
+    left (it may complete a play), ``playing`` whether to keep playing (None: as before).
+    ``from_entry_id`` is the entry the skip starts from: if another one is current, nothing is
+    changed or counted (the skip was sent twice or too late). The queue must be locked
+    (``controlled_queue``, ``zone_queue``). Returns the current entry."""
+    if from_entry_id is not None and from_entry_id != queue.current_entry_id:
+        return queue.current_entry_id
+    if playing is not None:
+        queue.playing = playing
     if position_ms is not None and queue.current_entry_id is not None:
         queue.position_ms = max(position_ms, 0)
         await _positioned(session, queue)

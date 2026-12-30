@@ -71,6 +71,7 @@
           :min="0"
           :max="Math.max(player.durationMs, 1)"
           :step="1000"
+          :disable="!player.seekable"
           :aria-label="t('playback.seek')"
           class="player-bar__slider"
           data-testid="player-seek"
