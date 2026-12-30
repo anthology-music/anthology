@@ -150,7 +150,7 @@ There is no switch between an interface that is awake and one that sleeps: the w
 
 **The interface is lost.** Android may end the web view's process to free memory. The player goes on without it; `onRenderProcessGone` keeps the app alive, and the interface is loaded anew when the app is visible again.
 
-**Proof** (pull request 1), on API 37.2 and 35. The renderer is stopped for certain (`kill -STOP`) so that both show the same thing, and continued at the end; one run on 37.2 lets it stop by itself. While it is stopped:
+**Proof** (pull request 1), on API 37.2 and 35. The renderer is stopped for certain (`kill -STOP`) so that both show the same thing, and continued at the end; one run on 37.2 lets it stop by itself. It is stopped at least 10 s after the app was left and once no frame is drawn any more, which is when Android could do so (see Risks). While it is stopped:
 
 1. a queue goes on for at least ten changes of track; the server's queue follows and each play is counted once;
 2. addresses and access tokens expire several times (the lifetime of addresses becomes the existing, so far unused setting `media_url_client_ttl_seconds`, limited to 1 to 3600 and used for `/playback/urls`, `/playback/progress` and `offline` alike);
@@ -233,6 +233,7 @@ Nothing changes: the interface is the same client with the same subscriptions; d
 - [Google refuses or delays the registration] → installation then needs the "advanced flow"; the web client stays.
 - [Old web views] → the app requires the version the client is built for and says so with a page of its own.
 - [User certificates are trusted] → a deliberate step of the user behind the system's own warning; without it operators with an own authority could not use the app.
+- [The player runs on the app's main thread. A renderer that hangs while a frame is being drawn blocks that thread, and with it the music] → Android does not cause this itself: measured on API 37.2, the renderer is not frozen while music plays (adj 51 to 201, the freezer starts at 900), and 15 stops after the last frame never blocked the player. If it shows in practice, player and media session get a thread of their own, a change within the Kotlin part.
 
 ## Migration Plan
 
