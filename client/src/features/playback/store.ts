@@ -99,6 +99,8 @@ export const usePlayerStore = defineStore('player', () => {
   // The user wants sound: play what gets loaded (false after a reload: resume paused).
   const intent = ref(false);
   let pendingSeek: number | null = null;
+  // The position to start at while the audio element still holds the entry before.
+  let unloadedAt: number | null = null;
   const urls = new Map<string, SignedUrl>();
   const now = () => Date.now();
   // Remote control: the zone's position at the time it arrived.
@@ -428,6 +430,7 @@ export const usePlayerStore = defineStore('player', () => {
     const stale = () => turn !== loads || loaded.value !== entry || Boolean(local.value);
     broken = false;
     loaded.value = entry;
+    unloadedAt = fromMs;
     positionMs.value = fromMs;
     durationMs.value = current.value?.duration_ms ?? 0;
     updateMetadata();
@@ -476,6 +479,7 @@ export const usePlayerStore = defineStore('player', () => {
   async function startAudio(url: string, fromMs: number, stream: boolean): Promise<void> {
     const element = attach();
     pendingSeek = fromMs > 0 ? fromMs : null;
+    unloadedAt = null;
     streaming = stream;
     starved = silenced = broken = false;
     element.src = url;
@@ -529,8 +533,10 @@ export const usePlayerStore = defineStore('player', () => {
     if (from !== undefined && from !== loaded.value) return;
     const behind = from === undefined && ahead !== null && ahead.from === loaded.value;
     const origin = from ?? (behind ? ahead!.to : loaded.value);
-    // Where the current entry was left: it may complete a play (spec: personal-data).
-    const position = behind ? 0 : Math.round((audio?.currentTime ?? 0) * 1000);
+    // Where the current entry was left: it may complete a play (spec: personal-data). One that
+    // never sounded must not be left at the position of the one before.
+    const position =
+      behind || unloadedAt !== null ? 0 : Math.round((audio?.currentTime ?? 0) * 1000);
     const sent = api().POST('/api/v1/playback/skip', {
       body: {
         by,
@@ -580,7 +586,8 @@ export const usePlayerStore = defineStore('player', () => {
   function positionNow(): number {
     // Without a usable source only the store knows where the entry was.
     if (broken) return positionMs.value;
-    return pendingSeek ?? Math.round((audio?.currentTime ?? 0) * 1000);
+    // Before the file is loaded, the position to resume at is still pending.
+    return unloadedAt ?? pendingSeek ?? Math.round((audio?.currentTime ?? 0) * 1000);
   }
 
   // --- controls ---------------------------------------------------------------------------

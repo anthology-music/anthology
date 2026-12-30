@@ -81,6 +81,25 @@ async def test_play_an_album_from_a_track_next_and_append(
     assert after_inserts == ["Eisfeld", "*Treibeis", "Zauber", "Driftlinie", "Abendrot", "Zauber"]
 
 
+async def test_a_new_queue_never_reuses_the_ids_of_entries(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    admin = await setup_admin(client)
+    data = await _library(app)
+
+    async def entry_ids() -> list[int]:
+        async with app.state.sessionmaker() as session:
+            return list(await session.scalars(select(PlayQueueEntry.id)))
+
+    await _start(client, admin, ids=[str(track.id) for track in data["tracks"]])
+    before = await entry_ids()
+    await _start(client, admin, ids=[str(track.id) for track in data["others"]])
+    after = await entry_ids()
+
+    assert len(before) == 3 and len(after) == 2
+    assert min(after) > max(before)
+
+
 async def test_lists_play_in_their_order(app: FastAPI, client: AsyncClient) -> None:
     admin = await setup_admin(client)
     data = await _library(app)

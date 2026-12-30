@@ -180,7 +180,6 @@ exec ffmpeg "$@"
       env: this.environment(venvs, ffmpeg),
       stdio: 'inherit',
     });
-    this.numberEntriesAsPostgresql();
     this.tagger = start(
       [
         'uvicorn',
@@ -223,29 +222,6 @@ exec ffmpeg "$@"
     );
     await this.seed();
     await this.proxy.listen(PORT);
-  }
-
-  /**
-   * SQLite gives the entries of an emptied queue the IDs of the ones before; PostgreSQL, which
-   * installations use, never uses an ID twice. The app relies on that, so the proof's database
-   * has to number the same way.
-   */
-  private numberEntriesAsPostgresql(): void {
-    const database = new DatabaseSync(join(this.data, 'anthology.db'));
-    const schema = database
-      .prepare("select type, sql from sqlite_master where tbl_name = 'play_queue_entries'")
-      .all() as { type: string; sql: string | null }[];
-    const table = schema.find((object) => object.type === 'table')!.sql!;
-    const numbered = table
-      .replace(/\bid INTEGER NOT NULL/, 'id INTEGER PRIMARY KEY AUTOINCREMENT')
-      .replace(/,\s*CONSTRAINT pk_play_queue_entries PRIMARY KEY \(id\)/, '');
-    if (numbered === table) throw new Error(`unexpected table: ${table}`);
-    database.exec('drop table play_queue_entries');
-    database.exec(numbered);
-    for (const object of schema) {
-      if (object.type === 'index' && object.sql) database.exec(object.sql);
-    }
-    database.close();
   }
 
   private environment(venvs: string, ffmpeg: string): NodeJS.ProcessEnv {

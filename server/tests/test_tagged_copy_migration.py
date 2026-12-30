@@ -1,4 +1,4 @@
-"""Migration 0035 has the tagged copies of transcodes written anew (change android-app 1.5b)."""
+"""Migration 0036 has the tagged copies of transcodes written anew (change android-app 1.5b)."""
 
 import os
 from pathlib import Path
@@ -54,7 +54,7 @@ async def test_tagged_copies_of_transcodes_are_written_anew(
     )
     assert of_original.format == "alac" and of_original.bitrate_kbps is None
 
-    await downgrade(engine, settings, "0034")
+    await downgrade(engine, settings, "0035")
     await upgrade(engine, settings, "head")
 
     after = await entries(app)

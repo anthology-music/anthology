@@ -4,8 +4,8 @@ The tagger left the positions in the index of their fragments where the fragment
 it wrote the tags, so that players could not seek in them. Marked stale, they are written again
 at their next request, or removed by the next sweep. Transcodes and copies of originals stay.
 
-Revision ID: 0035
-Revises: 0034
+Revision ID: 0036
+Revises: 0035
 Create Date: 2026-12-30
 """
 
@@ -15,8 +15,8 @@ from datetime import UTC, datetime
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0035"
-down_revision: str | None = "0034"
+revision: str = "0036"
+down_revision: str | None = "0035"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
