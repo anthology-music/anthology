@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -14,6 +15,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -25,22 +27,23 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
-import java.io.IOException
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** ExoPlayer behind the core. Everything but loading happens on the main thread. */
 @OptIn(UnstableApi::class)
-class ExoEngine(private val context: Context) : Engine {
+class ExoEngine(private val context: Context, private val server: () -> String?) : Engine {
     lateinit var core: PlayerCore
 
     private val handler = Handler(Looper.getMainLooper())
     private val background = Executors.newSingleThreadScheduledExecutor()
 
     // No redirects: a signed address goes to the stored server and nowhere else.
-    private val client = OkHttpClient.Builder()
+    val client = OkHttpClient.Builder()
         .followRedirects(false)
         .followSslRedirects(false)
         .connectTimeout(TIMEOUT_S, TimeUnit.SECONDS)
@@ -55,9 +58,12 @@ class ExoEngine(private val context: Context) : Engine {
     private var unfinished = false
     private var reloadToSeek = false
 
-    private val endedLock = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
-        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "anthology:between-tracks")
+    private val silenceLock = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
+        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "anthology:waiting-for-sound")
         .apply { setReferenceCounted(false) }
+
+    /** Newer addresses of items, by the one each was added with. */
+    private val renewed = ConcurrentHashMap<String, String>()
 
     val player: ExoPlayer = build()
 
@@ -65,7 +71,7 @@ class ExoEngine(private val context: Context) : Engine {
         override fun run() {
             val state = player.playbackState
             if (current != null && (state == Player.STATE_READY || state == Player.STATE_BUFFERING)) {
-                if (player.playWhenReady) core.onTick(duration())
+                if (player.playWhenReady) core.refresh()
                 handler.postDelayed(this, TICK_MS)
             }
         }
@@ -73,8 +79,12 @@ class ExoEngine(private val context: Context) : Engine {
 
     private fun build(): ExoPlayer {
         val http = OkHttpDataSource.Factory(client)
-        val source = DataSource.Factory {
+        val waiting = DataSource.Factory {
             StreamSource(http.createDataSource(), streams) { url, open -> handler.post { opened(url, open) } }
+        }
+        // A renewed address is used from the next request on, without loading the item anew.
+        val source = ResolvingDataSource.Factory(waiting) { spec ->
+            renewed[spec.uri.toString()]?.let { spec.withUri(it.toUri()) } ?: spec
         }
         // The server's transcodes are fragmented MP4 whose index is the `mfra` box at their end.
         val extractors = DefaultExtractorsFactory()
@@ -136,13 +146,8 @@ class ExoEngine(private val context: Context) : Engine {
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             when (playbackState) {
-                Player.STATE_BUFFERING -> core.onBuffering()
-                Player.STATE_READY -> endedLock.takeIf { it.isHeld }?.release()
-                Player.STATE_ENDED -> {
-                    // Nothing is prepared: stay awake until the interface has gone on.
-                    endedLock.acquire(ENDED_AWAKE_MS)
-                    core.onEnded()
-                }
+                Player.STATE_READY -> core.refresh()
+                Player.STATE_ENDED -> core.onEnded()
                 else -> Unit
             }
             handler.removeCallbacks(ticker)
@@ -151,10 +156,10 @@ class ExoEngine(private val context: Context) : Engine {
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             when (reason) {
-                Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ->
-                    core.onPausedBySystem(PauseReason.UNPLUGGED)
-                Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ->
-                    core.onPausedBySystem(PauseReason.FOCUS_LOST)
+                Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY,
+                Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS,
+                -> core.onPausedBySystem()
+
                 else -> Unit
             }
         }
@@ -177,7 +182,13 @@ class ExoEngine(private val context: Context) : Engine {
             unfinished = false
             reloadToSeek = false
             core.onAdvanced(oldPosition.positionMs)
-            handler.post { if (player.currentMediaItemIndex > 0) player.removeMediaItems(0, player.currentMediaItemIndex) }
+            handler.post {
+                if (player.currentMediaItemIndex >
+                    0
+                ) {
+                    player.removeMediaItems(0, player.currentMediaItemIndex)
+                }
+            }
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -202,26 +213,32 @@ class ExoEngine(private val context: Context) : Engine {
     /** An address was opened, or is waited for. */
     private fun opened(url: String, open: Boolean) {
         core.onNetworkBack()
-        if (url != current?.url) return
+        val item = current?.takeIf { it.url == url } ?: return
         if (open && !unfinished) {
             unfinished = true
             core.onSeekable(false)
-            askAgain(url)
+            askAgain(item.entry)
         }
     }
 
     /** Ask until the server has finished the file; then seeking loads it anew. */
-    private fun askAgain(url: String) {
+    private fun askAgain(entry: String) {
         background.schedule({
-            val finished = runCatching { streams.isFinished(url) }.getOrDefault(false)
             handler.post {
-                if (url != current?.url || !unfinished) return@post
-                if (finished) {
-                    unfinished = false
-                    reloadToSeek = true
-                    core.onSeekable(true)
-                } else {
-                    askAgain(url)
+                val url = current?.takeIf { it.entry == entry }?.url ?: return@post
+                if (!unfinished) return@post
+                background.execute {
+                    val finished = runCatching { streams.isFinished(url) }.getOrDefault(false)
+                    handler.post {
+                        if (current?.entry != entry || !unfinished) return@post
+                        if (finished) {
+                            unfinished = false
+                            reloadToSeek = true
+                            core.onSeekable(true)
+                        } else {
+                            askAgain(entry)
+                        }
+                    }
                 }
             }
         }, ASK_AGAIN_MS, TimeUnit.MILLISECONDS)
@@ -231,11 +248,12 @@ class ExoEngine(private val context: Context) : Engine {
 
     override val positionMs: Long get() = player.currentPosition.coerceAtLeast(0)
 
-    private fun duration(): Long? = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }
+    override val durationMs: Long? get() = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }
 
     override fun load(item: Item, positionMs: Long, play: Boolean) {
         current = item
         next = null
+        renewed.clear()
         unfinished = false
         reloadToSeek = false
         // An unfinished file starts at its beginning only.
@@ -254,6 +272,13 @@ class ExoEngine(private val context: Context) : Engine {
             player.addMediaItem(mediaItem(item))
             showCover(item)
         }
+    }
+
+    override fun renew(item: Item) {
+        val old = current?.takeIf { it.entry == item.entry } ?: return
+        val added = player.currentMediaItem?.localConfiguration?.uri?.toString() ?: old.url
+        renewed[added] = item.url
+        current = item
     }
 
     override fun play() {
@@ -284,24 +309,37 @@ class ExoEngine(private val context: Context) : Engine {
         showCover(item)
     }
 
+    override fun show(entry: String, track: Track) {
+        stop()
+        // Without an address and not prepared: only there for the system to show.
+        val item = Item(entry, "", track)
+        player.setMediaItem(mediaItem(item))
+        showCover(item)
+    }
+
     override fun stop() {
         current = null
         next = null
+        renewed.clear()
         unfinished = false
         handler.removeCallbacks(ticker)
-        endedLock.takeIf { it.isHeld }?.release()
         player.stop()
         player.clearMediaItems()
         player.playWhenReady = false
     }
 
-    fun setVolume(volume: Float) {
-        player.volume = volume
+    override fun stayAwake(awake: Boolean) {
+        if (!awake) {
+            silenceLock.takeIf { it.isHeld }?.release()
+        } else if (!silenceLock.isHeld) {
+            // The core ends the wish for sound before this runs out.
+            silenceLock.acquire(PlayerCore.SILENCE_LIMIT_MS + SILENCE_MARGIN_MS)
+        }
     }
 
     private fun mediaItem(item: Item, cover: ByteArray? = null): MediaItem = MediaItem.Builder()
         .setMediaId(item.entry)
-        .setUri(item.url)
+        .apply { if (item.url.isNotEmpty()) setUri(item.url) }
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle(item.track.title)
@@ -314,7 +352,7 @@ class ExoEngine(private val context: Context) : Engine {
 
     /** The cover as data: an address would hand other apps a signed one. */
     private fun showCover(item: Item) {
-        val url = item.track.coverUrl ?: return
+        val url = item.track.image?.let { below(server(), it.url) } ?: return
         background.execute {
             val bytes = runCatching {
                 client.newCall(Request.Builder().url(url).build()).execute().use { answer ->
@@ -325,7 +363,12 @@ class ExoEngine(private val context: Context) : Engine {
                 val index = (0 until player.mediaItemCount).firstOrNull {
                     player.getMediaItemAt(it).mediaId == item.entry
                 } ?: return@post
-                if (item == current || item == next) player.replaceMediaItem(index, mediaItem(item, bytes))
+                // Only the metadata changes: the item keeps the address it was added with.
+                val added = player.getMediaItemAt(index)
+                player.replaceMediaItem(
+                    index,
+                    added.buildUpon().setMediaMetadata(mediaItem(item, bytes).mediaMetadata).build(),
+                )
             }
         }
     }
@@ -341,7 +384,7 @@ class ExoEngine(private val context: Context) : Engine {
         const val RESTART_MS = 2_000
         const val STUCK_BUFFERING_MS = 15 * 60_000
         const val STUCK_SUPPRESSED_MS = 24 * 60 * 60_000
-        const val ENDED_AWAKE_MS = 30_000L
+        const val SILENCE_MARGIN_MS = 60_000L
         const val ASK_AGAIN_MS = 3_000L
         const val COVER_BYTES = 4L * 1024 * 1024
     }

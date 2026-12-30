@@ -54,7 +54,37 @@ export const TRACKS: Track[] = [
   { title: 'Growing', album: 'Growing', format: 'flac', seconds: 180 },
   { title: 'Noise 1', album: 'Noise', format: 'flac', seconds: 420, noise: true },
   { title: 'Noise 2', album: 'Noise', format: 'flac', seconds: 25, noise: true },
+  // Their files or rows are destroyed by a case.
+  { title: 'Broken', album: 'Broken', format: 'flac', seconds: 25 },
+  { title: 'Doomed', album: 'Doomed', format: 'flac', seconds: 25 },
 ];
+
+/** How long signed addresses and access tokens live: several times within a queue. */
+const LIFETIME_SECONDS = 60;
+
+/** Changes that nobody else can make to a device's queue, by the server's own code. */
+const CHANGE = `
+import asyncio, sys, uuid
+from sqlalchemy import delete
+import anthology.models
+from anthology.core.config import Settings
+from anthology.db import create_engine, create_sessionmaker
+from anthology.library.models import Track
+from anthology.playback import service
+from anthology.playback.models import PlayQueue, PlayQueueEntry
+
+async def main(what, key):
+    engine = create_engine(Settings())
+    async with create_sessionmaker(engine)() as session, session.begin():
+        if what == "entry":
+            entry = await session.get(PlayQueueEntry, int(key))
+            await service.remove(session, await session.get(PlayQueue, entry.queue_id), entry.id)
+        else:
+            await session.execute(delete(Track).where(Track.id == uuid.UUID(key)))
+    await engine.dispose()
+
+asyncio.run(main(*sys.argv[1:]))
+`;
 
 const CODEC = {
   flac: ['-c:a', 'flac'],
@@ -126,6 +156,7 @@ export class Server {
   private server: ChildProcess | undefined;
   private tagger: ChildProcess | undefined;
   private token = '';
+  private env: NodeJS.ProcessEnv = {};
   readonly proxy = new Proxy(SERVER_PORT);
 
   async start(): Promise<void> {
@@ -143,6 +174,7 @@ exec ffmpeg "$@"
     );
     chmodSync(ffmpeg, 0o755);
     const venvs = process.env.ANTHOLOGY_E2E_VENVS ?? join(ROOT, '.cache/android');
+    this.env = this.environment(venvs, ffmpeg);
     execFileSync('uv', ['run', '--frozen', '--no-sync', 'alembic', 'upgrade', 'head'], {
       cwd: join(ROOT, 'server'),
       env: this.environment(venvs, ffmpeg),
@@ -225,6 +257,8 @@ exec ffmpeg "$@"
       ANTHOLOGY_TAGGER_URL: `http://127.0.0.1:${TAGGER_PORT}`,
       ANTHOLOGY_FFMPEG_PATH: ffmpeg,
       ANTHOLOGY_LOG_LEVEL: 'WARNING',
+      ANTHOLOGY_MEDIA_URL_CLIENT_TTL_SECONDS: String(LIFETIME_SECONDS),
+      ANTHOLOGY_ACCESS_TOKEN_TTL_SECONDS: String(LIFETIME_SECONDS),
       // Never reach the real MusicBrainz or search the network for speakers.
       ANTHOLOGY_MUSICBRAINZ_PUBLIC_URL: 'http://127.0.0.1:9',
       ANTHOLOGY_OUTPUT_DISCOVERY: 'false',
@@ -279,6 +313,62 @@ exec ffmpeg "$@"
       () => (Object.keys(this.tracks()).length === TRACKS.length ? true : undefined),
       120_000,
     );
+  }
+
+  private change(what: 'entry' | 'track', key: string): void {
+    execFileSync('uv', ['run', '--frozen', '--no-sync', 'python', '-c', CHANGE, what, key], {
+      cwd: join(ROOT, 'server'),
+      env: this.env,
+      stdio: 'inherit',
+    });
+  }
+
+  /** Remove the entry of this title from the queue of the device that plays. */
+  removeEntry(title: string): void {
+    const found = this.query<{ id: number }>(
+      `select e.id as id from play_queue_entries e
+         join tracks t on t.id = e.track_id
+         join recordings r on r.id = t.recording_id
+         where r.title = '${title}' order by e.id desc limit 1`,
+    )[0];
+    if (!found) throw new Error(`not in the queue: ${title}`);
+    this.change('entry', String(found.id));
+  }
+
+  /** Remove a track from the library. */
+  removeTrack(title: string): void {
+    this.change('track', this.tracks()[title]!);
+  }
+
+  /** The original is gone from the disk: the entry cannot be delivered. */
+  removeFile(title: string): void {
+    const found = this.query<{ path: string }>(
+      `select a.path as path from audio_files a
+         join recordings r on r.id = a.recording_id where r.title = '${title}'`,
+    )[0]!;
+    const path = found.path.startsWith('/') ? found.path : join(this.data, 'library', found.path);
+    rmSync(path);
+  }
+
+  /** Sign the app's device out, from another device of the same user. */
+  async signAppOut(): Promise<void> {
+    const { access_token } = await this.api<{ access_token: string }>('/auth/login', {
+      username: ADMIN.username,
+      password: ADMIN.password,
+      device: { name: 'Other', type: 'web', platform: 'test' },
+    });
+    const headers = { Authorization: `Bearer ${access_token}` };
+    const listed = await fetch(`${loopback}/api/v1/me/devices`, { headers });
+    const devices = (await listed.json()) as { id: string; type: string; platform: string }[];
+    const apps = devices.filter((device) => device.platform.toLowerCase().includes('android'));
+    if (!apps.length) throw new Error(`no app device in ${JSON.stringify(devices)}`);
+    for (const device of apps) {
+      const answer = await fetch(`${loopback}/api/v1/me/devices/${device.id}`, {
+        method: 'DELETE',
+        headers,
+      });
+      if (!answer.ok) throw new Error(`sign out: ${answer.status}`);
+    }
   }
 
   slowDown(on: boolean): void {

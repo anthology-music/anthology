@@ -37,13 +37,14 @@ export async function until<T>(
   throw new Error(`timed out: ${what} (last: ${String(last)})`, { cause: last });
 }
 
-/** What the system's media controls show of the app: its state and the title. */
-export function mediaSession(): { state: string; title: string } {
+/** What the system's media controls show of the app: its state, title and position. */
+export function mediaSession(): { state: string; title: string; position: number } {
   const dump = shell('dumpsys media_session');
   const block = dump.split(/\bpackage=/).find((part) => part.startsWith(PACKAGE)) ?? '';
   return {
     state: /state=PlaybackState \{state=([A-Z_]+)/.exec(block)?.[1] ?? 'none',
     title: /description=([^,\n]*)/.exec(block)?.[1] ?? '',
+    position: Number(/state=PlaybackState \{[^}]*?position=(\d+)/.exec(block)?.[1] ?? 0) / 1000,
   };
 }
 

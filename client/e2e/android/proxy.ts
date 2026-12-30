@@ -1,19 +1,28 @@
 /**
- * Between the app and the server: it notes every skip that is sent, and can let the server
- * answer and lose the answer on the way, as a phone's network does.
+ * Between the app and the server: it notes what the player asks, and can let the server answer
+ * and lose the answer on the way, as a phone's network does.
  */
 import { createServer, request, type Server as HttpServer } from 'node:http';
 import { connect, type Socket } from 'node:net';
 
-export interface Skip {
+export interface Asked {
   at: number;
-  body: { by: number; from_entry_id?: string; position_ms: number; playing: boolean };
+  body: {
+    entry_id: string | null;
+    by: number;
+    position_ms: number;
+    playing: boolean;
+    addresses: string[];
+  };
   /** The answer did not reach the app. */
   lost: boolean;
 }
 
 export class Proxy {
-  readonly skips: Skip[] = [];
+  /** The requests of the app's player. */
+  readonly progress: Asked[] = [];
+  /** Skips that the interface sent: for the queue of the app's player there are none. */
+  skips = 0;
   /**
    * Lose the network, once, for this long when the app asks for the end of a file, where the
    * index of an M4A is that was not written for streaming.
@@ -23,7 +32,7 @@ export class Proxy {
   outages = 0;
   private dead = 0;
 
-  /** Lose the first answer to the skip from each entry. */
+  /** Lose the first answer to each distinct request of the player. */
   losing = false;
   private readonly lost = new Set<string>();
   private readonly sockets = new Set<Socket>();
@@ -37,7 +46,8 @@ export class Proxy {
         incoming.socket.destroy();
         return;
       }
-      const skip = incoming.url === '/api/v1/playback/skip' && incoming.method === 'POST';
+      const progress = incoming.url === '/api/v1/playback/progress' && incoming.method === 'POST';
+      if (incoming.url === '/api/v1/playback/skip') this.skips += 1;
       const body: Buffer[] = [];
       const upstream = request(
         {
@@ -48,7 +58,7 @@ export class Proxy {
           headers: incoming.headers,
         },
         (answer) => {
-          if (skip && this.note(Buffer.concat(body))) {
+          if (progress && this.note(Buffer.concat(body))) {
             answer.resume();
             answer.on('end', () => incoming.socket.destroy());
             return;
@@ -71,7 +81,7 @@ export class Proxy {
       );
       upstream.on('error', () => outgoing.destroy());
       outgoing.on('close', () => upstream.destroy());
-      if (skip) incoming.on('data', (chunk: Buffer) => body.push(chunk));
+      if (progress) incoming.on('data', (chunk: Buffer) => body.push(chunk));
       incoming.pipe(upstream);
     });
     // The live connection.
@@ -98,11 +108,11 @@ export class Proxy {
   }
 
   private note(body: Buffer): boolean {
-    const parsed = JSON.parse(body.toString()) as Skip['body'];
-    const key = parsed.from_entry_id ?? '';
+    const parsed = JSON.parse(body.toString()) as Asked['body'];
+    const key = JSON.stringify([parsed.entry_id, parsed.by, parsed.addresses]);
     const lost = this.losing && !this.lost.has(key);
     if (lost) this.lost.add(key);
-    this.skips.push({ at: Date.now(), body: parsed, lost });
+    this.progress.push({ at: Date.now(), body: parsed, lost });
     return lost;
   }
 

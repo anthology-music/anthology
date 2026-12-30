@@ -69,6 +69,8 @@ dependencies {
     implementation "androidx.media3:media3-session:$media3Version"
     implementation "androidx.media3:media3-datasource-okhttp:$media3Version"
     testImplementation "junit:junit:$junitVersion"
+    // The real one: Android's does nothing in unit tests. Public domain.
+    testImplementation "org.json:json:20250517"
 }
 
 apply from: 'capacitor.build.gradle'

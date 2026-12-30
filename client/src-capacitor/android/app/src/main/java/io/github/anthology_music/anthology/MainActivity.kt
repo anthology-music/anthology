@@ -3,43 +3,38 @@ package io.github.anthology_music.anthology
 import android.os.Bundle
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
+import androidx.lifecycle.Lifecycle
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.WebViewListener
-import io.github.anthology_music.anthology.player.Playback
 import io.github.anthology_music.anthology.player.PlayerPlugin
 
 class MainActivity : BridgeActivity() {
-    private var watched: Playback? = null
-    private val priority: (Boolean) -> Unit = { wanted -> keepRenderer(wanted) }
+    /** The interface's renderer ended while nobody looked: it is loaded anew when shown. */
+    private var gone = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         registerPlugin(ServerPlugin::class.java)
         registerPlugin(SignInPlugin::class.java)
         registerPlugin(PlayerPlugin::class.java)
-        // The system may end the web view's process to free memory. The player keeps playing
-        // and the interface is loaded anew; without this the whole app would be killed.
+        // The system may end the web view's process to free memory. The player keeps playing;
+        // without this the whole app would be killed.
         bridgeBuilder.addWebViewListener(
             object : WebViewListener() {
                 override fun onRenderProcessGone(webView: WebView, detail: RenderProcessGoneDetail): Boolean {
-                    recreate()
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) recreate() else gone = true
                     return true
                 }
             },
         )
         super.onCreate(savedInstanceState)
         if (BuildConfig.PROOF) WebView.setWebContentsDebuggingEnabled(true)
-        watched = Playback.get(this).also {
-            it.addWantedListener(priority)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (gone) {
+            gone = false
+            recreate()
         }
-    }
-
-    override fun onDestroy() {
-        watched?.removeWantedListener(priority)
-        super.onDestroy()
-    }
-
-    /** While the user wants sound, the renderer keeps the priority of the app. */
-    private fun keepRenderer(wanted: Boolean) {
-        bridge?.webView?.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, !wanted)
     }
 }

@@ -1,21 +1,34 @@
 package io.github.anthology_music.anthology.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The engine as a list of what was asked of it. */
 private class FakeEngine : Engine {
     val calls = mutableListOf<String>()
+    var prepared: Item? = null
+    var loaded: Item? = null
+    var awake = false
     override var positionMs = 0L
+    override var durationMs: Long? = null
 
     override fun load(item: Item, positionMs: Long, play: Boolean) {
         this.positionMs = positionMs
+        loaded = item
+        prepared = null
         calls.add("load ${item.entry} $positionMs $play")
     }
 
     override fun prepareNext(item: Item?) {
-        calls.add("prepareNext ${item?.entry}")
+        prepared = item
+        calls.add("prepare ${item?.entry}")
+    }
+
+    override fun renew(item: Item) {
+        calls.add("renew ${item.entry} ${item.url}")
     }
 
     override fun play() {
@@ -27,6 +40,7 @@ private class FakeEngine : Engine {
     }
 
     override fun seekTo(positionMs: Long) {
+        this.positionMs = positionMs
         calls.add("seek $positionMs")
     }
 
@@ -38,17 +52,31 @@ private class FakeEngine : Engine {
         calls.add("reload $positionMs")
     }
 
+    override fun show(entry: String, track: Track) {
+        loaded = null
+        prepared = null
+        calls.add("show $entry")
+    }
+
     override fun stop() {
+        loaded = null
+        prepared = null
         calls.add("stop")
+    }
+
+    override fun stayAwake(awake: Boolean) {
+        this.awake = awake
     }
 }
 
 /** Time that passes when the test says so. */
 private class FakeScheduler : Scheduler {
-    private data class Task(val at: Long, val run: () -> Unit)
+    private class Task(val at: Long, val run: () -> Unit)
 
     private var now = 0L
     private val tasks = mutableListOf<Task>()
+
+    override fun now() = now
 
     override fun after(delayMs: Long, task: () -> Unit): () -> Unit {
         val scheduled = Task(now + delayMs, task)
@@ -57,311 +85,689 @@ private class FakeScheduler : Scheduler {
     }
 
     fun pass(ms: Long) {
-        now += ms
-        tasks.filter { it.at <= now }.forEach {
-            tasks.remove(it)
-            it.run()
+        val end = now + ms
+        while (true) {
+            val due = tasks.filter { it.at <= end }.minByOrNull { it.at } ?: break
+            tasks.remove(due)
+            now = due.at
+            due.run()
         }
+        now = end
     }
 }
 
-private fun item(entry: String) =
-    Item(entry, "https://music.example.org/$entry", Track("Title $entry", "", "", 200_000, null))
+/** A server whose answers the test gives, one request at a time. */
+private class FakeSource : QueueSource {
+    val requests = mutableListOf<Progress>()
+    private val waiting = mutableListOf<(Reply) -> Unit>()
+    var ticket: String? = null
+
+    override fun progress(request: Progress, done: (Reply) -> Unit) {
+        requests.add(request)
+        waiting.add(done)
+    }
+
+    override fun ticket(ticket: String?) {
+        this.ticket = ticket
+    }
+
+    val open: Int get() = waiting.size
+
+    fun reply(reply: Reply) = waiting.removeAt(0)(reply)
+}
+
+private const val HOUR = 3_600_000L
+private val OWNER = Owner("https://music.example.org", "account")
+
+private fun entry(id: String, address: Boolean = true, expiresIn: Long = HOUR) = Entry(
+    id,
+    Track("Title $id", "Artist", "Album", 200_000, Address("/image/$id", HOUR)),
+    if (address) Address("/audio/$id", expiresIn) else null,
+)
+
+private val CURRENT = setOf(Which.CURRENT, Which.NEXT)
+private val NEXT = setOf(Which.NEXT)
 
 class PlayerCoreTest {
     private val engine = FakeEngine()
     private val time = FakeScheduler()
-    private val wanted = mutableListOf<Boolean>()
-    private val events = mutableListOf<Pair<String, Map<String, Any?>>>()
-    private val core = PlayerCore(engine, time) { wanted.add(it) }.apply {
-        listener = { type, data -> events.add(type to data) }
-        owner = Owner("https://music.example.org", "account")
-    }
+    private val source = FakeSource()
+    private val core = PlayerCore(engine, source, time).apply { start(OWNER, "ticket") }
 
-    private fun types() = events.map { it.first }
+    private fun answer(current: Entry?, next: Entry? = null, positionMs: Long = 0, zone: Boolean = false) =
+        source.reply(Reply.Answered(Answer(current, next, positionMs, zone)))
 
-    private fun last() = events.last()
+    private fun lose() = source.reply(Reply.NoAnswer)
 
-    /** Entry 1 plays, entry 2 is prepared. */
+    private fun request() = source.requests.last()
+
+    /** Entry 1 plays, entry 2 is prepared, nothing is open. */
     private fun playing() {
-        core.load(item("1"), 10, 0, true)
-        core.prepareNext(10, item("2"), 11)
+        core.sync(true)
+        answer(entry("1"), entry("2"))
         core.onSounding(true)
-        events.clear()
+        source.requests.clear()
         engine.calls.clear()
     }
 
-    // --- the prepared entry -----------------------------------------------------------------
+    /** What the media player does at the end of a track with a prepared one. */
+    private fun advance(at: Long = 200_000) {
+        engine.positionMs = 0
+        core.onAdvanced(at)
+        core.onSounding(true)
+    }
+
+    // --- starting and going on --------------------------------------------------------------
 
     @Test
-    fun `prepares only behind the entry that is current`() {
-        core.load(item("1"), 10, 0, true)
-        core.prepareNext(9, item("2"), 11)
-        assertNull(core.preparedItem)
-        core.prepareNext(10, item("2"), 11)
-        assertEquals("2", core.preparedItem?.entry)
+    fun `sends nothing when it is told who it plays for`() {
+        assertEquals(0, source.requests.size)
+        assertEquals("ticket", source.ticket)
     }
 
     @Test
-    fun `drops the prepared entry with a new one, and reports no pause`() {
-        playing()
-        core.load(item("3"), 12, 5_000, true)
-        assertNull(core.preparedItem)
-        assertEquals(listOf("load 3 5000 true"), engine.calls)
-        assertEquals(emptyList<String>(), types())
+    fun `asks what is current, loads it where the server has it and prepares the next`() {
+        core.sync(true)
+        assertEquals(Progress(null, 0, 0, true, CURRENT), request())
+        answer(entry("1"), entry("2"), positionMs = 5_000)
+        assertEquals(listOf("load 1 5000 true", "prepare 2"), engine.calls)
+        assertEquals("2", core.snapshot().nextId)
     }
 
     @Test
-    fun `goes on to the prepared entry, without a pause and with its change listed`() {
+    fun `goes on by itself, tells the server and prepares the entry after`() {
         playing()
-        core.onAdvanced(199_000)
-        assertEquals("2", core.currentItem?.entry)
-        assertEquals(listOf("advanced"), types())
-        assertEquals(
-            mapOf(
-                "generation" to 11L,
-                "from" to "1",
-                "to" to "2",
-                "url" to "https://music.example.org/2",
-                "endPositionMs" to 199_000L,
-            ),
-            last().second,
-        )
-        assertEquals(listOf(Advance("1", "2", 199_000)), core.snapshot()?.advances)
+        advance()
+        assertEquals("2", core.currentId)
+        assertEquals(Progress("1", 1, 200_000, true, NEXT), request())
+        answer(entry("2", address = false), entry("3"))
+        assertEquals("3", engine.prepared?.entry)
+        assertEquals(listOf("prepare 3"), engine.calls)
     }
 
     @Test
-    fun `lists every change until it is acknowledged, also without a listener`() {
+    fun `repeats a change of track until it is answered`() {
         playing()
-        core.listener = null
-        core.onAdvanced(199_000)
-        core.prepareNext(11, item("3"), 12)
-        core.onAdvanced(198_000)
-        val both = listOf(Advance("1", "2", 199_000), Advance("2", "3", 198_000))
-        assertEquals(both, core.snapshot()?.advances)
-        assertEquals("3", core.snapshot()?.item?.entry)
-        core.acknowledge(both[0])
-        assertEquals(both.drop(1), core.snapshot()?.advances)
-    }
-
-    @Test
-    fun `goes on at once when asked for the prepared entry only`() {
-        playing()
-        core.goOn("3")
-        assertEquals(emptyList<String>(), engine.calls)
-        core.goOn("2")
-        assertEquals(listOf("skipToNext"), engine.calls)
-        // The engine reports the change with the position that was left.
-        core.onAdvanced(42_000)
-        assertEquals(42_000L, last().second["endPositionMs"])
-    }
-
-    @Test
-    fun `stays paused when it goes on while paused`() {
-        playing()
-        core.pause()
-        engine.calls.clear()
-        core.goOn("2")
-        core.onAdvanced(1_000)
-        assertEquals(false, core.wanted)
-        assertEquals(listOf("skipToNext"), engine.calls)
-    }
-
-    @Test
-    fun `forgets a prepared entry that cannot be loaded`() {
-        playing()
-        core.onNextFailed()
-        core.goOn("2")
-        assertEquals(emptyList<String>(), engine.calls)
-    }
-
-    // --- the system's controls --------------------------------------------------------------
-
-    @Test
-    fun `reports play and pause of the system's controls without a reason of its own`() {
-        playing()
-        core.systemPlayWhenReady(false)
-        assertEquals("pause", last().first)
-        assertNull(last().second["reason"])
-        assertEquals(false, core.wanted)
-        core.systemPlayWhenReady(true)
-        assertEquals("play", last().first)
-        assertEquals(true, core.wanted)
-    }
-
-    @Test
-    fun `gives next to the interface, and goes on itself only without an answer`() {
-        playing()
-        core.command(Action.NEXT)
-        assertEquals("command", last().first)
-        assertEquals("next", last().second["action"])
-        time.pass(PlayerCore.COMMAND_TIMEOUT_MS)
-        assertEquals("commandWithdrawn", last().first)
-        assertEquals(listOf("skipToNext"), engine.calls)
-    }
-
-    @Test
-    fun `no longer goes on by itself for a command that was taken`() {
-        playing()
-        core.command(Action.NEXT)
-        core.commandTaken(last().second["id"] as Long)
-        time.pass(PlayerCore.COMMAND_TIMEOUT_MS)
-        assertEquals(emptyList<String>(), engine.calls)
-        assertEquals(listOf("command"), types())
-    }
-
-    @Test
-    fun `cancels a command when another one follows`() {
-        playing()
-        core.command(Action.NEXT)
-        time.pass(1_000)
-        core.command(Action.PREVIOUS)
-        time.pass(PlayerCore.COMMAND_TIMEOUT_MS)
-        assertEquals(emptyList<String>(), engine.calls)
-    }
-
-    @Test
-    fun `does not seek for the system while a transcode is written`() {
-        playing()
-        core.onSeekable(false)
-        core.systemSeek(30_000)
-        assertEquals(emptyList<String>(), engine.calls)
-        core.onSeekable(true)
-        core.systemSeek(30_000)
-        assertEquals(listOf("seek 30000"), engine.calls)
-    }
-
-    // --- reasons ----------------------------------------------------------------------------
-
-    @Test
-    fun `keeps the wish for sound through an interruption only`() {
-        playing()
-        core.onInterrupted(true)
-        assertEquals("interrupted", last().second["reason"])
-        assertEquals(true, core.wanted)
-        core.onInterrupted(false)
-        assertEquals("play", last().first)
-
-        core.onPausedBySystem(PauseReason.UNPLUGGED)
-        assertEquals("unplugged", last().second["reason"])
-        assertEquals(false, core.wanted)
-        core.play()
-        core.onPausedBySystem(PauseReason.FOCUS_LOST)
-        assertEquals("focus_lost", last().second["reason"])
-        assertEquals(false, core.wanted)
-    }
-
-    @Test
-    fun `tells whoever keeps the web view alive what is wanted`() {
-        playing()
-        core.pause()
-        core.play()
-        assertEquals(listOf(true, false, true), wanted)
-    }
-
-    // --- without a network ------------------------------------------------------------------
-
-    @Test
-    fun `reports a lost network once while it tries again`() {
-        playing()
-        core.onNetworkTrouble()
-        core.onNetworkTrouble()
-        assertEquals(listOf("error"), types())
-        assertEquals("network", last().second["failure"])
-    }
-
-    @Test
-    fun `stops wanting sound after ten minutes of silence, and loads again on play`() {
-        playing()
-        core.onNetworkTrouble()
-        core.onBuffering()
-        time.pass(PlayerCore.SILENCE_LIMIT_MS - 1)
-        assertEquals(true, core.wanted)
-        time.pass(1)
-        assertEquals("pause", last().first)
-        assertNull(last().second["reason"])
-        assertEquals(false, core.wanted)
-
-        engine.calls.clear()
-        events.clear()
-        core.play()
-        // The engine prepares again if it gave up; the limit begins anew.
-        assertEquals(listOf("play"), engine.calls)
-        time.pass(PlayerCore.SILENCE_LIMIT_MS)
-        assertEquals("pause", last().first)
-    }
-
-    @Test
-    fun `does not count the ten minutes while there is sound or the network is back`() {
-        playing()
-        core.onNetworkTrouble()
-        time.pass(PlayerCore.SILENCE_LIMIT_MS)
-        assertEquals(true, core.wanted)
-        core.onBuffering()
+        advance()
+        lose()
+        time.pass(PlayerCore.RETRY_MS)
+        assertEquals(Progress("1", 1, 200_000, true, NEXT), request())
+        assertEquals(2, source.requests.size)
+        lose()
         core.onNetworkBack()
+        assertEquals(3, source.requests.size)
+    }
+
+    @Test
+    fun `sends several unanswered changes in order and follows the last`() {
+        playing()
+        advance()
+        // The next one could not be prepared without an answer: it ends here.
+        core.onSounding(false)
+        engine.positionMs = 200_000
+        core.onEnded()
+        assertEquals(1, source.requests.size)
+        lose()
+        time.pass(PlayerCore.RETRY_MS)
+        answer(entry("2", address = false), entry("3", address = false))
+        assertEquals(Progress("2", 1, 200_000, true, NEXT), request())
+        answer(entry("3", address = false), entry("4"))
+        assertEquals(Progress(null, 0, 200_000, true, CURRENT), request())
+        answer(entry("3"), entry("4"))
+        assertEquals("3", engine.loaded?.entry)
+        assertEquals("4", engine.prepared?.entry)
+    }
+
+    @Test
+    fun `takes an answer naming the target of a later change as confirmation of all up to there`() {
+        playing()
+        advance()
+        core.onSounding(false)
+        engine.positionMs = 200_000
+        core.onEnded()
+        answer(entry("3", address = false), entry("4"))
+        assertEquals(Progress(null, 0, 200_000, true, CURRENT), request())
+        assertEquals(2, source.requests.size)
+    }
+
+    @Test
+    fun `gives up a next that could not be sent within eight seconds`() {
+        core.sync(true)
+        answer(entry("1"), entry("2", address = false))
+        core.pause()
+        source.requests.clear()
+        core.next()
+        time.pass(PlayerCore.PRESS_MS)
+        answer(entry("1"), entry("2", address = false))
+        assertEquals(0, source.requests.size)
+    }
+
+    @Test
+    fun `drops its changes and asks once what is current when a request is rejected`() {
+        playing()
+        advance()
+        source.reply(Reply.Rejected)
+        assertEquals(1, source.requests.size)
+        time.pass(PlayerCore.RETRY_MS)
+        assertEquals(Progress(null, 0, 0, true, CURRENT), request())
+        answer(entry("2"), entry("3"))
+        assertTrue(core.snapshot().ticket)
+        assertEquals("3", engine.prepared?.entry)
+    }
+
+    @Test
+    fun `gives up the ticket when the question after a rejection is rejected too`() {
+        playing()
+        core.sync(false)
+        source.reply(Reply.Rejected)
+        time.pass(PlayerCore.RETRY_MS)
+        source.reply(Reply.Rejected)
+        assertFalse(core.snapshot().ticket)
+        assertNull(engine.prepared)
+        time.pass(PlayerCore.REPORT_MS)
+        assertEquals(2, source.requests.size)
+    }
+
+    @Test
+    fun `gives up what waits for a first entry after ten minutes`() {
+        core.sync(true)
+        core.next()
+        lose()
         time.pass(PlayerCore.SILENCE_LIMIT_MS)
-        assertEquals(true, core.wanted)
+        assertFalse(core.wanted)
+        assertFalse(engine.awake)
+        while (source.open > 0) answer(entry("1"), entry("2"))
+        assertEquals("load 1 0 false", engine.calls.first { it.startsWith("load") })
+        assertFalse("skipToNext" in engine.calls)
     }
 
     @Test
-    fun `asks once anew for an unfinished stream that ran dry`() {
+    fun `gives up what waits for a first entry with a pause, a newer sync and a release`() {
+        core.sync(true)
+        core.next()
+        core.pause()
+        core.seek(30_000)
+        core.sync(false)
+        core.seek(40_000)
+        core.release()
+        assertFalse(core.wanted)
+        answer(entry("1"), entry("2"))
+        assertEquals(listOf("load 1 0 false", "prepare 2"), engine.calls.filter { it != "pause" })
+    }
+
+    @Test
+    fun `drops its changes when the server names an entry they did not lead to`() {
         playing()
-        engine.positionMs = 7_000
+        advance()
+        answer(entry("7", address = false), entry("8"))
+        assertEquals(Progress(null, 0, 0, true, CURRENT), request())
+        answer(entry("7"), entry("8"), positionMs = 1_000)
+        assertEquals("load 7 1000 true", engine.calls.first())
+    }
+
+    @Test
+    fun `ignores what an answer asked ahead of a change says about the entry it left`() {
+        playing()
+        core.sync(false)
+        advance()
+        answer(entry("1"), entry("2"))
+        assertEquals("2", core.currentId)
+        assertEquals(1, request().by)
+    }
+
+    // --- next, previous, seek ----------------------------------------------------------------
+
+    @Test
+    fun `goes to the prepared entry at once for next`() {
+        playing()
+        core.next()
+        assertEquals(listOf("skipToNext"), engine.calls)
+        assertEquals(0, source.requests.size)
+    }
+
+    @Test
+    fun `asks the server for next when nothing is prepared, and changes nothing without an answer`() {
+        core.sync(true)
+        answer(entry("1"), entry("2", address = false))
+        source.requests.clear()
+        engine.calls.clear()
+        core.next()
+        assertEquals(Progress("1", 1, 0, true, CURRENT), request())
+        time.pass(PlayerCore.PRESS_MS)
+        lose()
+        time.pass(PlayerCore.HOLD_MS)
+        assertEquals("1", core.currentId)
+        assertEquals(1, source.requests.size)
+        assertEquals(emptyList<String>(), engine.calls)
+    }
+
+    @Test
+    fun `goes back one entry only within the first seconds`() {
+        playing()
+        engine.positionMs = PlayerCore.RESTART_WITHIN_MS
+        core.previous()
+        assertEquals(Progress("1", -1, 3_000, true, CURRENT), request())
+        answer(entry("0"), entry("1"))
+        assertEquals("load 0 0 true", engine.calls.first())
+        engine.positionMs = PlayerCore.RESTART_WITHIN_MS + 1
+        engine.calls.clear()
+        core.previous()
+        assertEquals("seek 0", engine.calls.first())
+    }
+
+    @Test
+    fun `goes to the start of the track when previous is not answered`() {
+        playing()
+        engine.positionMs = 2_000
+        core.previous()
+        lose()
+        assertEquals("seek 0", engine.calls.first())
+    }
+
+    @Test
+    fun `keeps the report before a seek back past half of the track`() {
+        playing()
+        engine.positionMs = 150_000
+        core.seek(10_000)
+        assertEquals(150_000L, request().positionMs)
+        answer(entry("1"), entry("2"))
+        assertEquals(10_000L, request().positionMs)
+    }
+
+    @Test
+    fun `replaces a waiting report only by one that is not further back`() {
+        playing()
+        core.pause()
+        engine.positionMs = 40_000
+        core.play()
+        engine.positionMs = 50_000
+        core.pause()
+        answer(entry("1"), entry("2"))
+        assertEquals(Progress("1", 0, 50_000, false, NEXT), request())
+        answer(entry("1"), entry("2"))
+        assertEquals(2, source.requests.size)
+    }
+
+    @Test
+    fun `does not seek while a transcode is written`() {
+        playing()
         core.onSeekable(false)
-        core.onNetworkTrouble()
-        core.onBuffering()
-        core.onBuffering()
-        assertEquals(listOf("reload 7000"), engine.calls)
+        core.seek(30_000)
+        assertEquals(emptyList<String>(), engine.calls)
     }
 
     @Test
-    fun `reports a refused address and a broken file`() {
+    fun `reports every minute while it plays`() {
         playing()
-        core.onFailure(Failure.EXPIRED)
-        assertEquals("expired", last().second["failure"])
-        core.onFailure(Failure.SOURCE)
-        core.onFailure(Failure.SOURCE)
-        assertEquals("source", last().second["failure"])
+        engine.positionMs = 60_000
+        time.pass(PlayerCore.REPORT_MS)
+        assertEquals(Progress("1", 0, 60_000, true, NEXT), request())
+    }
+
+    // --- hold and sync -----------------------------------------------------------------------
+
+    @Test
+    fun `holds once the last report is answered and then sends nothing for a while`() {
+        playing()
+        val held = mutableListOf<Boolean>()
+        core.hold(held::add)
+        assertEquals(emptyList<Boolean>(), held)
+        answer(entry("1"), entry("2"))
+        assertEquals(listOf(true), held)
+        source.requests.clear()
+        advance()
+        assertEquals(0, source.requests.size)
+        time.pass(PlayerCore.HOLD_MS)
+        assertEquals(1, source.requests.size)
     }
 
     @Test
-    fun `loads a file anew before it calls it broken`() {
+    fun `fails to hold without an answer`() {
+        playing()
+        val held = mutableListOf<Boolean>()
+        core.hold(held::add)
+        lose()
+        time.pass(PlayerCore.HOLD_MS)
+        assertEquals(listOf(false), held)
+        advance()
+        assertTrue(source.requests.size > 1)
+    }
+
+    @Test
+    fun `drops the changes since hold and takes over what was chosen`() {
+        playing()
+        core.hold {}
+        answer(entry("1"), entry("2"))
+        advance()
+        source.requests.clear()
+        core.sync(true)
+        assertEquals(Progress(null, 0, 0, true, CURRENT), request())
+        assertEquals(1, source.requests.size)
+        answer(entry("9"), entry("10"))
+        assertEquals("9", engine.loaded?.entry)
+    }
+
+    @Test
+    fun `does not load again what it already holds after sync`() {
+        playing()
+        core.sync(true)
+        answer(entry("1"), entry("2"), positionMs = 9_000)
+        assertFalse(engine.calls.any { it.startsWith("load") })
+    }
+
+    @Test
+    fun `lets a pause win over an unanswered sync`() {
+        core.sync(true)
+        core.pause()
+        answer(entry("1"), entry("2"))
+        assertEquals("load 1 0 false", engine.calls.first { it.startsWith("load") })
+    }
+
+    @Test
+    fun `carries out an action that arrives during a sync after it, on the loaded entry`() {
+        core.sync(false)
+        core.next()
+        assertEquals(1, source.requests.size)
+        answer(entry("1"), entry("2"))
+        assertEquals(listOf("load 1 0 false", "prepare 2", "skipToNext"), engine.calls)
+    }
+
+    @Test
+    fun `loads paused for a command while it holds nothing`() {
+        core.seek(30_000)
+        assertEquals(Progress(null, 0, 0, false, CURRENT), request())
+        answer(entry("1"), entry("2"))
+        assertEquals("load 1 0 false", engine.calls.first())
+        assertTrue("seek 30000" in engine.calls)
+    }
+
+    // --- the queue changed --------------------------------------------------------------------
+
+    @Test
+    fun `takes the successor of a removed current entry`() {
+        playing()
+        core.sync(false)
+        answer(entry("2", address = false), entry("3"))
+        // It had the successor's address already.
+        assertEquals("2", engine.loaded?.entry)
+        assertEquals("3", engine.prepared?.entry)
+        assertEquals(1, source.requests.size)
+    }
+
+    @Test
+    fun `asks for the address of an entry it does not hold`() {
+        playing()
+        core.sync(false)
+        answer(entry("5", address = false), entry("6"))
+        assertEquals(Progress(null, 0, 0, true, CURRENT), request())
+        answer(entry("5"), entry("6"))
+        assertEquals("5", engine.loaded?.entry)
+    }
+
+    @Test
+    fun `replaces the prepared entry when the next one was removed`() {
+        playing()
+        core.sync(false)
+        answer(entry("1"), entry("3"))
+        assertEquals("3", engine.prepared?.entry)
+    }
+
+    @Test
+    fun `ends when nothing is current`() {
+        playing()
+        core.sync(false)
+        answer(null)
+        assertNull(core.currentId)
+        assertTrue("stop" in engine.calls)
+        assertFalse(core.wanted)
+    }
+
+    @Test
+    fun `ends when the device controls a zone`() {
+        playing()
+        core.sync(false)
+        answer(null, zone = true)
+        assertNull(core.currentId)
+    }
+
+    @Test
+    fun `stops at the start of the last entry at the end of the queue`() {
+        core.sync(true)
+        answer(entry("1"))
+        core.onSounding(true)
+        engine.calls.clear()
+        core.onSounding(false)
+        engine.positionMs = 200_000
+        core.onEnded()
+        answer(entry("1", address = false))
+        assertEquals(listOf("pause", "seek 0"), engine.calls)
+        assertFalse(core.wanted)
+    }
+
+    @Test
+    fun `ends the queue also on an entry that cannot be delivered`() {
+        core.sync(true)
+        answer(entry("1", address = false))
+        assertEquals(Progress("1", 1, 0, true, CURRENT), request())
+        answer(entry("1", address = false))
+        assertFalse(core.wanted)
+        assertEquals(setOf("1"), core.snapshot().missing)
+        assertEquals("1", core.currentId)
+        assertEquals(0, source.open)
+    }
+
+    // --- what cannot be played -----------------------------------------------------------------
+
+    @Test
+    fun `skips entries without an address, waiting longer each time`() {
+        core.sync(true)
+        answer(entry("1", address = false), entry("2"))
+        assertEquals(Progress("1", 1, 0, true, CURRENT), request())
+        answer(entry("2", address = false), entry("3"))
+        assertEquals(2, source.requests.size)
+        time.pass(PlayerCore.SKIP_MS)
+        assertEquals("2", request().entryId)
+        answer(entry("3", address = false))
+        time.pass(PlayerCore.SKIP_MS)
+        assertEquals(3, source.requests.size)
+        time.pass(PlayerCore.SKIP_MS)
+        assertEquals("3", request().entryId)
+    }
+
+    @Test
+    fun `stays on an entry that cannot be played while no sound is wanted`() {
+        core.sync(false)
+        answer(entry("1", address = false), entry("2"))
+        assertEquals(1, source.requests.size)
+        assertEquals(setOf("1"), core.snapshot().missing)
+    }
+
+    @Test
+    fun `skips a broken file from where it got to`() {
+        playing()
+        engine.positionMs = 30_000
+        core.onFailure(Failure.SOURCE)
+        assertEquals(Progress("1", 1, 30_000, true, CURRENT), request())
+    }
+
+    @Test
+    fun `loads a file anew once if its load was cut off`() {
         playing()
         engine.positionMs = 3_000
         core.onNetworkTrouble()
-        events.clear()
         core.onFailure(Failure.SOURCE)
         assertEquals(listOf("reload 3000"), engine.calls)
-        assertEquals(emptyList<Pair<String, Map<String, Any?>>>(), events)
         core.onFailure(Failure.SOURCE)
-        assertEquals("source", last().second["failure"])
-        // After the network failed again, the next failure may come from that again.
-        core.onNetworkTrouble()
-        core.onFailure(Failure.SOURCE)
-        assertEquals(listOf("reload 3000", "reload 3000"), engine.calls)
+        assertEquals(1, request().by)
     }
 
-    // --- ending -----------------------------------------------------------------------------
+    // --- addresses ------------------------------------------------------------------------------
 
     @Test
-    fun `clear ends everything, also the changes of track and the owner`() {
+    fun `asks once for a new address when one is refused`() {
         playing()
-        core.onAdvanced(1)
-        core.command(Action.NEXT)
-        core.clear()
-        assertNull(core.snapshot())
-        assertNull(core.currentItem)
-        assertEquals(false, core.wanted)
-        assertEquals("stop", engine.calls.last())
-        core.owner = Owner("https://music.example.org", "account")
-        core.load(item("9"), 20, 0, false)
-        assertEquals(emptyList<Advance>(), core.snapshot()?.advances)
+        engine.positionMs = 8_000
+        core.onFailure(Failure.EXPIRED)
+        assertEquals(Progress("1", 0, 8_000, true, CURRENT), request())
+        answer(entry("1"), entry("2"))
+        assertEquals("load 1 8000 true", engine.calls.first())
+        core.onFailure(Failure.EXPIRED)
+        assertEquals(1, request().by)
     }
 
     @Test
-    fun `holds nothing for a new interface before an owner is named`() {
-        core.owner = null
-        core.load(item("1"), 10, 0, true)
-        assertNull(core.snapshot())
+    fun `replaces an address before it expires in the middle of a track`() {
+        core.sync(true)
+        answer(entry("1", expiresIn = 100_000), entry("2"))
+        core.onSounding(true)
+        engine.calls.clear()
+        source.requests.clear()
+        time.pass(100_000 - PlayerCore.RENEW_AHEAD_MS)
+        while (source.open > 0) answer(entry("1"), entry("2"))
+        assertEquals(CURRENT, source.requests.last().addresses)
+        assertTrue("renew 1 /audio/1" in engine.calls)
+    }
+
+    @Test
+    fun `asks for a new address before it plays after a long pause`() {
+        playing()
+        core.pause()
+        core.onSounding(false)
+        answer(entry("1"), entry("2"))
+        engine.calls.clear()
+        time.pass(2 * HOUR)
+        source.requests.clear()
+        core.play()
+        assertEquals(CURRENT, request().addresses)
+        assertEquals(emptyList<String>(), engine.calls)
+        answer(entry("1"), entry("2"))
+        assertEquals(listOf("renew 1 /audio/1", "play", "prepare 2"), engine.calls)
+    }
+
+    // --- without a network or a ticket --------------------------------------------------------
+
+    @Test
+    fun `stays awake for ten minutes of silence and then pauses`() {
+        playing()
+        core.onNetworkTrouble()
+        core.onSounding(false)
+        assertTrue(engine.awake)
+        assertTrue(core.snapshot().waiting)
+        time.pass(PlayerCore.SILENCE_LIMIT_MS - 1)
+        assertTrue(core.wanted)
+        time.pass(1)
+        assertFalse(core.wanted)
+        assertFalse(engine.awake)
+        assertTrue("pause" in engine.calls)
+    }
+
+    // @scenario playback > Playback on this device > Network gone for long
+    @Test
+    fun `stays paused where it stopped when the network returns too late`() {
+        playing()
+        engine.positionMs = 90_000
+        core.onNetworkTrouble()
+        core.onSounding(false)
+        time.pass(PlayerCore.SILENCE_LIMIT_MS + 60_000)
+        engine.calls.clear()
+        core.onNetworkBack()
+        while (source.open > 0) answer(entry("1"), entry("2"))
+        assertFalse(core.wanted)
+        assertEquals(90_000L, core.snapshot().positionMs)
+        assertFalse(engine.calls.any { it == "play" || it.startsWith("load") })
+    }
+
+    @Test
+    fun `does not count the silence of a call`() {
+        playing()
+        core.onInterrupted(true)
+        core.onSounding(false)
+        time.pass(PlayerCore.SILENCE_LIMIT_MS)
+        assertTrue(core.wanted)
+        assertFalse(core.snapshot().waiting)
+    }
+
+    @Test
+    fun `takes unplugged headphones for a pause of the user`() {
+        playing()
+        core.onPausedBySystem()
+        assertFalse(core.wanted)
+        assertFalse(request().playing)
+    }
+
+    @Test
+    fun `plays on without a ticket to the end of what is loaded and then stops`() {
+        playing()
+        core.sync(false)
+        source.reply(Reply.Refused)
+        assertNull(engine.prepared)
+        assertFalse(core.snapshot().ticket)
+        assertNull(source.ticket)
+        assertTrue(core.wanted)
+        core.onSounding(false)
+        core.onEnded()
+        assertFalse(core.wanted)
+        assertEquals(1, source.requests.size)
+    }
+
+    @Test
+    fun `does not start the music by itself with a new ticket`() {
+        playing()
+        core.sync(false)
+        source.reply(Reply.Refused)
+        core.onSounding(false)
+        core.onEnded()
+        engine.calls.clear()
+        core.start(OWNER, "new")
+        assertFalse(core.wanted)
+        assertTrue(core.snapshot().ticket)
+        assertEquals(emptyList<String>(), engine.calls)
+    }
+
+    // --- ending ---------------------------------------------------------------------------------
+
+    @Test
+    fun `sends a last report and ends everything`() {
+        playing()
+        var done = 0
+        engine.positionMs = 12_000
+        core.clear { done++ }
+        assertEquals(Progress("1", 0, 12_000, false, emptySet()), request())
+        assertNull(core.currentId)
+        assertNull(core.snapshot().owner)
+        assertNull(source.ticket)
+        assertEquals(0, done)
+        time.pass(PlayerCore.LAST_REPORT_MS)
+        assertEquals(1, done)
+    }
+
+    @Test
+    fun `ends what plays for another account, and keeps it for the same one`() {
+        playing()
+        core.start(OWNER, "second")
+        assertEquals("1", core.currentId)
+        core.start(Owner(OWNER.server, "other"), "third")
+        assertNull(core.currentId)
+    }
+
+    @Test
+    fun `ignores an answer to what was asked before it ended`() {
+        core.sync(true)
+        core.clear()
+        answer(entry("1"), entry("2"))
+        assertNull(core.currentId)
+    }
+
+    @Test
+    fun `tells the interface what it shows`() {
+        engine.durationMs = null
+        playing()
+        time.pass(1_000)
+        val snapshot = core.snapshot()
+        assertEquals("1", snapshot.entryId)
+        assertEquals(200_000L, snapshot.track?.durationMs)
+        assertEquals(HOUR - 1_000, snapshot.track?.image?.expiresInMs)
+        engine.durationMs = 201_000
+        assertEquals(201_000L, core.snapshot().track?.durationMs)
     }
 }

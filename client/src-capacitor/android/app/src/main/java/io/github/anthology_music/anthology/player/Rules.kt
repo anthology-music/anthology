@@ -17,6 +17,15 @@ fun failureOf(status: Int?, transport: Boolean): Failure = when {
 /** Who may control playback: the app itself and the system's controllers. */
 fun admits(own: String, controller: String, trusted: Boolean): Boolean = controller == own || trusted
 
+/** Whether a progress request with this answer can never succeed by being repeated. */
+fun isFinal(status: Int): Boolean = status in 400..499 && status != 401 && status != 408 && status != 429
+
+/** The full address of a path that the server names below its own; null for anything else. */
+fun below(server: String?, path: String): String? {
+    if (server == null || !path.startsWith("/")) return null
+    return server.trimEnd('/') + path
+}
+
 /** Whether `url` lies on the server: the player and its covers go nowhere else. */
 fun isOfServer(url: String, server: String?): Boolean {
     val wanted = server?.let(::originOf) ?: return false

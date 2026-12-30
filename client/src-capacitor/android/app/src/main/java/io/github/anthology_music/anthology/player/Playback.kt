@@ -3,44 +3,57 @@ package io.github.anthology_music.anthology.player
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import io.github.anthology_music.anthology.BuildConfig
+import io.github.anthology_music.anthology.ServerStore
 
 /**
  * The one player of the app's process. It outlives the interface and the service: the service
  * shows it to the system, the plugin to the interface. Use it on the main thread only.
  */
 class Playback private constructor(context: Context) {
-    val engine = ExoEngine(context)
-    private val wantedListeners = mutableSetOf<(Boolean) -> Unit>()
     private val handler = Handler(Looper.getMainLooper())
+    private val server = { ServerStore(context).url() }
+    private val listeners = mutableSetOf<() -> Unit>()
+
+    val engine = ExoEngine(context, server)
+
+    private val scheduler = object : Scheduler {
+        override fun now() = SystemClock.elapsedRealtime()
+
+        override fun after(delayMs: Long, task: () -> Unit): () -> Unit {
+            val run = Runnable { task() }
+            handler.postDelayed(run, delayMs)
+            return { handler.removeCallbacks(run) }
+        }
+    }
 
     val core = PlayerCore(
         engine,
-        { delayMs, task ->
-            val run = Runnable { task() }
-            handler.postDelayed(run, delayMs)
-            val cancel: () -> Unit = { handler.removeCallbacks(run) }
-            cancel
-        },
-        { wanted -> wantedListeners.forEach { it(wanted) } },
+        HttpQueueSource(engine.client, server) { handler.post(it) },
+        scheduler,
+        // The proof of the app cannot wait ten minutes.
+        if (BuildConfig.PROOF) PROOF_SILENCE_LIMIT_MS else PlayerCore.SILENCE_LIMIT_MS,
     )
 
     init {
         engine.core = core
+        core.listener = { listeners.forEach { it() } }
     }
 
-    fun addWantedListener(listener: (Boolean) -> Unit) {
-        wantedListeners.add(listener)
-        listener(core.wanted)
+    fun addListener(listener: () -> Unit) {
+        listeners.add(listener)
     }
 
-    fun removeWantedListener(listener: (Boolean) -> Unit) {
-        wantedListeners.remove(listener)
+    fun removeListener(listener: () -> Unit) {
+        listeners.remove(listener)
     }
 
     companion object {
+        private const val PROOF_SILENCE_LIMIT_MS = 2 * 60_000L
+
         private var instance: Playback? = null
 
-        fun get(context: Context): Playback =
-            instance ?: Playback(context.applicationContext).also { instance = it }
+        fun get(context: Context): Playback = instance ?: Playback(context.applicationContext).also { instance = it }
     }
 }

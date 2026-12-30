@@ -17,6 +17,7 @@ import io.github.anthology_music.anthology.MainActivity
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private var controls: Controls? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -26,7 +27,10 @@ class PlaybackService : MediaSessionService() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        session = MediaSession.Builder(this, Controls(Playback.get(this)))
+        val playback = Playback.get(this)
+        val controls = Controls(playback).also { this.controls = it }
+        playback.addListener(controls.changed)
+        session = MediaSession.Builder(this, controls)
             .setSessionActivity(open)
             .setCallback(Admission(packageName))
             .build()
@@ -36,11 +40,12 @@ class PlaybackService : MediaSessionService() {
 
     /** Swiping the app away ends playback: the queue ends with the interface. */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        Playback.get(this).core.clear()
-        pauseAllPlayersAndStopSelf()
+        // The last report goes first; the core waits for its answer for two seconds at most.
+        Playback.get(this).core.clear { pauseAllPlayersAndStopSelf() }
     }
 
     override fun onDestroy() {
+        controls?.let { Playback.get(this).removeListener(it.changed) }
         session?.release()
         session = null
         super.onDestroy()
@@ -51,44 +56,65 @@ class PlaybackService : MediaSessionService() {
         override fun onConnect(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
-        ): MediaSession.ConnectionResult =
-            if (admits(own, controller.packageName, controller.isTrusted)) {
-                super.onConnect(session, controller)
-            } else {
-                MediaSession.ConnectionResult.reject()
-            }
+        ): MediaSession.ConnectionResult = if (admits(own, controller.packageName, controller.isTrusted)) {
+            super.onConnect(session, controller)
+        } else {
+            MediaSession.ConnectionResult.reject()
+        }
     }
 
     /** What the system's controls do goes through the core: it owns the rules. */
     private class Controls(private val playback: Playback) : ForwardingSimpleBasePlayer(playback.engine.player) {
+        /** The core changed something that the media player itself does not know of. */
+        val changed: () -> Unit = {
+            val core = playback.core
+            val state = Triple(core.currentId, core.wanted, core.seekable)
+            if (state != shown) {
+                shown = state
+                invalidateState()
+            }
+        }
+        private var shown: Triple<String?, Boolean, Boolean>? = null
+
         override fun getState(): State {
             val state = super.getState()
+            val core = playback.core
             val commands = state.availableCommands.buildUpon()
                 .removeAll(Player.COMMAND_SET_MEDIA_ITEM, Player.COMMAND_CHANGE_MEDIA_ITEMS)
-                .addIf(Player.COMMAND_SEEK_TO_NEXT, playback.core.currentItem != null)
-                .addIf(Player.COMMAND_SEEK_TO_PREVIOUS, playback.core.currentItem != null)
-                .removeIf(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, !playback.core.seekable)
+                .addIf(Player.COMMAND_SEEK_TO_NEXT, core.currentId != null)
+                .addIf(Player.COMMAND_SEEK_TO_PREVIOUS, core.currentId != null)
+                .removeIf(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, !core.seekable)
                 .build()
-            return state.buildUpon().setAvailableCommands(commands).build()
+            val builder = state.buildUpon().setAvailableCommands(commands)
+            // While sound is wanted and the media player waits for the core (no answer yet, an
+            // entry that is skipped), it is loading: so the service stays in the foreground.
+            val idle = state.playbackState == Player.STATE_IDLE || state.playbackState == Player.STATE_ENDED
+            if (core.wanted && core.currentId != null && idle && !state.timeline.isEmpty) {
+                builder.setPlayerError(null)
+                    .setPlaybackState(Player.STATE_BUFFERING)
+                    .setPlayWhenReady(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            }
+            return builder.build()
         }
 
         override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
-            playback.core.systemPlayWhenReady(playWhenReady)
+            if (playWhenReady) playback.core.play() else playback.core.pause()
             return Futures.immediateVoidFuture()
         }
 
         override fun handleStop(): ListenableFuture<*> {
-            playback.core.systemPlayWhenReady(false)
+            playback.core.pause()
             return Futures.immediateVoidFuture()
         }
 
         override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
             when (seekCommand) {
-                Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM ->
-                    playback.core.command(Action.NEXT)
+                Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> playback.core.next()
+
                 Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM ->
-                    playback.core.command(Action.PREVIOUS)
-                else -> if (positionMs != C.TIME_UNSET) playback.core.systemSeek(positionMs)
+                    playback.core.previous()
+
+                else -> if (positionMs != C.TIME_UNSET) playback.core.seek(positionMs)
             }
             return Futures.immediateVoidFuture()
         }

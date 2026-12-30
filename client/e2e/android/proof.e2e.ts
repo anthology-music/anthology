@@ -1,11 +1,15 @@
 /**
  * The proof of decision 5 of change android-app, on the installed proof build in an emulator:
- * the app's own player store with the native player plays every format and transcode with
- * seeking and resuming, and a queue goes on with the screen off, in forced idle mode, after the
- * renderer was killed and after a lost network, each play counted once.
+ * the app's own player, which follows the queue by itself, plays every format and transcode
+ * with seeking and resuming, and goes on while the interface is stopped.
  *
- * While the screen is off, nothing speaks to the web view: the test only watches the server and
- * the system's media session.
+ * "Stopped" is certain: the screen is off and the web view's renderer gets `kill -STOP`, so that
+ * every system shows the same; it is continued at the end. Meanwhile the test only watches the
+ * server and the system's media session. One case (Android 17 and newer) lets the web view stop
+ * by itself.
+ *
+ * The server of the proof gives addresses and access tokens a minute of life; the proof build
+ * of the app waits two minutes instead of ten without sound.
  */
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -30,55 +34,76 @@ let page: Page;
 let ids: Record<string, string>;
 
 const QUEUE = TRACKS.filter((track) => track.title.startsWith('Queue ')).map((t) => t.title);
+/** Eleven changes of track, five minutes. */
+const TWICE = [...QUEUE, ...QUEUE];
+const sdk = Number(shell('getprop ro.build.version.sdk'));
 
-interface Entry {
+interface Logged {
   at: number;
-  event: string;
+  event: 'interface' | 'change';
   hidden: boolean;
   [key: string]: unknown;
 }
 
-interface Player {
-  position: number;
-  paused: boolean;
+/** What the native player says of itself. */
+interface Snapshot {
+  entry: { id: string; title: string } | null;
+  positionMs: number;
+  wanted: boolean;
+  waiting: boolean;
   seekable: boolean;
+  missing: string[];
+  ticket: boolean;
 }
 
-/** The position and the pause of the audio, the seeking that the bar offers. */
-const player = () =>
-  page.evaluate<Player>(
-    `(() => { const a = anthologyProof.audio();
-       return { position: a.currentTime, paused: a.paused,
-                seekable: anthologyProof.player().seekable }; })()`,
-  );
+interface Player {
+  title: string | null;
+  position: number;
+  wanted: boolean;
+  waiting: boolean;
+  seekable: boolean;
+  missing: string[];
+}
+
+const snapshot = () => page.evaluate<Snapshot>('anthologyProof.snapshot()');
+const player = async (): Promise<Player> => {
+  const now = await snapshot();
+  return {
+    title: now.entry?.title ?? null,
+    position: now.positionMs / 1000,
+    wanted: now.wanted,
+    waiting: now.waiting,
+    seekable: now.seekable,
+    missing: now.missing,
+  };
+};
 
 const store = (call: string) => page.evaluate(`anthologyProof.player().${call}.then(() => true)`);
-const log = () => page.evaluate<Entry[]>('anthologyProof.log()');
+const log = () => page.evaluate<Logged[]>('anthologyProof.log()');
 const clearLog = () => page.evaluate('anthologyProof.clearLog()');
-/** Start a new queue and wait for its first entry, so that nothing is read from the one before. */
+
 async function play(titles: string[]): Promise<void> {
-  const loaded = () => page.evaluate<string | null>('anthologyProof.player().loaded');
-  const before = await loaded();
+  const before = (await snapshot()).entry?.id;
   await store(`playTracks(${JSON.stringify(titles.map((t) => ids[t]))})`);
-  await until('the new queue is loaded', async () =>
-    (await loaded()) !== before ? true : undefined,
-  );
+  await until('the new queue is loaded', async () => {
+    const entry = (await snapshot()).entry;
+    return entry && entry.id !== before && entry.title === titles[0] ? true : undefined;
+  });
 }
-const errors = async () => (await log()).filter((entry) => entry.event === 'error');
 
 const bitrate = (value: string) =>
   page.evaluate(
     `anthologyProof.services().api.PUT('/api/v1/me/device-settings', { body: { audio_bitrate: '${value}' } }).then(() => true)`,
   );
 
-/** What the store, the audio and the log hold, for a case that failed. */
+/** What the player, the store and the log hold, for a case that failed. */
 async function dump(): Promise<void> {
+  console.log(`player: ${JSON.stringify(await snapshot())}`);
   console.log(
     await page.evaluate<string>(
-      `(() => { const p = anthologyProof.player(), a = anthologyProof.audio();
-         return JSON.stringify({ loaded: p.loaded, current: p.state?.current_entry_id,
-           title: p.current?.title, playing: p.playing, wanted: p.wanted, position: a.currentTime,
-           paused: a.paused, src: a.src.slice(0, 80), live: anthologyProof.services().sync.connection.state,
+      `(() => { const p = anthologyProof.player();
+         return JSON.stringify({ loaded: p.loaded, title: p.current?.title, playing: p.playing,
+           live: anthologyProof.services().sync.connection.state,
            log: anthologyProof.log().slice(-12) }); })()`,
     ),
   );
@@ -89,7 +114,7 @@ async function playsFrom(seconds: number, withinMs = 30_000): Promise<Player> {
     `the position passes ${seconds} s`,
     async () => {
       const state = await player();
-      return state.position > seconds && !state.paused ? state : undefined;
+      return state.position > seconds && state.wanted && !state.waiting ? state : undefined;
     },
     withinMs,
   ).catch(async (error: unknown) => {
@@ -143,17 +168,34 @@ const screenOn = () => {
 };
 const airplane = (on: boolean) =>
   shell(`cmd connectivity airplane-mode ${on ? 'enable' : 'disable'}`);
-const press = (key: 'next' | 'pause') => shell(`cmd media_session dispatch ${key}`);
+const press = (key: 'next' | 'previous' | 'pause' | 'play') =>
+  shell(`cmd media_session dispatch ${key}`);
 
-async function sleeping(): Promise<void> {
+/** The renderers that a case stopped; they are continued also after a failure. */
+let stopped: number[] = [];
+
+function stopRenderer(): void {
+  stopped = rendererPids();
+  expect(stopped.length).toBeGreaterThan(0);
+  shell(`kill -STOP ${stopped.join(' ')}`);
+}
+
+function continueRenderer(): void {
+  if (stopped.length) shell(`kill -CONT ${stopped.join(' ')} || true`);
+  stopped = [];
+}
+
+/** Switch the screen off and, unless it is to stop by itself, stop the interface. */
+async function sleeping(stop = true): Promise<void> {
   page.close();
   screenOff();
   await sleep(1_000);
   // The screen is off: asleep or, on newer systems, dozing.
   expect(shell('dumpsys power | grep -m1 mWakefulness=')).toMatch(/Asleep|Dozing/);
+  if (stop) stopRenderer();
 }
 
-function report(entries: Entry[], since: number): void {
+function report(entries: Logged[], since: number): void {
   for (const { at, hidden, event, ...rest } of entries) {
     console.log(
       `  +${((at - since) / 1000).toFixed(1).padStart(6)} ${hidden ? 'hidden ' : 'visible'} ${event} ${JSON.stringify(rest)}`,
@@ -161,39 +203,71 @@ function report(entries: Entry[], since: number): void {
   }
 }
 
-/** The skips since `since` as the server got them; every one has to name its entry. */
-function skipsSince(since: number): void {
-  const skips = server.proxy.skips.filter((skip) => skip.at >= since);
+/** What the player asked since `since`; the interface may not have skipped for it. */
+function askedSince(since: number): void {
+  const asked = server.proxy.progress.filter((request) => request.at >= since);
   console.log(
-    `skips: ${skips.map((s) => `${s.body.from_entry_id?.slice(0, 4)}@${s.body.position_ms}${s.lost ? ' LOST' : ''}`).join(', ')}`,
+    `progress: ${asked.map((r) => `${r.body.by}:${r.body.entry_id}@${r.body.position_ms}${r.lost ? ' LOST' : ''}`).join(', ')}`,
   );
-  expect(skips.filter((skip) => !skip.body.from_entry_id)).toEqual([]);
+  expect(server.proxy.skips).toBe(0);
 }
 
-/** Wake, look at what the interface recorded and at what the server got. */
-async function wakeAndReport(since: number): Promise<Entry[]> {
+/**
+ * Continue the interface and look at it again: the right track at the right position, the music
+ * not restarted, still signed in.
+ */
+async function wake(since: number, { stillSignedIn = true } = {}): Promise<void> {
+  const before = mediaSession();
+  continueRenderer();
   screenOn();
   await attach();
-  const entries = await log();
-  report(entries, since);
-  skipsSince(since);
-  return entries;
+  askedSince(since);
+  report(await log(), since);
+  if (!stillSignedIn) return;
+  if (before.state === 'PLAYING' || before.state === 'PAUSED') {
+    await until('the interface shows the track of the system', async () => {
+      const shown = await page.evaluate<string | null>(
+        'anthologyProof.player().current?.title ?? null',
+      );
+      return shown === mediaSession().title ? true : undefined;
+    });
+    const after = await player();
+    if (after.title === before.title) {
+      expect(after.position).toBeGreaterThanOrEqual(before.position - 1);
+    }
+  }
+  expect(await signedIn()).toBe(true);
+}
+
+/** The titles the server was at, in their order, while the case waited. */
+function watch(): { trail: string[]; end: () => void } {
+  const trail: string[] = [];
+  const timer = setInterval(() => {
+    const at = server.queueAt();
+    if (at && at !== trail.at(-1)) trail.push(at);
+  }, 1_000);
+  return { trail, end: () => clearInterval(timer) };
 }
 
 /** Wait until the queue's plays from `before` on are counted, and that nothing follows. */
-async function counted(before: number, titles: string[], since: number): Promise<void> {
+async function counted(
+  before: number,
+  titles: string[],
+  since: number,
+  withinMs = 400_000,
+): Promise<void> {
   try {
     await until(
       `${titles.length} plays are counted`,
       () => (server.plays().length - before >= titles.length ? true : undefined),
-      240_000,
+      withinMs,
     );
   } catch (error) {
     console.log(`counted: ${JSON.stringify(server.plays().slice(before))}`);
     console.log(`server: playing ${server.playing()} at ${server.queueAt()}`);
     console.log(`system: ${JSON.stringify(mediaSession())}`);
-    await wakeAndReport(since);
-    console.log(`interface: ${JSON.stringify(await player())}`);
+    await wake(since).catch(() => undefined);
+    await dump();
     throw error;
   }
   console.log(`${titles.length} plays counted after ${(Date.now() - since) / 1000} s`);
@@ -210,28 +284,43 @@ async function quiet(): Promise<number> {
   return server.plays().length;
 }
 
-/** Play the queue of six with the screen off and let `during` disturb it. */
-async function queuePlays(during: () => Promise<void>): Promise<Entry[]> {
+/** Start a queue and stop the interface once the first track plays. */
+async function queueAsleep(
+  titles = QUEUE,
+  stop = true,
+): Promise<{ before: number; since: number }> {
   const before = await quiet();
   await clearLog();
   const since = Date.now();
-  await play(QUEUE);
-  await playsFrom(1);
-  await sleeping();
-  await during();
-  await counted(before, QUEUE, since);
-  return wakeAndReport(since);
+  await play(titles);
+  await playsFrom(3);
+  await sleeping(stop);
+  return { before, since };
 }
 
-/** Start the queue, switch the screen off and wait until the first track plays for a while. */
-async function queueAsleep(): Promise<{ before: number; since: number }> {
-  const before = await quiet();
-  await clearLog();
-  const since = Date.now();
-  await play(QUEUE);
-  await playsFrom(3);
-  await sleeping();
-  return { before, since };
+/** Play a queue while the interface is stopped and let `during` disturb it. */
+async function queuePlays(
+  during: () => Promise<void> = async () => {},
+  titles = QUEUE,
+  { stop = true, counts = titles } = {},
+): Promise<void> {
+  const { before, since } = await queueAsleep(titles, stop);
+  const watched = watch();
+  try {
+    await during();
+    await counted(before, counts, since);
+  } finally {
+    watched.end();
+  }
+  // The server never stepped back.
+  const order = [...watched.trail];
+  let from = 0;
+  for (const title of order) {
+    const found = titles.indexOf(title, from);
+    expect(found, `the server went from ${order.join(', ')}`).toBeGreaterThanOrEqual(0);
+    from = found;
+  }
+  await wake(since);
 }
 
 const shows = (state: string, title: string, withinMs = 10_000) =>
@@ -241,6 +330,14 @@ const shows = (state: string, title: string, withinMs = 10_000) =>
       const now = mediaSession();
       return now.state === state && now.title === title ? true : undefined;
     },
+    withinMs,
+  );
+
+/** Wait until the system stops showing music as playing or about to. */
+const silent = (withinMs: number) =>
+  until(
+    'the music ends',
+    () => (['PLAYING', 'BUFFERING'].includes(mediaSession().state) ? undefined : true),
     withinMs,
   );
 
@@ -267,10 +364,11 @@ async function seekAndResume(title: string, seconds: number): Promise<void> {
   // Resuming: the app is started anew and loads at the position the server has.
   await store('pause()');
   await store(`seek(${(seconds / 4) * 1000})`);
+  await sleep(2_000);
   await restartApp();
   await clearLog();
   await sleep(2_000);
-  expect((await player()).paused).toBe(true);
+  expect((await player()).wanted).toBe(false);
   await store('play()');
   const resumed = await playsFrom(seconds / 4 + 2);
   expect(resumed.position).toBeLessThan(seconds / 4 + 8);
@@ -278,15 +376,15 @@ async function seekAndResume(title: string, seconds: number): Promise<void> {
   const from = Date.now();
   await store(`seek(${(seconds - 10) * 1000})`);
   await until(
-    'the track ends',
-    async () => ((await log()).some((e) => e.event === 'ended' && e.at > from) ? true : undefined),
+    'the track ends, and with it the queue',
+    async () => ((await player()).wanted ? undefined : true),
     30_000,
   );
   const took = (Date.now() - from) / 1000;
   console.log(`${title}: 10 s before the end, it ended after ${took.toFixed(1)} s`);
   expect(took).toBeGreaterThan(7);
   expect(took).toBeLessThan(15);
-  expect(await errors()).toEqual([]);
+  expect((await player()).missing).toEqual([]);
 }
 
 describe('Android app', () => {
@@ -313,6 +411,7 @@ describe('Android app', () => {
     server.slowDown(false);
     server.proxy.losing = false;
     server.proxy.outageAtIndex = 0;
+    continueRenderer();
     screenOn();
     if (!appPid()) shell(`am start -n ${PACKAGE}/.MainActivity`);
     await attach();
@@ -339,8 +438,14 @@ describe('Android app', () => {
     // The first time it is made; wait until it is finished and its tagged copy written.
     await play(['Transcoded']);
     await sleep(15_000);
-    const source = await page.evaluate<string>('anthologyProof.audio().src');
-    const served = await fetch(source.replace('10.0.2.2', '127.0.0.1'));
+    const entry = (await snapshot()).entry!.id;
+    const source = await page.evaluate<string>(
+      `anthologyProof.services().api.POST('/api/v1/playback/urls', { body: { entry_ids: ['${entry}'] } })
+         .then((answer) => answer.data[0].url)`,
+    );
+    const served = await fetch(
+      new URL(source, `http://127.0.0.1:${new URL(`http://${APP_ADDRESS}`).port}`),
+    );
     const found = examine(Buffer.from(await served.arrayBuffer()));
     console.log(`served transcode: ${JSON.stringify(found)}`);
     // The tagger's copy, not the transcode as FFmpeg wrote it, which is smaller.
@@ -369,7 +474,7 @@ describe('Android app', () => {
     await store('seek(90000)');
     const after = await playsFrom(92);
     expect(after.position).toBeLessThan(98);
-    expect(await errors()).toEqual([]);
+    expect((await player()).missing).toEqual([]);
   });
 
   it('resumes in a transcode that is still written', async () => {
@@ -386,12 +491,18 @@ describe('Android app', () => {
     const resumed = await playsFrom(62, 90_000);
     console.log(`resumed at 60 s in a growing transcode after ${(Date.now() - from) / 1000} s`);
     expect(resumed.position).toBeLessThan(68);
-    expect(await errors()).toEqual([]);
+    expect((await player()).missing).toEqual([]);
   });
 
   // @scenario client-apps > Playback in the background > Screen off
-  it('plays the whole queue with the screen off', async () => {
-    await queuePlays(async () => {});
+  // @scenario client-apps > Playback in the background > Longer than an address is valid
+  it('goes on through twelve entries while the interface is stopped', async () => {
+    await queuePlays(undefined, TWICE);
+  });
+
+  // Android 17 stops the web view by itself about a minute after the screen is off.
+  it.runIf(sdk >= 37)('goes on while the interface stops by itself', async () => {
+    await queuePlays(undefined, TWICE, { stop: false });
   });
 
   it('plays the whole queue in forced idle mode', async () => {
@@ -406,136 +517,173 @@ describe('Android app', () => {
     });
   });
 
-  // In the middle of a track, just before a change of track, and just around one.
-  it.each([
-    [35, 38],
-    [23, 25],
-    [24.5, 50],
-  ])('plays on when the renderer is killed after %s and %s s more', async (first, second) => {
-    const app = appPid();
-    const entries = await queuePlays(async () => {
-      for (const seconds of [first, second]) {
-        await sleep(seconds * 1000);
-        const before = rendererPids();
-        expect(before.length).toBeGreaterThan(0);
-        shell(`kill -9 ${before.join(' ')}`);
-        const killed = Date.now();
-        await until('a new renderer runs', () =>
-          rendererPids().some((pid) => !before.includes(pid)) ? true : undefined,
-        );
-        console.log(`new renderer ${(Date.now() - killed) / 1000} s after the kill`);
-      }
-    });
-    expect(appPid()).toBe(app);
-    expect(entries.filter((entry) => entry.event === 'interface')).toHaveLength(2);
+  // @scenario playback > Playback on this device > Short interruption of the network
+  it('plays on through a network lost for a minute in the middle of a track', async () => {
+    const titles = ['Long FLAC', 'Queue 1'];
+    await queuePlays(async () => {
+      airplane(true);
+      await sleep(60_000);
+      airplane(false);
+    }, titles);
   });
 
-  it.each([
-    [15, 45],
-    [23, 30],
-    [45, 60],
-  ])('plays on through a network lost after %s s for %s s', async (after, length) => {
+  it('gets to the end of the prepared entry without a network, and on when it is back', async () => {
     await queuePlays(async () => {
-      await sleep(after * 1000);
+      // Shortly before the first change of track, until after the end of the next one.
+      await sleep(19_000);
       airplane(true);
-      await sleep(length * 1000);
+      await sleep(40_000);
+      expect(mediaSession()).toMatchObject({ state: 'BUFFERING', title: 'Queue 2' });
       airplane(false);
     });
+  });
+
+  it('pauses after a network that stays away too long', async () => {
+    const { before, since } = await queueAsleep();
+    await sleep(19_000);
+    airplane(true);
+    // The track that plays, the prepared one, and the two minutes of the proof build.
+    await sleep(200_000);
+    expect(mediaSession().state).toBe('PAUSED');
+    airplane(false);
+    await sleep(30_000);
+    expect(mediaSession().state).toBe('PAUSED');
+    console.log(`system: ${JSON.stringify(mediaSession())}, server: ${server.queueAt()}`);
+    expect(server.plays().slice(before)).toEqual(QUEUE.slice(0, 2));
+    await wake(since);
+    expect((await player()).wanted).toBe(false);
   });
 
   it('plays on when the network goes away while an index is read', async () => {
     const before = server.proxy.outages;
     server.proxy.outageAtIndex = 10_000;
-    await queuePlays(async () => {});
+    await queuePlays();
     expect(server.proxy.outages).toBe(before + 1);
   });
 
-  it('counts each play once when the answers to the skips get lost', async () => {
+  it('counts each play once when the answers to its requests get lost', async () => {
     server.proxy.losing = true;
     const since = Date.now();
-    await queuePlays(async () => {});
-    expect(server.proxy.skips.filter((s) => s.at >= since && s.lost).length).toBeGreaterThan(4);
+    await queuePlays();
+    const lost = server.proxy.progress.filter((r) => r.at >= since && r.lost);
+    expect(lost.filter((r) => r.body.by === 1).length).toBeGreaterThan(3);
+    expect(lost.filter((r) => r.body.by === 0).length).toBeGreaterThan(0);
   });
 
-  it.each([1, 2, 3])('waits for the network where it is, and goes on there (%s)', async () => {
-    await quiet();
-    await play(['Noise 1']);
-    await playsFrom(3);
-    await clearLog();
-    airplane(true);
-    await sleep(1_000);
-    // Beyond what is buffered.
-    await store('seek(360000)');
-    await sleep(30_000);
-    const stalled = await player();
-    console.log(`without a network: ${JSON.stringify(stalled)}`);
-    expect(stalled.position).toBeCloseTo(360, -1);
-    expect((await errors()).map((entry) => entry.failure)).toEqual(['network']);
-    airplane(false);
-    const from = Date.now();
-    await playsFrom(362, 60_000);
-    console.log(`played again ${(Date.now() - from) / 1000} s after the network was back`);
-    expect((await player()).position).toBeLessThan(380);
-  });
-
+  // @scenario client-apps > Playback in the background > Next and previous with the screen off
   // @scenario playback > Player controls > Media key
-  it.each([1, 2, 3])('goes on to the next track for the media session (%s)', async () => {
-    const { before, since } = await queueAsleep();
-    const pressed = Date.now();
+  // @scenario playback > Playback on this device > Going on after a long pause
+  it('obeys the media session: next, previous, pause and play after a minute', async () => {
+    const { since } = await queueAsleep();
     press('next');
     await shows('PLAYING', 'Queue 2');
-    console.log(`"next": the system shows Queue 2 after ${(Date.now() - pressed) / 1000} s`);
     await until('the server follows', () => server.queueAt() === 'Queue 2' || undefined, 10_000);
-    console.log(`"next": the server follows after ${(Date.now() - pressed) / 1000} s`);
-    await counted(before, QUEUE.slice(1), since);
-    await wakeAndReport(since);
+    press('previous');
+    await shows('PLAYING', 'Queue 1');
+    await until('the server follows', () => server.queueAt() === 'Queue 1' || undefined, 10_000);
+    await sleep(8_000);
+    press('pause');
+    await shows('PAUSED', 'Queue 1');
+    const paused = mediaSession().position;
+    // The address has expired.
+    await sleep(70_000);
+    press('play');
+    await shows('PLAYING', 'Queue 1', 20_000);
+    await sleep(3_000);
+    expect(mediaSession().position).toBeGreaterThanOrEqual(paused);
+    press('pause');
+    await wake(since);
+    expect((await player()).missing).toEqual([]);
   });
 
-  it.each([1, 2, 3])('goes on to the next track without a network (%s)', async () => {
+  it('goes on to the prepared entry without a network', async () => {
     const { before, since } = await queueAsleep();
     airplane(true);
     await sleep(3_000);
-    const pressed = Date.now();
     press('next');
     await shows('PLAYING', 'Queue 2');
-    console.log(`"next" offline: Queue 2 plays after ${(Date.now() - pressed) / 1000} s`);
     await sleep(6_000);
-    expect(mediaSession()).toEqual({ state: 'PLAYING', title: 'Queue 2' });
     expect(server.queueAt()).toBe('Queue 1');
     airplane(false);
-    const back = Date.now();
     await until('the server follows', () => server.queueAt() === 'Queue 2' || undefined, 90_000);
-    console.log(`"next" offline: the server follows ${(Date.now() - back) / 1000} s after`);
     await counted(before, QUEUE.slice(1), since);
-    await wakeAndReport(since);
+    await wake(since);
   });
 
-  it.each([false, true])(
-    'stays paused after the media session paused (offline %s)',
-    async (cut) => {
-      const { before, since } = await queueAsleep();
-      if (cut) {
-        airplane(true);
-        await sleep(3_000);
-      }
-      press('pause');
-      await shows('PAUSED', 'Queue 1');
-      // Longer than a track.
-      await sleep(40_000);
-      expect(mediaSession()).toEqual({ state: 'PAUSED', title: 'Queue 1' });
-      if (cut) {
-        airplane(false);
-        await sleep(70_000);
-        expect(mediaSession()).toEqual({ state: 'PAUSED', title: 'Queue 1' });
-      }
-      console.log(`server: playing ${server.playing()} at ${server.queueAt()}`);
-      expect(server.playing()).toBe(false);
-      expect(server.plays().length).toBe(before);
-      await wakeAndReport(since);
-      const state = await player();
-      console.log(`after waking: ${JSON.stringify(state)}`);
-      expect(state.paused).toBe(true);
-      expect(state.position).toBeLessThan(12);
-    },
-  );
+  // @scenario client-apps > Playback in the background > Track that cannot be played with the screen off
+  it('goes on after an entry that cannot be delivered', async () => {
+    const titles = ['Queue 1', 'Broken', 'Queue 2'];
+    server.removeFile('Broken');
+    await queuePlays(undefined, titles, { counts: ['Queue 1', 'Queue 2'] });
+  });
+
+  // @scenario client-apps > Playback in the background > Track removed with the screen off
+  it('does not play a next entry that was removed more than a minute before', async () => {
+    const titles = ['Long FLAC', 'Queue 1', 'Queue 2'];
+    await queuePlays(() => Promise.resolve(server.removeEntry('Queue 1')), titles, {
+      counts: ['Long FLAC', 'Queue 2'],
+    });
+  });
+
+  it('plays the successor of a removed current entry', async () => {
+    const titles = ['Long FLAC', 'Queue 1', 'Queue 2'];
+    await queuePlays(
+      async () => {
+        server.removeEntry('Long FLAC');
+        // It learns it with its next report.
+        await shows('PLAYING', 'Queue 1', 70_000);
+      },
+      titles,
+      { counts: ['Queue 1', 'Queue 2'] },
+    );
+  });
+
+  it('ends when the current track is removed from the library', async () => {
+    const { since } = await queueAsleep(['Doomed', 'Queue 1']);
+    server.removeTrack('Doomed');
+    await silent(70_000);
+    await wake(since);
+    expect((await player()).title).toBeNull();
+  });
+
+  // @scenario client-apps > Playback in the background > Interface ended by the system
+  it('plays on when the renderer is killed, and shows the right track on return', async () => {
+    const app = appPid();
+    const before = await quiet();
+    await clearLog();
+    const since = Date.now();
+    await play(QUEUE);
+    await playsFrom(3);
+    await sleeping(false);
+    await sleep(35_000);
+    shell(`kill -9 ${rendererPids().join(' ')}`);
+    await counted(before, QUEUE, since);
+    expect(appPid()).toBe(app);
+    screenOn();
+    await attach();
+    await until('the interface shows the track', async () =>
+      (await page.evaluate<string | null>('anthologyProof.player().current?.title ?? null')) ===
+      QUEUE.at(-1)
+        ? true
+        : undefined,
+    );
+    expect((await log()).filter((entry) => entry.event === 'interface')).toHaveLength(2);
+    askedSince(since);
+  });
+
+  // Last: the app is signed out afterwards.
+  // @scenario playback > Access of the app's player > Device signed out
+  it('ends the music when the device is signed out elsewhere', async () => {
+    const { before, since } = await queueAsleep(TWICE);
+    await sleep(10_000);
+    await server.signAppOut();
+    const signedOutAt = server.queueAt();
+    // The playing track and the loaded next one at most, 25 s each.
+    await silent(60_000);
+    await sleep(30_000);
+    expect(['PLAYING', 'BUFFERING']).not.toContain(mediaSession().state);
+    console.log(`signed out at ${signedOutAt}; system: ${JSON.stringify(mediaSession())}`);
+    expect(server.plays().length - before).toBeLessThanOrEqual(1);
+    await wake(since, { stillSignedIn: false });
+  });
 });

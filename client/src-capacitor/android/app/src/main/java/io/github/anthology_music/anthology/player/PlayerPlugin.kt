@@ -13,34 +13,42 @@ import com.google.common.util.concurrent.ListenableFuture
 import io.github.anthology_music.anthology.ServerStore
 import org.json.JSONObject
 
-/** The player as the interface sees it (client/src/platform/androidAudio.ts). */
+/** The player as the interface sees it (client/src/platform). */
 @CapacitorPlugin(name = "Player")
 class PlayerPlugin : Plugin() {
     private var controller: ListenableFuture<MediaController>? = null
-    private val events: (String, Map<String, Any?>) -> Unit = { type, data ->
-        val event = JSObject().put("type", type)
-        data.forEach { (key, value) -> if (value != null) event.put(key, value) }
-        notifyListeners("player", event)
+    private var visible = false
+    private val changed: () -> Unit = {
+        // Nobody looks, and the web view may sleep or be gone.
+        if (visible) notifyListeners("change", snapshotJson())
     }
 
     override fun load() {
-        activity.runOnUiThread { playback().core.listener = events }
+        activity.runOnUiThread { playback().addListener(changed) }
+    }
+
+    override fun handleOnStart() {
+        visible = true
+        activity.runOnUiThread { changed() }
+    }
+
+    override fun handleOnStop() {
+        visible = false
     }
 
     override fun handleOnDestroy() {
-        val core = playback().core
-        if (core.listener === events) core.listener = null
+        playback().removeListener(changed)
         controller?.let(MediaController::releaseFuture)
         controller = null
     }
 
     private fun playback() = Playback.get(context)
 
-    private fun run(call: PluginCall, action: Playback.() -> JSObject?) {
+    /** Carry out on the main thread and resolve. */
+    private fun run(call: PluginCall, action: Playback.() -> Unit) {
         activity.runOnUiThread {
-            val answer = runCatching { playback().action() }
-            answer.fold(
-                { if (it == null) call.resolve() else call.resolve(it) },
+            runCatching { playback().action() }.fold(
+                { call.resolve() },
                 { call.reject(it.message ?: "failed") },
             )
         }
@@ -61,145 +69,99 @@ class PlayerPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun owner(call: PluginCall) = run(call) {
-        core.owner = Owner(required(call.data, "server"), required(call.data, "account"))
-        null
+    fun start(call: PluginCall) = run(call) {
+        val server = required(call, "server")
+        require(isOfServer(server, ServerStore(context).url())) { "not the stored server" }
+        core.start(Owner(server, required(call, "account")), required(call, "ticket"))
     }
 
     @PluginMethod
-    fun load(call: PluginCall) = run(call) {
+    fun hold(call: PluginCall) {
+        activity.runOnUiThread {
+            playback().core.hold { held ->
+                if (held) call.resolve() else call.reject("no answer")
+            }
+        }
+    }
+
+    @PluginMethod
+    fun release(call: PluginCall) = run(call) { core.release() }
+
+    @PluginMethod
+    fun sync(call: PluginCall) = run(call) {
         connect()
-        core.load(
-            item(call.data.getJSONObject("item")),
-            call.data.getLong("generation"),
-            call.data.getLong("positionMs"),
-            call.data.getBoolean("play"),
-        )
-        null
-    }
-
-    @PluginMethod
-    fun prepareNext(call: PluginCall) = run(call) {
-        core.prepareNext(
-            call.data.getLong("currentGeneration"),
-            call.data.optJSONObject("item")?.let(::item),
-            call.data.optLong("generation"),
-        )
-        null
-    }
-
-    @PluginMethod
-    fun goOn(call: PluginCall) = run(call) {
-        core.goOn(required(call.data, "to"))
-        null
+        core.sync(call.data.getBoolean("play"))
     }
 
     @PluginMethod
     fun play(call: PluginCall) = run(call) {
         connect()
         core.play()
-        null
     }
 
     @PluginMethod
-    fun pause(call: PluginCall) = run(call) {
-        core.pause()
-        null
-    }
+    fun pause(call: PluginCall) = run(call) { core.pause() }
 
     @PluginMethod
     fun seek(call: PluginCall) = run(call) {
-        core.seekTo(call.data.getLong("positionMs"))
-        null
+        connect()
+        core.seek(call.data.getLong("positionMs"))
     }
 
     @PluginMethod
-    fun setVolume(call: PluginCall) = run(call) {
-        engine.setVolume(call.data.getDouble("volume").toFloat())
-        null
+    fun next(call: PluginCall) = run(call) {
+        connect()
+        core.next()
     }
 
     @PluginMethod
-    fun stop(call: PluginCall) = run(call) {
-        core.stop()
-        null
+    fun previous(call: PluginCall) = run(call) {
+        connect()
+        core.previous()
     }
 
     @PluginMethod
-    fun clear(call: PluginCall) = run(call) {
-        core.clear()
-        null
+    fun clear(call: PluginCall) {
+        activity.runOnUiThread { playback().core.clear { call.resolve() } }
     }
 
     @PluginMethod
-    fun acknowledge(call: PluginCall) = run(call) {
-        core.acknowledge(
-            Advance(required(call.data, "from"), required(call.data, "to"), call.data.getLong("endPositionMs")),
-        )
-        null
+    fun snapshot(call: PluginCall) {
+        activity.runOnUiThread { call.resolve(snapshotJson()) }
     }
 
-    @PluginMethod
-    fun commandTaken(call: PluginCall) = run(call) {
-        core.commandTaken(call.data.getLong("id"))
-        null
+    private fun required(call: PluginCall, name: String): String =
+        call.data.optString(name).ifEmpty { throw IllegalArgumentException("missing $name") }
+
+    private fun snapshotJson(): JSObject {
+        val snapshot = playback().core.snapshot()
+        val missing = JSArray()
+        snapshot.missing.forEach(missing::put)
+        return JSObject()
+            .put("server", snapshot.owner?.server ?: JSONObject.NULL)
+            .put("account", snapshot.owner?.account ?: JSONObject.NULL)
+            .put("entry", entryJson(snapshot) ?: JSONObject.NULL)
+            .put("nextId", snapshot.nextId ?: JSONObject.NULL)
+            .put("positionMs", snapshot.positionMs)
+            .put("wanted", snapshot.wanted)
+            .put("waiting", snapshot.waiting)
+            .put("seekable", snapshot.seekable)
+            .put("missing", missing)
+            .put("ticket", snapshot.ticket)
     }
 
-    @PluginMethod
-    fun snapshot(call: PluginCall) = run(call) {
-        val held = core.snapshot() ?: return@run JSObject()
-        val advances = JSArray()
-        held.advances.forEach {
-            advances.put(
-                JSObject().put("from", it.from).put("to", it.to).put("endPositionMs", it.endPositionMs),
-            )
+    private fun entryJson(snapshot: Snapshot): JSObject? {
+        val id = snapshot.entryId ?: return null
+        val track = snapshot.track ?: return null
+        val image = track.image?.let {
+            JSObject().put("url", it.url).put("expires_in", it.expiresInMs / 1000)
         }
-        val snapshot = JSObject()
-            .put("server", held.owner.server)
-            .put("account", held.owner.account)
-            .put("item", json(held.item))
-            .put("generation", held.generation)
-            .put("positionMs", held.positionMs)
-            .put("wanted", held.wanted)
-            .put("seekable", core.seekable)
-            .put("paused", !engine.player.playWhenReady)
-            .put("advances", advances)
-        JSObject().put("snapshot", snapshot)
+        return JSObject()
+            .put("id", id)
+            .put("title", track.title)
+            .put("artist", track.artist)
+            .put("album", track.album)
+            .put("durationMs", track.durationMs)
+            .put("image", image ?: JSONObject.NULL)
     }
-
-    private fun required(data: JSONObject, name: String): String =
-        data.optString(name).ifEmpty { throw IllegalArgumentException("missing $name") }
-
-    /** An item of the interface; its addresses must lie on the stored server. */
-    private fun item(data: JSONObject): Item {
-        val server = ServerStore(context).url()
-        val url = required(data, "url")
-        require(isOfServer(url, server)) { "not an address of the server" }
-        val track = data.getJSONObject("track")
-        val cover = track.optString("coverUrl").takeIf { !track.isNull("coverUrl") && isOfServer(it, server) }
-        return Item(
-            required(data, "entry"),
-            url,
-            Track(
-                track.optString("title"),
-                track.optString("artist"),
-                track.optString("album"),
-                track.optLong("durationMs"),
-                cover,
-            ),
-        )
-    }
-
-    private fun json(item: Item): JSObject = JSObject()
-        .put("entry", item.entry)
-        .put("url", item.url)
-        .put(
-            "track",
-            JSObject()
-                .put("title", item.track.title)
-                .put("artist", item.track.artist)
-                .put("album", item.track.album)
-                .put("durationMs", item.track.durationMs)
-                .put("coverUrl", item.track.coverUrl ?: JSONObject.NULL),
-        )
 }

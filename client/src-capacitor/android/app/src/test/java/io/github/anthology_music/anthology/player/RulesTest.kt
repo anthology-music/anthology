@@ -2,6 +2,7 @@ package io.github.anthology_music.anthology.player
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -54,5 +55,20 @@ class RulesTest {
         )
         // AIFF has no reader in the media library, whatever the device decodes.
         assertEquals(listOf("wav"), playableFormats(setOf("audio/aiff", "audio/raw")))
+    }
+
+    @Test
+    fun `puts only paths below the server`() {
+        assertEquals("https://music.example.org/api/a", below("https://music.example.org/", "/api/a"))
+        assertNull(below("https://music.example.org", "https://elsewhere.example.org/a"))
+        assertNull(below("https://music.example.org", "@elsewhere.example.org/a"))
+        assertNull(below(null, "/api/a"))
+    }
+
+    @Test
+    fun `repeats a progress request only if it can succeed later`() {
+        listOf(408, 429, 500, 502, 503, 504).forEach { assertFalse(isFinal(it)) }
+        listOf(400, 403, 404, 409, 422).forEach { assertTrue(isFinal(it)) }
+        assertFalse(isFinal(401))
     }
 }
