@@ -826,6 +826,7 @@ export default {
       shortened: 'Die Warteschlange enthält die ersten 10.000 Titel ab dem gewählten.',
       output_offline: 'Diese Zone ist gerade nicht erreichbar.',
       output_failed: 'Die Wiedergabe konnte nicht übergeben werden.',
+      unreachable: 'Der Server ist nicht erreichbar. Es wurde nichts geändert.',
     },
     outputs: {
       choose: 'Wiedergabe auf',

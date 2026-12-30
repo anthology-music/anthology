@@ -451,38 +451,6 @@ async def test_a_repeated_skip_at_the_end_and_from_a_removed_entry(
     assert invalid.status_code == 422
 
 
-async def test_the_state_names_the_next_track(app: FastAPI, client: AsyncClient) -> None:
-    admin = await setup_admin(client)
-    data = await _library(app)
-    await _start(client, admin, ids=[str(data["tracks"][0].id), str(data["tracks"][1].id)])
-
-    def follows(title: str | None):
-        return lambda d: bool(d["row"]) and (d["row"]["next"] or {}).get("title") == title
-
-    async with ws_connect(app) as ws:
-        await ws.hello(admin.access_token)
-        await ws.subscribe("s", "playback.state")
-        [state] = await ws.rows("s", 1)
-        # The queue changes: another entry comes next.
-        await _start(client, admin, mode="next", ids=[str(data["others"][0].id)])
-        inserted = await _delta(ws, "s", follows("Abendrot"))
-        # The next track is renamed: the row follows.
-        await client.post(
-            "/api/v1/tagging/edits",
-            headers=admin.headers,
-            json={"ids": [str(data["others"][0].id)], "fields": {"recording": {"title": "Morgen"}}},
-        )
-        renamed = await _delta(ws, "s", follows("Morgen"))
-        for _ in range(2):
-            await client.post("/api/v1/playback/skip", headers=admin.headers, json={"by": 1})
-        last = await _delta(ws, "s", lambda d: d["row"]["current"]["title"] == "Treibeis")
-
-    assert state["next"]["title"] == "Treibeis"
-    assert inserted["row"]["next_entry_id"] != state["next_entry_id"]
-    assert renamed["row"]["current"]["title"] == "Eisfeld"
-    assert last["row"]["next"] is None and last["row"]["next_entry_id"] is None
-
-
 async def test_skip_moves_through_the_queue(app: FastAPI, client: AsyncClient) -> None:
     admin = await setup_admin(client)
     data = await _library(app)

@@ -39,7 +39,8 @@ from anthology.core.changes import (
     record_changes,
 )
 from anthology.db.types import utcnow
-from anthology.library.models import Recording, Release, Track
+from anthology.library.models import AudioFile, OriginalStatus, Recording, Release, Track
+from anthology.playback import delivery
 from anthology.playback.models import (
     GAP,
     MAX_ENTRIES,
@@ -744,6 +745,122 @@ async def select_output(
         await _queue_changed(session, source)
     await users.set_output_zone(session, user_device_id, zone_id)
     return current
+
+
+# --- what is delivered for entries ---------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Address:
+    choice: delivery.Choice
+    url: str
+
+
+async def addresses(
+    session: AsyncSession,
+    deliverer: delivery.Deliverer,
+    queue_id: uuid.UUID,
+    entry_ids: list[int],
+    *,
+    user_id: uuid.UUID,
+    user_device_id: uuid.UUID,
+    device_id: uuid.UUID,
+) -> dict[int, Address]:
+    """The signed addresses of what the device receives for entries of a queue, in the given
+    order; an entry that cannot be delivered is left out."""
+    rows = await session.execute(
+        select(PlayQueueEntry.id, Track.id, AudioFile)
+        .join(Track, Track.id == PlayQueueEntry.track_id)
+        .join(
+            AudioFile,
+            (AudioFile.recording_id == Track.recording_id)
+            & (AudioFile.original_status == OriginalStatus.ACTIVE),
+        )
+        .where(PlayQueueEntry.queue_id == queue_id, PlayQueueEntry.id.in_(entry_ids))
+    )
+    originals = {entry_id: (track_id, audio) for entry_id, track_id, audio in rows}
+    setting, reported = await users.delivery_profile(session, user_device_id, device_id)
+    formats = delivery.known_formats(reported)
+    result = {}
+    for entry_id in entry_ids:
+        if entry_id not in originals:
+            continue
+        track_id, audio = originals[entry_id]
+        choice = delivery.choose(audio, setting, formats)
+        url = await deliverer.address(track_id, choice, user_id, user_device_id)
+        if url is not None:
+            result[entry_id] = Address(choice, url)
+    return result
+
+
+# --- the Android app's player --------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Progress:
+    """The device's queue after a request of its player; nothing of it while it controls a
+    zone (``zone``)."""
+
+    zone: bool = False
+    queue_id: uuid.UUID | None = None
+    current_id: int | None = None
+    next_id: int | None = None
+    position_ms: int = 0
+
+
+async def progress(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    user_device_id: uuid.UUID,
+    device_id: uuid.UUID,
+    *,
+    entry_id: int | None,
+    by: int,
+    position_ms: int,
+    playing: bool,
+) -> Progress:
+    """The player is at ``entry_id`` and skips (``by`` 1 or -1) or reports (0); None asks only
+    what is current. Changes nothing if that entry is no longer the current one, so that a
+    request sent twice or too late does no harm (spec: playback, Access of the app's player).
+    Only the device's own queue is touched, never a zone's."""
+    # The user device first, as in ``select_output`` and ``takeover``.
+    if await users.output_zone(session, user_device_id, lock=True) is not None:
+        return Progress(zone=True)
+    queue = await queue_of(session, user_id, device_id)
+    if entry_id is not None and by:
+        await skip(
+            session,
+            queue,
+            by,
+            position_ms=position_ms,
+            playing=playing,
+            from_entry_id=entry_id,
+        )
+    elif entry_id is not None and entry_id == queue.current_entry_id:
+        await set_state(
+            session,
+            queue,
+            current_entry_id=entry_id,
+            position_ms=position_ms,
+            playing=playing,
+        )
+    return Progress(
+        queue_id=queue.id,
+        current_id=queue.current_entry_id,
+        next_id=await neighbour(session, queue, 1),
+        position_ms=queue.position_ms,
+    )
+
+
+async def entry_tracks(
+    session: AsyncSession, queue_id: uuid.UUID, entry_ids: list[int]
+) -> dict[int, uuid.UUID]:
+    rows = await session.execute(
+        select(PlayQueueEntry.id, PlayQueueEntry.track_id).where(
+            PlayQueueEntry.queue_id == queue_id, PlayQueueEntry.id.in_(entry_ids)
+        )
+    )
+    return {entry_id: track_id for entry_id, track_id in rows}
 
 
 # --- entries of deleted tracks ------------------------------------------------------------

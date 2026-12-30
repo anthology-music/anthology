@@ -2,11 +2,17 @@
 
 from collections.abc import Awaitable, Callable
 from typing import Annotated
+from urllib.parse import parse_qsl
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from anthology.core.media_urls import IMAGE_PREFIX, InvalidMediaUrlError, MediaGrant
+from anthology.core.media_urls import (
+    IMAGE_PREFIX,
+    PLAYER_PATH,
+    InvalidMediaUrlError,
+    MediaGrant,
+)
 from anthology.core.security import InvalidTokenError, decode_access_token
 from anthology.users.models import Role
 from anthology.users.service import SessionInfo
@@ -85,3 +91,25 @@ async def image_grant(request: Request) -> MediaGrant:
 
 MediaAccess = Annotated[MediaGrant, Depends(media_grant)]
 ImageAccess = Annotated[MediaGrant, Depends(image_grant)]
+
+
+async def player_session(
+    request: Request,
+    ticket: Annotated[str | None, Header(alias="Anthology-Player-Ticket")] = None,
+) -> SessionInfo:
+    """The ticket of the Android app's player: signed for its one endpoint, so that neither a
+    media nor an image address is one; it ends with the sign-in of the device."""
+    refused = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid_ticket")
+    if ticket is None or not ticket.isascii():
+        raise refused
+    try:
+        grant = request.app.state.media_signer.verify(PLAYER_PATH, dict(parse_qsl(ticket)))
+    except InvalidMediaUrlError as error:
+        raise refused from error
+    info = await request.app.state.session_cache.get(grant.target_id)
+    if info is None or info.user_id != grant.user_id:
+        raise refused
+    return info
+
+
+PlayerSession = Annotated[SessionInfo, Depends(player_session)]

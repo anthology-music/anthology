@@ -8,19 +8,12 @@ import { defineStore } from 'pinia';
 import { computed, reactive, ref, shallowRef } from 'vue';
 
 import { serverUrl } from '@/platform/address';
+import { platform } from '@/platform/platform';
 import { getServices } from '@/services';
 import { type Mirror, mirrorRows } from '@/sync/mirror';
 import type { Subscription } from '@/sync/subscription';
 
-import {
-  type Advance,
-  type AudioFailure,
-  type AudioLike,
-  type AudioSnapshot,
-  createAudio,
-  type NativeAudio,
-  type PauseReason,
-} from './audio';
+import { type AudioFailure, type AudioLike, createAudio } from './audio';
 import {
   countsAfter,
   currentEntry,
@@ -32,16 +25,8 @@ import {
   removed,
   replaced,
 } from './localQueue';
-import {
-  createNativePlayer,
-  describeTrack,
-  GIVE_UP_MS,
-  type NativePlayer,
-  RETRY_MAX_MS,
-  RETRY_MS,
-  serverOrigin,
-} from './nativePlayer';
 import type { OfflineSupport } from './offlineSupport';
+import { createRemoteControl, type RemoteControl } from './remoteControl';
 
 export type PlayRule = NonNullable<Schemas['StartIn']['rule']>;
 export type Problem = 'unplayable' | 'missing' | 'notStored';
@@ -67,7 +52,7 @@ const BROKEN_OFF_MS = 2_000;
 const GATEWAY = [502, 503, 504];
 /** `MediaError.MEDIA_ERR_NETWORK` of the HTML element. */
 const MEDIA_ERR_NETWORK = 2;
-/** Without a native player, a skip waits this long at most for the one before it. */
+/** A skip waits this long at most for the one before it. */
 const SKIP_WAIT_MS = 5_000;
 
 interface SignedUrl {
@@ -89,6 +74,9 @@ interface SignedUrl {
  * An installed app with offline content (`offlineSupport.ts`) has a second kind of queue: its
  * own (`local`), which it plays without a connection (spec: offline). While it does, the state
  * stream is ignored; on the return the queue is handed back to the server.
+ *
+ * In an app with a player of its own (`platform().player`) nothing plays here: the store shows
+ * what that player says and tells it what was changed (`remoteControl.ts`).
  */
 export const usePlayerStore = defineStore('player', () => {
   const state = shallowRef<PlayQueueStateRow | null>(null);
@@ -98,8 +86,10 @@ export const usePlayerStore = defineStore('player', () => {
   const durationMs = ref(0);
   const volume = ref(1);
   const problems = reactive(new Map<string, Problem>());
-  const message = ref<'shortened' | 'notStored' | 'output_offline' | 'output_failed' | null>(null);
-  /** Whether the bar offers seeking; false only while a native player cannot. */
+  const message = ref<
+    'shortened' | 'notStored' | 'output_offline' | 'output_failed' | 'unreachable' | null
+  >(null);
+  /** Whether the bar offers seeking; false only while the app's player cannot. */
   const seekable = ref(true);
 
   let audio: AudioLike | null = null;
@@ -149,35 +139,24 @@ export const usePlayerStore = defineStore('player', () => {
   let broken = false;
   /** The entry whose address was already renewed after a refusal. */
   let renewed: string | null = null;
-  /** An entry to load once the state names it: a native player was on it before the store. */
-  let rowAwaited: string | null = null;
   /** Counts loads: an older one is dropped. */
   let loads = 0;
 
   // Skips. They are sent one after the other, so that each names the entry it starts from.
   let skipping: Promise<unknown> = Promise.resolve();
   let skipsOnTheirWay = 0;
-  /** Those of them that `step` asked for. */
-  let skipsAsked = 0;
   /** A skip was answered and the state does not name its entry yet. */
   let ahead: { from: string; to: string | null } | null = null;
 
-  // Native player.
-  let native: NativePlayer | null = null;
-  /** Until the snapshot is read, events of the player wait. */
-  let resuming: symbol | null = null;
-  /** The track the player has gone on to, until the state names it. */
-  const arrived = shallowRef<LibraryTrackRow | null>(null);
-  let reportedAt = 0;
-  /** A report waits for the skips, or got no answer. */
-  let reportDue = false;
-  let unreported = false;
-  let stopOpening: (() => void) | null = null;
-  let stopWatching: (() => void) | null = null;
+  /** Set if the app plays with a player of its own. */
+  let remote: RemoteControl | null = null;
+  /** The player is read before the state of the server is shown. */
+  let starting: symbol | null = null;
 
   const current = computed(() => {
+    if (remote) return remote.track.value;
     if (local.value) return currentEntry(local.value)?.track ?? null;
-    return finishing.value ?? arrived.value ?? state.value?.current ?? null;
+    return finishing.value ?? state.value?.current ?? null;
   });
   /** The zone this device controls; null: it plays itself. */
   const outputZone = computed(() => (local.value ? null : (state.value?.output_zone_id ?? null)));
@@ -191,13 +170,30 @@ export const usePlayerStore = defineStore('player', () => {
     return getServices().api;
   }
 
+  const player = platform().player;
+  if (player) {
+    remote = createRemoteControl(player, {
+      state,
+      loaded,
+      playing,
+      intent,
+      positionMs,
+      durationMs,
+      seekable,
+      problems,
+      unreachable: (value) => {
+        if (value) message.value = 'unreachable';
+        else if (message.value === 'unreachable') message.value = null;
+      },
+    });
+  }
+
   // --- audio ------------------------------------------------------------------------------
 
   function attach(): AudioLike {
     if (audio) return audio;
     const element = createAudio();
     element.volume = volume.value;
-    if (element.native) bindNative(element, element.native);
     // While a zone plays, the state comes from the zone queue: events of the silenced local
     // audio (a late `pause` after the handover) must not change it.
     const here = () => outputZone.value === null;
@@ -205,14 +201,9 @@ export const usePlayerStore = defineStore('player', () => {
       if (!here()) return;
       positionMs.value = Math.round(element.currentTime * 1000);
       starved = false;
-      native?.sound();
       countIfPlayed();
       // A crash costs no more than this.
       if (support && now() - savedAt >= SAVE_MS) persist();
-      if (!native) return;
-      // Timers slow down on a hidden page.
-      if (playing.value && now() - reportedAt >= REPORT_MS) void report();
-      void native.prepare();
     });
     element.addEventListener('waiting', () => {
       starved = true;
@@ -222,79 +213,64 @@ export const usePlayerStore = defineStore('player', () => {
       starved = false;
       broken = false;
       renewed = null;
-      native?.sound();
     });
     element.addEventListener('durationchange', () => {
-      // A native player does not know the length of every file.
       durationMs.value = Number.isFinite(element.duration)
         ? Math.round(element.duration * 1000)
-        : native
-          ? (current.value?.duration_ms ?? 0)
-          : 0;
+        : 0;
     });
     element.addEventListener('loadedmetadata', () => {
       if (pendingSeek !== null) element.currentTime = pendingSeek / 1000;
       pendingSeek = null;
     });
     element.addEventListener('play', () => {
-      if (!here()) return;
-      playing.value = true;
-      if (element.native?.reason === 'user') startedByControls();
+      if (here()) playing.value = true;
     });
     element.addEventListener('pause', () => {
-      if (!here()) return;
-      playing.value = false;
-      if (element.native?.reason) pausedByPlayer(element.native.reason);
+      if (here()) playing.value = false;
     });
     element.addEventListener('ended', () => {
       if (!here()) return;
       const cut = element.currentTime * 1000 < durationMs.value - BROKEN_OFF_MS;
-      // The player may have gone on before the store heard of it.
-      takeAdvances();
       if (local.value && streaming && cut) void fromStored();
       else void step(1, loaded.value ?? undefined);
     });
     element.addEventListener('error', () => void failed());
     audio = element;
-    // A native player has the system's controls itself.
-    if (!element.native) mediaSession();
+    mediaSession();
     return element;
   }
 
   // --- state from the server ------------------------------------------------------------
 
   function start(): void {
-    if (subscription || resuming) return;
-    const element = attach();
-    if (!element.native) {
+    if (subscription || starting) return;
+    if (!remote) {
+      attach();
       subscribe();
       return;
     }
-    // What the player holds is read before the state of the server can replace it.
-    const mine = (resuming = Symbol());
-    void element.native
-      .snapshot()
-      .catch(() => null)
-      .then((snapshot) => {
-        if (resuming !== mine) return;
-        resuming = null;
-        takeUp(element, snapshot);
+    // What the player holds is read before the state of the server is shown.
+    const mine = (starting = Symbol());
+    void remote
+      .connect()
+      .catch(() => undefined)
+      .then(() => {
+        if (starting !== mine) return;
+        starting = null;
         subscribe();
       });
   }
 
   function subscribe(): void {
-    if (native) {
-      stopOpening = getServices().sync.connection.onOpen(() => {
-        if (unreported) void report();
-        native?.retryPrepare();
-      });
-    }
     subscription = getServices().sync.subscribe('playback.state', {}, [0, 1], { cache: false });
     stopListening = subscription.onChange(() => onState());
-    reportTimer = setInterval(() => {
-      if (playing.value && !outputZone.value) void report();
-    }, REPORT_MS);
+    // The app's player reports by itself.
+    if (!remote) {
+      reportTimer = setInterval(() => {
+        if (playing.value && !outputZone.value) void report();
+      }, REPORT_MS);
+    }
     remoteTimer = setInterval(() => {
       if (outputZone.value && playing.value) {
         positionMs.value = Math.min(
@@ -306,12 +282,8 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   function stop(): void {
-    resuming = null;
+    starting = null;
     loads += 1;
-    stopOpening?.();
-    stopOpening = null;
-    native?.forgetPrepared();
-    native?.sound();
     closeMirror();
     local.value = null;
     awaited = null;
@@ -341,33 +313,29 @@ export const usePlayerStore = defineStore('player', () => {
     if (here && !own) await report(position);
   }
 
-  /** The app leaves its server: a native player is silenced for good. */
+  /** The app leaves its server: its player is silenced for good. */
   async function release(): Promise<void> {
-    if (!native) {
-      stop();
-      return;
-    }
-    // The position first; a server that is gone does not hold the app back.
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([
-      leave().catch(() => undefined),
-      new Promise<void>((resolve) => (timer = setTimeout(resolve, 1_000))),
-    ]);
-    clearTimeout(timer);
-    forgetPlayer();
+    stop();
+    await remote?.end();
+  }
+
+  /** Before the sign-out reaches the server: the app's player reports a last time. */
+  async function signingOut(): Promise<void> {
+    await remote?.end();
   }
 
   function onState(): void {
     // The stream still names the queue of before the connection was lost.
     if (local.value) return;
     const row = (subscription?.rows.get(0) as PlayQueueStateRow | undefined) ?? null;
-    if (native && row && !row.output_zone_id && row.current_entry_id) {
-      // Changes of track on their way: the server does not know them all yet.
-      if (native.late(row.current_entry_id)) return;
-      native.moved();
+    if (remote) {
+      // The subscription has not delivered its row yet.
+      if (!row && subscription?.total !== 0) return;
+      state.value = subscription?.total === 0 ? null : row;
+      if (state.value?.output_zone_id) showZone(state.value);
+      remote.follow(state.value);
+      return;
     }
-    // The subscription has not delivered its row yet: a player that was taken over plays on.
-    if (native && !row && subscription?.total !== 0) return;
     if (awaited) {
       if (row?.generation !== awaited.generation) return;
       adopted(row);
@@ -375,23 +343,18 @@ export const usePlayerStore = defineStore('player', () => {
     }
     const wasRemote = outputZone.value !== null;
     state.value = subscription?.total === 0 ? null : row;
-    arrived.value = null;
     keepCopy();
     persist();
-    if (finishing.value) {
-      void native?.prepare();
-      return;
-    }
+    if (finishing.value) return;
     if (row?.output_zone_id) {
-      remote(row);
+      showZone(row);
       return;
     }
     if (wasRemote) {
       // Playback came back to this device: load where the zone stopped, paused.
       loaded.value = null;
       intent.value = false;
-      // A native player was cleared when the zone took over.
-      if (!native) silence();
+      silence();
     }
     const entry = row?.current_entry_id ?? null;
     if (entry === null) {
@@ -401,25 +364,17 @@ export const usePlayerStore = defineStore('player', () => {
         halt();
         loaded.value = null;
       }
-      void native?.prepare();
       return;
     }
     if (entry !== loaded.value) {
       ahead = null;
       void load(entry, loaded.value === null ? row!.position_ms : 0);
-    } else if (rowAwaited === entry) void load(entry, positionMs.value);
-    else void native?.prepare();
+    }
   }
 
   /** Show the zone's state; the audio of this device stays silent. */
-  function remote(row: PlayQueueStateRow): void {
-    // While a zone plays, a native player plays nothing and shows nothing.
-    if (native?.holding) {
-      halt();
-      native.clear();
-      urls.clear();
-      loads += 1;
-    } else if (audio && !audio.paused) audio.pause();
+  function showZone(row: PlayQueueStateRow): void {
+    if (audio && !audio.paused) audio.pause();
     intent.value = false;
     seekable.value = true;
     loaded.value = row.current_entry_id;
@@ -468,21 +423,12 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function load(entry: string, fromMs: number): Promise<void> {
-    const element = attach();
+    attach();
     const turn = ++loads;
     const stale = () => turn !== loads || loaded.value !== entry || Boolean(local.value);
     broken = false;
-    rowAwaited = null;
-    // What is prepared follows the entry that is left: "next" must not lead there.
-    native?.forgetPrepared();
     loaded.value = entry;
     positionMs.value = fromMs;
-    // Without its row nothing is known about the track yet, so nothing is marked.
-    if (native && !arrived.value && state.value?.current_entry_id !== entry) {
-      broken = true;
-      rowAwaited = entry;
-      return;
-    }
     durationMs.value = current.value?.duration_ms ?? 0;
     updateMetadata();
     if ((current.value?.format ?? null) === null) {
@@ -497,8 +443,7 @@ export const usePlayerStore = defineStore('player', () => {
     if (stale()) return;
     if (!known) {
       if (support) await goOn();
-      // Not waited for: "play" must not hang while the connection is gone.
-      else void unanswered(entry, stale);
+      else unanswered();
       return;
     }
     const url = known.get(entry)?.url ?? null;
@@ -515,30 +460,16 @@ export const usePlayerStore = defineStore('player', () => {
     const track = current.value?.id;
     const own = support && key && track ? await support.fileUrl(track, key) : null;
     if (stale()) return;
-    if (native && current.value) {
-      native.claim();
-      element.native!.describe(entry, describeTrack(current.value));
-    }
     await startAudio(own ?? serverUrl(url), fromMs, own === null);
-    if (stale()) return;
-    native?.sound();
-    seekable.value = element.native?.seekable ?? true;
-    void native?.prepare();
   }
 
   /** The addresses got no answer: nothing is marked, entry and position stay. */
-  async function unanswered(entry: string, stale: () => boolean): Promise<void> {
+  function unanswered(): void {
     halt();
     broken = true;
-    if (!native) {
-      // The browser does not start it by itself.
-      intent.value = false;
-      playing.value = false;
-      return;
-    }
-    if (intent.value) native.stall();
-    await native.reopened(RETRY_MS);
-    if (!stale()) await load(entry, positionMs.value);
+    // The browser does not start it by itself.
+    intent.value = false;
+    playing.value = false;
   }
 
   /** Put a file or a stream into the audio element, and play it if the user wants sound. */
@@ -548,8 +479,6 @@ export const usePlayerStore = defineStore('player', () => {
     streaming = stream;
     starved = silenced = broken = false;
     element.src = url;
-    // A new source drops what was prepared behind the old one.
-    native?.forgetPrepared();
     if (intent.value) await element.play().catch(() => undefined);
   }
 
@@ -576,23 +505,15 @@ export const usePlayerStore = defineStore('player', () => {
       await (support ? support.ask(skip) : skip);
       return;
     }
-    takeAdvances();
-    skipsAsked += 1;
-    try {
-      await inTurn(() => skip(by, from));
-    } finally {
-      skipsAsked -= 1;
-    }
+    await inTurn(() => skip(by, from));
   }
 
   /** Run one skip after the other. */
   function inTurn(work: () => Promise<void>): Promise<void> {
-    let before: Promise<unknown> | null = skipsOnTheirWay ? skipping : null;
-    // A connection that hangs must not hold the button for ever. A native player repeats its
-    // skips, so their order counts.
-    if (before && !native) {
-      before = Promise.race([before, new Promise((resolve) => setTimeout(resolve, SKIP_WAIT_MS))]);
-    }
+    // A connection that hangs must not hold the button for ever.
+    const before = skipsOnTheirWay
+      ? Promise.race([skipping, new Promise((resolve) => setTimeout(resolve, SKIP_WAIT_MS))])
+      : null;
     skipsOnTheirWay += 1;
     const run = (before ? before.then(work) : work()).finally(() => (skipsOnTheirWay -= 1));
     skipping = run.catch(() => undefined);
@@ -610,20 +531,21 @@ export const usePlayerStore = defineStore('player', () => {
     const origin = from ?? (behind ? ahead!.to : loaded.value);
     // Where the current entry was left: it may complete a play (spec: personal-data).
     const position = behind ? 0 : Math.round((audio?.currentTime ?? 0) * 1000);
-    const answer = await sendSkip(() => ({
-      by,
-      playing: intent.value,
-      position_ms: position,
-      ...(origin ? { from_entry_id: origin } : {}),
-    }));
+    const sent = api().POST('/api/v1/playback/skip', {
+      body: {
+        by,
+        playing: intent.value,
+        position_ms: position,
+        ...(origin ? { from_entry_id: origin } : {}),
+      },
+    });
+    const answer = support ? await support.ask(sent) : await sent.catch(() => null);
     if (support && (!answer || answer.response.status >= 500)) {
       await skipAlone(by);
       return;
     }
     const data = answer?.data;
     if (!data) return;
-    // "Previous" leads back to an entry that was left: its row is news again.
-    if (data.current_entry_id && native?.returned(data.current_entry_id)) onState();
     const here = loaded.value === origin || behind;
     if (here && loaded.value && data.current_entry_id !== loaded.value) {
       ahead = { from: loaded.value, to: data.current_entry_id };
@@ -636,24 +558,6 @@ export const usePlayerStore = defineStore('player', () => {
     }
   }
 
-  /**
-   * Send a skip. It names its entry, so a native player sends it again until there is an
-   * answer; null if it was given up.
-   */
-  async function sendSkip(body: () => Schemas['SkipIn']) {
-    const mine = native?.generation;
-    for (let delay = RETRY_MS; ; delay = Math.min(delay * 2, RETRY_MAX_MS)) {
-      const sent = api().POST('/api/v1/playback/skip', { body: body() });
-      const answer = support ? await support.ask(sent) : await sent.catch(() => null);
-      if (!native || (answer && !GATEWAY.includes(answer.response.status))) return answer;
-      if (intent.value && !playing.value) native.stall();
-      // Playback was ended meanwhile: the skip belongs to what is gone.
-      if (mine !== native.generation) return null;
-      await native.reopened(delay);
-      if (mine !== native.generation) return null;
-    }
-  }
-
   async function report(at?: number): Promise<void> {
     if (local.value) {
       persist();
@@ -661,13 +565,6 @@ export const usePlayerStore = defineStore('player', () => {
     }
     // After a takeover the server's row says first which track the entry is.
     if (!loaded.value || awaited || finishing.value) return;
-    // The server does not know the entry yet: the report waits for the skip.
-    if (native?.pending) {
-      reportDue = true;
-      return;
-    }
-    reportedAt = now();
-    unreported = false;
     const sent = api().PUT('/api/v1/playback/state', {
       body: {
         current_entry_id: loaded.value,
@@ -675,8 +572,8 @@ export const usePlayerStore = defineStore('player', () => {
         playing: intent.value,
       },
     });
-    const answer = support ? await support.ask(sent) : await sent.catch(() => null);
-    if (!answer || GATEWAY.includes(answer.response.status)) unreported = true;
+    if (support) await support.ask(sent);
+    else await sent.catch(() => null);
   }
 
   /** Before the file is loaded, the position to resume at is still pending. */
@@ -691,6 +588,10 @@ export const usePlayerStore = defineStore('player', () => {
   async function play(): Promise<void> {
     if (outputZone.value) {
       await command({ playing: true });
+      return;
+    }
+    if (remote) {
+      await remote.play();
       return;
     }
     intent.value = true;
@@ -713,8 +614,11 @@ export const usePlayerStore = defineStore('player', () => {
       await command({ playing: false });
       return;
     }
+    if (remote) {
+      await remote.pause();
+      return;
+    }
     intent.value = false;
-    native?.sound();
     halt();
     await report();
   }
@@ -724,10 +628,16 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function next(): Promise<void> {
-    if (!goOnNow()) await step(1);
+    if (remote && !outputZone.value) await remote.next();
+    else await step(1);
   }
 
   async function previous(): Promise<void> {
+    // The app's player decides itself between the start of the track and the one before.
+    if (remote && !outputZone.value) {
+      await remote.previous();
+      return;
+    }
     const at = outputZone.value ? positionMs.value : (audio?.currentTime ?? 0) * 1000;
     if (at > RESTART_MS) {
       await seek(0);
@@ -743,6 +653,10 @@ export const usePlayerStore = defineStore('player', () => {
     }
     // A transcode that is still being written offers no seeking, only its start.
     if (!seekable.value && ms > 0) return;
+    if (remote) {
+      await remote.seek(ms);
+      return;
+    }
     if (audio) audio.currentTime = ms / 1000;
     positionMs.value = ms;
     changed = true;
@@ -760,29 +674,27 @@ export const usePlayerStore = defineStore('player', () => {
   async function selectOutput(zoneId: string | null): Promise<boolean> {
     // Without a connection the music plays on this computer.
     if (local.value) return false;
-    // The queue that is handed over must be where the player is.
-    if (!(await settled())) return false;
-    if (zoneId === null) intent.value = false;
-    else if (native && !outputZone.value) await report();
-    native?.moved();
-    const { error, response } = await api().PUT('/api/v1/playback/output', {
-      body: { zone_id: zoneId },
-    });
-    if (response.ok) {
-      message.value = null;
-      return true;
-    }
-    const detail = (error as { detail?: unknown } | undefined)?.detail;
-    message.value = detail === 'output_offline' ? 'output_offline' : 'output_failed';
-    return false;
+    const hand = async () => {
+      if (zoneId === null) intent.value = false;
+      const { error, response } = await api().PUT('/api/v1/playback/output', {
+        body: { zone_id: zoneId },
+      });
+      if (response.ok) {
+        message.value = null;
+        return true;
+      }
+      const detail = (error as { detail?: unknown } | undefined)?.detail;
+      message.value = detail === 'output_offline' ? 'output_offline' : 'output_failed';
+      return false;
+    };
+    return remote ? remote.choose(zoneId, hand) : hand();
   }
 
   async function startQueue(body: Schemas['StartIn']): Promise<void> {
-    attach();
-    if (!(await settled())) return;
-    native?.moved();
+    if (!remote) attach();
     ahead = null;
-    if (body.mode === undefined || body.mode === 'replace') intent.value = true;
+    const replacing = body.mode === undefined || body.mode === 'replace';
+    if (replacing) intent.value = true;
     if (local.value) {
       await localStart(body);
       return;
@@ -790,8 +702,15 @@ export const usePlayerStore = defineStore('player', () => {
     // The queue the server answers with is a new one.
     awaited = null;
     finishing.value = null;
-    const { data } = await api().POST('/api/v1/playback/queue', { body });
-    message.value = data?.shortened ? 'shortened' : null;
+    const request = async () => {
+      const { data, response } = await api().POST('/api/v1/playback/queue', { body });
+      message.value = data?.shortened ? 'shortened' : null;
+      return response.ok;
+    };
+    // A zone's queue is none of the app's player.
+    if (!remote || outputZone.value) await request();
+    else if (replacing) await remote.start(request);
+    else await remote.edit(request);
   }
 
   const playList = (rule: PlayRule, start?: string) =>
@@ -801,8 +720,6 @@ export const usePlayerStore = defineStore('player', () => {
   const enqueue = (mode: 'next' | 'append', ids: string[]) => startQueue({ mode, ids });
 
   async function playEntry(entry: string): Promise<void> {
-    if (!(await settled())) return;
-    native?.returned(entry);
     ahead = null;
     intent.value = true;
     finishing.value = null;
@@ -810,9 +727,15 @@ export const usePlayerStore = defineStore('player', () => {
       await localPlay(entry);
       return;
     }
-    const sent = api().PUT('/api/v1/playback/state', {
-      body: { current_entry_id: entry, position_ms: 0, playing: true },
-    });
+    const send = () =>
+      api().PUT('/api/v1/playback/state', {
+        body: { current_entry_id: entry, position_ms: 0, playing: true },
+      });
+    if (remote && !outputZone.value) {
+      await remote.start(async () => (await send()).response.ok);
+      return;
+    }
+    const sent = send();
     if (!support) {
       await sent;
       return;
@@ -833,9 +756,14 @@ export const usePlayerStore = defineStore('player', () => {
       if (wasCurrent) await localLoad(0);
       return;
     }
-    await api().DELETE('/api/v1/playback/queue/entries/{entry_id}', {
-      params: { path: { entry_id: entry } },
-    });
+    const remove = async () => {
+      const { response } = await api().DELETE('/api/v1/playback/queue/entries/{entry_id}', {
+        params: { path: { entry_id: entry } },
+      });
+      return response.ok;
+    };
+    if (remote && !outputZone.value) await remote.edit(remove);
+    else await remove();
   }
 
   // --- offline content ---------------------------------------------------------------------
@@ -940,8 +868,6 @@ export const usePlayerStore = defineStore('player', () => {
     awaited = null;
     finishing.value = null;
     lostEntry = playsOn ? entry.serverId : null;
-    // Of its own queue the app prepares nothing.
-    void native?.prepare();
     if (playsOn) {
       persist();
       // A stream that still has data plays on.
@@ -1130,12 +1056,11 @@ export const usePlayerStore = defineStore('player', () => {
   /** Whether the address of the streamed entry has expired: the HTML element does not say. */
   function expired(entry: string): boolean {
     const known = urls.get(entry);
-    return !native && streaming && known !== undefined && known.expires <= now();
+    return streaming && known !== undefined && known.expires <= now();
   }
 
   /** Why the audio failed (change android-app, decision 5). */
   function failure(entry: string | null): AudioFailure {
-    if (audio?.native) return audio.native.failure ?? 'source';
     if (entry && entry !== renewed && expired(entry)) return 'expired';
     // A stored file does not fail for lack of the network.
     const lost =
@@ -1153,8 +1078,6 @@ export const usePlayerStore = defineStore('player', () => {
 
   /** Nothing is marked; entry and position stay. */
   function networkLost(): void {
-    // A native player tries again by itself, for ten minutes; its source stays.
-    if (native) return;
     positionMs.value = positionNow();
     broken = true;
     intent.value = false;
@@ -1175,7 +1098,6 @@ export const usePlayerStore = defineStore('player', () => {
       }
       return;
     }
-    takeAdvances();
     const entry = loaded.value;
     const kind = failure(entry);
     if (kind === 'expired' && entry && entry !== renewed) {
@@ -1323,206 +1245,10 @@ export const usePlayerStore = defineStore('player', () => {
     return source && !streaming ? source.slice(source.lastIndexOf('/') + 1) : null;
   }
 
-  // --- native player -----------------------------------------------------------------------
-
-  function bindNative(element: AudioLike, player: NativeAudio): void {
-    native = createNativePlayer(player, {
-      upcoming,
-      address: async (entry) => (await signed([entry]).catch(() => null))?.get(entry) ?? null,
-      giveUp: stopWaiting,
-    });
-    element.addEventListener('advanced', () => takeAdvances());
-    element.addEventListener('seekablechange', () => (seekable.value = player.seekable));
-    element.addEventListener('command', () => void controlled(player));
-  }
-
-  /** What the player should prepare: only the next entry of the server's queue. */
-  function upcoming() {
-    const row = state.value;
-    if (local.value || awaited || finishing.value || outputZone.value) return null;
-    if (!row || row.current_entry_id !== loaded.value) return null;
-    const track = row.next ?? null;
-    const entry = row.next_entry_id;
-    if (!entry || !track || track.format === null || entry === loaded.value) return null;
-    return { entry, track, remainingMs: Math.max(durationMs.value - positionMs.value, 0) };
-  }
-
-  /** The player went on by itself: take that up and tell the server, one change after another. */
-  function takeAdvances(): void {
-    if (!native || !subscription) return;
-    for (const change of native.unseen()) {
-      if (change.from === loaded.value) goneTo(change);
-      void inTurn(() => sendAdvance(change));
-      for (let more = native.reached(change.to); more > 0; more -= 1) void next();
-    }
-  }
-
-  /**
-   * "Next" with a native player: it goes to the prepared entry at once, also without a
-   * network, and the skip follows as for every change of track. False if it cannot.
-   */
-  function goOnNow(): boolean {
-    // Behind a skip that is on its way, "next" counts from where that one leads.
-    if (!native || !subscription || skipsAsked) return false;
-    takeAdvances();
-    const entry = upcoming()?.entry;
-    return entry !== undefined && native.goOn(entry);
-  }
-
-  function goneTo(change: Advance): void {
-    loads += 1;
-    broken = false;
-    ahead = null;
-    pendingSeek = null;
-    native!.sound();
-    arrived.value = native!.takePrepared(change.to);
-    loaded.value = change.to;
-    positionMs.value = Math.round((audio?.currentTime ?? 0) * 1000);
-    durationMs.value = arrived.value?.duration_ms ?? 0;
-    seekable.value = audio?.native?.seekable ?? true;
-  }
-
-  async function sendAdvance(change: Advance): Promise<void> {
-    if (!native?.isPending(change)) return;
-    const answer = await sendSkip(() => ({
-      by: 1,
-      playing: intent.value,
-      position_ms: change.endPositionMs,
-      from_entry_id: change.from,
-    }));
-    if (!native.isPending(change)) return;
-    const data = answer?.data;
-    // Refused for good: there is nothing to repeat.
-    if (!data) native.acknowledge(change);
-    else if (!native.answered(change, data.current_entry_id)) {
-      queueChanged(change, data.current_entry_id);
-    }
-    if (native.pending) return;
-    onState();
-    void native.prepare();
-    if (reportDue) {
-      reportDue = false;
-      await report();
-    }
-  }
-
-  /** The server answers with another entry than the player went to: the queue was changed. */
-  function queueChanged(change: Advance, entry: string | null): void {
-    // The queue ended at the entry that was left.
-    if (entry === null || entry === change.from) intent.value = false;
-    if (entry === loaded.value) return;
-    halt();
-    arrived.value = null;
-    loaded.value = null;
-    positionMs.value = 0;
-  }
-
-  /** Wait for changes of track on their way; false if that took too long. */
-  async function settled(): Promise<boolean> {
-    takeAdvances();
-    if (!native?.pending) return true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([
-      skipping,
-      new Promise<void>((resolve) => (timer = setTimeout(resolve, GIVE_UP_MS))),
-    ]);
-    clearTimeout(timer);
-    return !native.pending;
-  }
-
-  /** "Next" or "previous" of the notification or the headphones. */
-  async function controlled(player: NativeAudio): Promise<void> {
-    if (!subscription) return;
-    const command = player.takeCommand();
-    if (!command) return;
-    takeAdvances();
-    const from = loaded.value ?? undefined;
-    if (command.action === 'next') {
-      if (!goOnNow()) await step(1, from);
-    } else if (positionNow() > RESTART_MS) await seek(0);
-    else await step(-1, from);
-  }
-
-  /** A pause the store did not ask for: the system's controls or the player itself. */
-  function pausedByPlayer(reason: PauseReason): void {
-    native!.sound();
-    // An interruption ends by itself and says nothing about what the user wants.
-    if (reason !== 'interrupted') intent.value = false;
-    void report();
-  }
-
-  /** "Play" of the system's controls. */
-  function startedByControls(): void {
-    intent.value = true;
-    // The store gave the entry up: what the player still holds is not it.
-    if (broken && loaded.value) void load(loaded.value, positionMs.value);
-    void report();
-  }
-
-  /** Ten minutes without an answer: it stays paused here. */
-  function stopWaiting(): void {
-    intent.value = false;
-    halt();
-    playing.value = false;
-    broken = true;
-    void report();
-  }
-
-  /** At the start: what the player still holds from before the interface was loaded. */
-  function takeUp(element: AudioLike, snapshot: AudioSnapshot | null): void {
-    native!.hold(snapshot);
-    if (!snapshot) return;
-    // The player object has taken up what it holds: `src` is not set for that entry again.
-    const account = getServices().session.state.user?.id;
-    if (snapshot.server !== serverOrigin() || snapshot.account !== account) {
-      native!.clear();
-      return;
-    }
-    // Without the wish for sound, what the player holds is shown paused.
-    native!.claim();
-    pendingSeek = null;
-    loaded.value = snapshot.item.entry;
-    intent.value = snapshot.wanted;
-    streaming = true;
-    broken = silenced = false;
-    playing.value = !element.paused;
-    positionMs.value = snapshot.positionMs;
-    durationMs.value = snapshot.item.track.durationMs;
-    seekable.value = element.native!.seekable;
-    for (const change of native!.unseen(snapshot.advances)) {
-      void inTurn(() => sendAdvance(change));
-    }
-  }
-
-  /** End what the player does and holds; the store starts over. */
-  function forgetPlayer(): void {
-    if (!native) return;
-    loads += 1;
-    native.clear();
-    urls.clear();
-    arrived.value = null;
-    loaded.value = null;
-    intent.value = false;
-    playing.value = false;
-    ahead = null;
-    reportDue = unreported = broken = false;
-  }
-
-  /**
-   * Called once by the root component: a native player must not play on for nobody or for
-   * another account. While the server cannot be reached, it does.
-   */
+  /** Called once by the root component: the app's player must not play on for nobody or for
+   * another account. */
   function bind(): void {
-    if (stopWatching || !createAudio().native) return;
-    attach();
-    const { session } = getServices();
-    let account = session.state.user?.id ?? null;
-    stopWatching = session.onChange(({ user }) => {
-      const other = user && account && user.id !== account;
-      if (user) account = user.id;
-      if (other || (!user && !session.stored)) forgetPlayer();
-    });
-    if (!session.signedIn && !session.stored) forgetPlayer();
+    void remote?.connect();
   }
 
   // --- operating system ----------------------------------------------------------------
@@ -1567,6 +1293,7 @@ export const usePlayerStore = defineStore('player', () => {
     stop,
     leave,
     release,
+    signingOut,
     bind,
     play,
     pause,

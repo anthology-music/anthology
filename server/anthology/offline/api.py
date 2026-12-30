@@ -84,6 +84,9 @@ async def files(
     """The files of up to three tracks: a signed address, or that they are being prepared."""
     state = request.app.state
     deliverer = delivery.Deliverer(
-        request.app.url_path_for, state.media_signer.sign, state.transcoder
+        request.app.url_path_for,
+        state.media_signer.sign,
+        state.transcoder,
+        state.settings.media_url_client_ttl_seconds,
     )
     return await service.files(session, current, deliverer, [_uuid(v) for v in body.track_ids])
