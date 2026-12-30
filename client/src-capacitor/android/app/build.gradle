@@ -1,0 +1,49 @@
+apply plugin: 'com.android.application'
+
+// -Pproof: the build that the checks drive (tools/android-check); a release never has it.
+def proof = project.hasProperty('proof')
+
+android {
+    namespace = 'io.github.anthology_music.anthology'
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        // Provisional until the first release (design of change android-app, decision 8).
+        applicationId 'io.github.anthology_music.anthology'
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName '0.1.1'
+        buildConfigField 'boolean', 'PROOF', "$proof"
+    }
+    buildFeatures {
+        buildConfig true
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    lint {
+        abortOnError true
+        warningsAsErrors true
+        // Versions are updated by Dependabot, not on the day a new one appears.
+        disable 'GradleDependency', 'NewerVersionAvailable', 'AndroidGradlePluginVersion'
+    }
+}
+
+dependencies {
+    implementation project(':capacitor-android')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.core:core:$androidxCoreVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "androidx.media3:media3-exoplayer:$media3Version"
+    implementation "androidx.media3:media3-session:$media3Version"
+    implementation "androidx.media3:media3-datasource-okhttp:$media3Version"
+    testImplementation "junit:junit:$junitVersion"
+}
+
+apply from: 'capacitor.build.gradle'

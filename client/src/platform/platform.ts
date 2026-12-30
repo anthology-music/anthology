@@ -261,9 +261,13 @@ export function setPlatform(value: Platform): void {
 
 /** Choose the implementation once at the start, before the services are created. */
 export async function loadPlatform(): Promise<void> {
-  // A constant of the build: the web client contains no code of the desktop app.
+  // Constants of the build: the web client contains no code of the apps.
   if (import.meta.env.ANTHOLOGY_DESKTOP) {
     const { desktopPlatform } = await import('./desktop');
     current = await desktopPlatform();
+  }
+  if (import.meta.env.ANTHOLOGY_ANDROID) {
+    const { androidPlatform } = await import('./android');
+    current = await androidPlatform();
   }
 }

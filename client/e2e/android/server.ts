@@ -1,0 +1,307 @@
+/**
+ * The real server and tagger on SQLite with generated media, in the container of
+ * tools/android-check. The emulator reaches them at 10.0.2.2.
+ */
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+
+import { until } from './device';
+
+const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+const PORT = 8490;
+const TAGGER_PORT = 8410;
+export const ADMIN = { name: 'Lukas', username: 'lukas', password: 'correct horse battery' };
+/** As the emulator reaches this machine. */
+export const APP_ADDRESS = `10.0.2.2:${PORT}`;
+const loopback = `http://127.0.0.1:${PORT}`;
+
+export interface Track {
+  title: string;
+  album: string;
+  format: 'flac' | 'mp3' | 'm4a';
+  seconds: number;
+  /** Noise does not compress: the file is larger than what the player buffers. */
+  noise?: boolean;
+}
+
+export const TRACKS: Track[] = [
+  ...(['flac', 'mp3', 'm4a', 'flac', 'mp3', 'm4a'] as const).map((format, i) => ({
+    title: `Queue ${i + 1}`,
+    album: `Queue ${format}`,
+    format,
+    seconds: 25,
+  })),
+  { title: 'Long FLAC', album: 'Long flac', format: 'flac', seconds: 120 },
+  { title: 'Long MP3', album: 'Long mp3', format: 'mp3', seconds: 120 },
+  { title: 'Long M4A', album: 'Long m4a', format: 'm4a', seconds: 120 },
+  { title: 'Transcoded', album: 'Transcoded', format: 'flac', seconds: 120 },
+  { title: 'Growing', album: 'Growing', format: 'flac', seconds: 180 },
+  { title: 'Noise 1', album: 'Noise', format: 'flac', seconds: 420, noise: true },
+  { title: 'Noise 2', album: 'Noise', format: 'flac', seconds: 25, noise: true },
+];
+
+const CODEC = {
+  flac: ['-c:a', 'flac'],
+  mp3: ['-c:a', 'libmp3lame', '-b:a', '192k'],
+  m4a: ['-c:a', 'aac', '-b:a', '192k'],
+};
+
+function generate(folder: string): void {
+  for (const [index, track] of TRACKS.entries()) {
+    const album = join(folder, track.album);
+    mkdirSync(album, { recursive: true });
+    const source = track.noise
+      ? `anoisesrc=amplitude=0.1:seed=${index}:sample_rate=44100:duration=${track.seconds}`
+      : `sine=frequency=${220 + index * 30}:sample_rate=44100:duration=${track.seconds}`;
+    execFileSync('ffmpeg', [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      source,
+      '-ac',
+      '2',
+      ...CODEC[track.format],
+      '-metadata',
+      `title=${track.title}`,
+      '-metadata',
+      'artist=Proof',
+      '-metadata',
+      `album=${track.album}`,
+      '-metadata',
+      `track=${index + 1}`,
+      join(album, `${String(index + 1).padStart(2, '0')}.${track.format}`),
+    ]);
+  }
+}
+
+/** Its own process group, so that stopping it also stops what `uv run` started. */
+function start(args: string[], cwd: string, env: NodeJS.ProcessEnv): ChildProcess {
+  return spawn('uv', ['run', '--frozen', '--no-sync', ...args], {
+    cwd,
+    env,
+    stdio: ['ignore', 'inherit', 'inherit'],
+    detached: true,
+  });
+}
+
+async function stop(child: ChildProcess | undefined): Promise<void> {
+  if (!child?.pid) return;
+  try {
+    process.kill(-child.pid, 'SIGTERM');
+  } catch {
+    return;
+  }
+  await sleep(1_000);
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    // Gone already.
+  }
+}
+
+export class Server {
+  readonly folder = mkdtempSync(join(tmpdir(), 'anthology-android-e2e-'));
+  /** While this file exists, FFmpeg reads at six times real time: a transcode takes a while. */
+  readonly slow = join(this.folder, 'slow-transcodes');
+  private readonly data = join(this.folder, 'server');
+  private server: ChildProcess | undefined;
+  private tagger: ChildProcess | undefined;
+  private token = '';
+
+  async start(): Promise<void> {
+    mkdirSync(join(this.data, 'cache'), { recursive: true });
+    generate(join(this.folder, 'imports'));
+    const ffmpeg = join(this.folder, 'ffmpeg');
+    writeFileSync(
+      ffmpeg,
+      `#!/bin/sh
+if [ -e "${this.slow}" ]; then
+  case "$*" in *frag_keyframe*) exec ffmpeg -readrate 6 "$@" ;; esac
+fi
+exec ffmpeg "$@"
+`,
+    );
+    chmodSync(ffmpeg, 0o755);
+    const venvs = process.env.ANTHOLOGY_E2E_VENVS ?? join(ROOT, '.cache/android');
+    execFileSync('uv', ['run', '--frozen', '--no-sync', 'alembic', 'upgrade', 'head'], {
+      cwd: join(ROOT, 'server'),
+      env: this.environment(venvs, ffmpeg),
+      stdio: 'inherit',
+    });
+    this.tagger = start(
+      [
+        'uvicorn',
+        'tagger.app:create_app',
+        '--factory',
+        '--port',
+        String(TAGGER_PORT),
+        '--log-level',
+        'warning',
+      ],
+      join(ROOT, 'services/tagger'),
+      {
+        ...process.env,
+        UV_PROJECT_ENVIRONMENT: join(venvs, 'tagger-venv'),
+        ANTHOLOGY_TAGGER_ROOTS: ['library', 'cache', 'imports']
+          .map((d) => join(this.data, d))
+          .join(),
+        ANTHOLOGY_TAGGER_CACHE_ROOT: join(this.data, 'cache'),
+        ANTHOLOGY_TAGGER_JOURNAL_DIR: join(this.data, 'cache', 'tag-journal'),
+      },
+    );
+    this.server = start(
+      // With the access log: it shows which ranges the player asks for.
+      [
+        'uvicorn',
+        'anthology.api.app:create_app',
+        '--factory',
+        '--host',
+        '0.0.0.0',
+        '--port',
+        String(PORT),
+      ],
+      join(ROOT, 'server'),
+      this.environment(venvs, ffmpeg),
+    );
+    await until(
+      'the server is ready',
+      async () => ((await fetch(`${loopback}/api/v1/ready`)).ok ? true : undefined),
+      120_000,
+    );
+    await this.seed();
+  }
+
+  private environment(venvs: string, ffmpeg: string): NodeJS.ProcessEnv {
+    return {
+      ...process.env,
+      UV_PROJECT_ENVIRONMENT: join(venvs, 'server-venv'),
+      ANTHOLOGY_DATA_DIR: this.data,
+      ANTHOLOGY_IMPORT_ROOTS: join(this.folder, 'imports'),
+      ANTHOLOGY_TAGGER_URL: `http://127.0.0.1:${TAGGER_PORT}`,
+      ANTHOLOGY_FFMPEG_PATH: ffmpeg,
+      ANTHOLOGY_LOG_LEVEL: 'WARNING',
+      // Never reach the real MusicBrainz or search the network for speakers.
+      ANTHOLOGY_MUSICBRAINZ_PUBLIC_URL: 'http://127.0.0.1:9',
+      ANTHOLOGY_OUTPUT_DISCOVERY: 'false',
+    };
+  }
+
+  async stop(): Promise<void> {
+    await stop(this.server);
+    await stop(this.tagger);
+    rmSync(this.folder, { recursive: true, force: true });
+  }
+
+  private async api<T>(path: string, body?: unknown): Promise<T> {
+    const headers: Record<string, string> = this.token
+      ? { Authorization: `Bearer ${this.token}` }
+      : {};
+    const request: RequestInit = { headers };
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      request.method = 'POST';
+      request.body = JSON.stringify(body);
+    }
+    const response = await fetch(`${loopback}/api/v1${path}`, request);
+    if (!response.ok) throw new Error(`${path}: ${response.status}`);
+    return (await response.json()) as T;
+  }
+
+  private async seed(): Promise<void> {
+    const { access_token } = await this.api<{ access_token: string }>('/setup', {
+      username: ADMIN.username,
+      display_name: ADMIN.name,
+      password: ADMIN.password,
+      device: { name: 'Seed', type: 'web', platform: 'test' },
+    });
+    this.token = access_token;
+    const { folders } = await this.api<{ folders: { path: string }[] }>('/library-import/folders');
+    const { import_id: id } = await this.api<{ import_id: string }>('/library-imports', {
+      path: folders[0]!.path,
+    });
+    // Confirmation is refused while the folder is still being scanned.
+    await until(
+      'the scan is reported',
+      async () => {
+        await this.api(`/library-imports/${id}/confirm`, {});
+        return true;
+      },
+      120_000,
+    );
+    await until(
+      'all tracks are imported',
+      () => (Object.keys(this.tracks()).length === TRACKS.length ? true : undefined),
+      120_000,
+    );
+  }
+
+  slowDown(on: boolean): void {
+    if (on) writeFileSync(this.slow, '');
+    else rmSync(this.slow, { force: true });
+  }
+
+  /** The sizes of the files of the transcode cache: each transcode and its tagged copies. */
+  transcodes(): number[] {
+    const folder = join(this.data, 'cache', 'transcodes');
+    return readdirSync(folder, { recursive: true, encoding: 'utf8' })
+      .filter((name) => name.endsWith('.m4a'))
+      .map((name) => statSync(join(folder, name)).size);
+  }
+
+  private query<T>(sql: string): T[] {
+    const database = new DatabaseSync(join(this.data, 'anthology.db'), { readOnly: true });
+    try {
+      return database.prepare(sql).all() as T[];
+    } finally {
+      database.close();
+    }
+  }
+
+  /** Track IDs by title. */
+  tracks(): Record<string, string> {
+    const rows = this.query<{ id: string; title: string }>(
+      'select t.id as id, r.title as title from tracks t join recordings r on r.id = t.recording_id',
+    );
+    return Object.fromEntries(
+      rows.map(({ id, title }) => [
+        title,
+        id.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5'),
+      ]),
+    );
+  }
+
+  /** The titles of the plays that the server counted, in their order. */
+  plays(): string[] {
+    return this.query<{ title: string }>(
+      `select r.title as title from play_history h
+         join recordings r on r.id = h.recording_id order by h.id`,
+    ).map((row) => row.title);
+  }
+
+  /** The title of the current entry of the queue of the device that plays. */
+  queueAt(): string | undefined {
+    return this.query<{ title: string }>(
+      `select r.title as title from play_queues q
+         join play_queue_entries e on e.id = q.current_entry_id
+         join tracks t on t.id = e.track_id
+         join recordings r on r.id = t.recording_id
+         order by q.updated_at desc`,
+    )[0]?.title;
+  }
+}

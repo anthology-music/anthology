@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from httpx import ASGITransport, AsyncClient
 
-from anthology.api.cors import APP_ORIGINS
+from anthology.api.cors import ANDROID_ORIGIN, APP_ORIGINS, DESKTOP_ORIGINS
 from tests.users_helpers import setup_admin
 
 pytestmark = pytest.mark.usefixtures("clean_db")
@@ -24,15 +24,26 @@ def _preflight(origin: str, method: str = "GET") -> dict[str, str]:
     }
 
 
-def test_the_origins_are_those_of_the_desktop_app() -> None:
-    assert APP_ORIGINS == ("tauri://localhost", "http://tauri.localhost")
+def test_the_origins_are_those_of_the_apps() -> None:
+    assert DESKTOP_ORIGINS == ("tauri://localhost", "http://tauri.localhost")
+    assert ANDROID_ORIGIN == "http://anthology.localhost"
+    assert APP_ORIGINS == (*DESKTOP_ORIGINS, ANDROID_ORIGIN)
 
 
+@pytest.mark.parametrize("origin", DESKTOP_ORIGINS)
 @pytest.mark.scenario("users > Origins of the apps > Desktop app")
-@pytest.mark.parametrize("origin", APP_ORIGINS)
-async def test_the_app_signs_in_and_reads_authorized_answers(
+async def test_the_desktop_app_signs_in_and_reads_authorized_answers(
     client: AsyncClient, origin: str
 ) -> None:
+    await _signs_in_and_reads(client, origin)
+
+
+@pytest.mark.scenario("users > Origins of the apps > Android app")
+async def test_the_android_app_signs_in_and_reads_authorized_answers(client: AsyncClient) -> None:
+    await _signs_in_and_reads(client, ANDROID_ORIGIN)
+
+
+async def _signs_in_and_reads(client: AsyncClient, origin: str) -> None:
     admin = await setup_admin(client)
 
     preflight = await client.options("/api/v1/auth/login", headers=_preflight(origin, "POST"))

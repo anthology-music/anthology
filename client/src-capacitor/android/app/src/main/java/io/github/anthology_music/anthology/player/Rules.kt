@@ -1,0 +1,56 @@
+package io.github.anthology_music.anthology.player
+
+import java.net.URI
+
+/**
+ * Why a load failed: `network` (no answer, 502 to 504), `expired` (the address was refused) or
+ * `source`. `status` is the answer's, `transport` says that the request or its body failed.
+ */
+fun failureOf(status: Int?, transport: Boolean): Failure = when {
+    status == 401 || status == 403 -> Failure.EXPIRED
+    status in 502..504 -> Failure.NETWORK
+    status != null -> Failure.SOURCE
+    transport -> Failure.NETWORK
+    else -> Failure.SOURCE
+}
+
+/** Who may control playback: the app itself and the system's controllers. */
+fun admits(own: String, controller: String, trusted: Boolean): Boolean = controller == own || trusted
+
+/** Whether `url` lies on the server: the player and its covers go nowhere else. */
+fun isOfServer(url: String, server: String?): Boolean {
+    val wanted = server?.let(::originOf) ?: return false
+    return originOf(url) == wanted
+}
+
+private fun originOf(url: String): Triple<String, String, Int>? {
+    val uri = runCatching { URI(url) }.getOrNull() ?: return null
+    val scheme = uri.scheme?.lowercase() ?: return null
+    val host = uri.host?.lowercase() ?: return null
+    val default = when (scheme) {
+        "http" -> 80
+        "https" -> 443
+        else -> return null
+    }
+    if (uri.userInfo != null) return null
+    return Triple(scheme, host, if (uri.port == -1) default else uri.port)
+}
+
+/** The decoder that each original format needs; WAV is read without one. */
+private val DECODERS = mapOf(
+    "aac" to "audio/mp4a-latm",
+    "alac" to "audio/alac",
+    "flac" to "audio/flac",
+    "mp3" to "audio/mpeg",
+    "opus" to "audio/opus",
+    "vorbis" to "audio/vorbis",
+)
+
+/**
+ * The formats of the server that this device plays, from the types of its audio decoders. AIFF is
+ * never named: the media library has no reader for its container.
+ */
+fun playableFormats(decoders: Set<String>): List<String> {
+    val types = decoders.map { it.lowercase() }.toSet()
+    return (DECODERS.filterValues { it in types }.keys + "wav").sorted()
+}

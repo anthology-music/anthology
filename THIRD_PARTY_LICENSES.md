@@ -88,6 +88,7 @@ Production dependencies of the client in `pnpm-lock.yaml` (generated).
 | `@babel/parser` | 8.0.7 | MIT | <https://babel.dev/docs/en/next/babel-parser> |
 | `@babel/types` | 7.29.20 | MIT | <https://babel.dev/docs/en/next/babel-types> |
 | `@babel/types` | 8.0.6 | MIT | <https://babel.dev/docs/en/next/babel-types> |
+| `@capacitor/core` | 9.2.1 | MIT | <https://capacitorjs.com> |
 | `@fontsource/ubuntu` | 5.3.1 | UFL-1.0 | <https://fontsource.org/fonts/ubuntu> |
 | `@fontsource/ubuntu-mono` | 5.3.1 | UFL-1.0 | <https://fontsource.org/fonts/ubuntu-mono> |
 | `@intlify/core-base` | 11.5.2 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/core-base#readme> |
@@ -158,6 +159,7 @@ Production dependencies of the client in `pnpm-lock.yaml` (generated).
 | `scule` | 1.3.0 | MIT | <https://github.com/unjs/scule#readme> |
 | `source-map-js` | 1.3.0 | BSD-3-Clause | <https://github.com/7rulnik/source-map-js> |
 | `tinyglobby` | 0.2.17 | MIT | <https://superchupu.dev/tinyglobby> |
+| `tslib` | 2.8.1 | 0BSD | <https://www.typescriptlang.org/> |
 | `ufo` | 1.6.4 | MIT | <https://github.com/unjs/ufo#readme> |
 | `unplugin` | 3.8.0 | MIT | <https://unplugin.unjs.io> |
 | `unplugin-utils` | 0.3.2 | MIT | <https://github.com/sxzz/unplugin-utils#readme> |

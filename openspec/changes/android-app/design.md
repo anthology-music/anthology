@@ -80,7 +80,7 @@ The app targets API 37 and declares `ACCESS_LOCAL_NETWORK`. It asks only when it
 | `seekable`, with an event | whether the bar offers seeking; the HTML element is always seekable, as today |
 | event `advanced` | the player has gone on to the prepared entry by itself; names both entries and the end position |
 | `failure` (at `error`) | `network`, `expired` or `source` |
-| `reason` (at `pause`) | `interrupted` (call, another app's sound), `unplugged`, `focus_lost` or none |
+| `reason` (at `pause` and `play`) | `interrupted` (call, another app's sound), `unplugged`, `focus_lost`, `user` (the system's controls; for a pause also the ten minutes without a network) or none (the interface asked for it, or a track ended) |
 
 Creating an `AudioLike` touches nothing native (`playableFormats()` creates one too). The bridge is asynchronous and `canPlayType` is not, so the formats the device decodes are read once in `loadPlatform()`; ALAC and AIFF are named only if the device has a decoder.
 
@@ -109,7 +109,7 @@ The description comes with the state: `PlayQueueStateRow` gets the additional fi
 
 **Commands from outside** (notification, headphones). Play, pause and seeking act natively, and the store learns of it by its events. Next and previous go to the store with an ID; if it does not answer within two seconds, the player goes on to the prepared entry and withdraws the command. Both start from the same entry, so a skip that was sent already does no harm. If the web view is paused, it is woken first: resuming after a long pause may need a new address.
 
-**Intent.** An interruption ends by itself and changes nothing about what the user wants. Unplugged headphones and a lasting loss of the audio focus count as a pause by the user.
+**Intent.** An interruption ends by itself and changes nothing about what the user wants. Unplugged headphones and a lasting loss of the audio focus count as a pause by the user. So do `pause` with the reason `user`, from the system's controls or after ten minutes without a network; `play` with it sets the intent. A `pause` or `play` without a reason changes nothing: the store caused it itself, or a track ended.
 
 **Failures while streaming.** A phone loses its network all the time, and this change has no offline content that could take over (`support` is null). Today the store would mark the track as missing and go through the queue. New, also for the web client where the element says so:
 

@@ -1,0 +1,348 @@
+package io.github.anthology_music.anthology.player
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.mp4.FragmentedMp4Extractor
+import java.io.IOException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
+import okhttp3.Request
+
+/** ExoPlayer behind the core. Everything but loading happens on the main thread. */
+@OptIn(UnstableApi::class)
+class ExoEngine(private val context: Context) : Engine {
+    lateinit var core: PlayerCore
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val background = Executors.newSingleThreadScheduledExecutor()
+
+    // No redirects: a signed address goes to the stored server and nowhere else.
+    private val client = OkHttpClient.Builder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .connectTimeout(TIMEOUT_S, TimeUnit.SECONDS)
+        .readTimeout(TIMEOUT_S, TimeUnit.SECONDS)
+        .build()
+    private val streams = Streams(client)
+
+    private var current: Item? = null
+    private var next: Item? = null
+
+    /** The current file was not finished when it was opened; its loader cannot seek. */
+    private var unfinished = false
+    private var reloadToSeek = false
+
+    private val endedLock = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
+        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "anthology:between-tracks")
+        .apply { setReferenceCounted(false) }
+
+    val player: ExoPlayer = build()
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            val state = player.playbackState
+            if (current != null && (state == Player.STATE_READY || state == Player.STATE_BUFFERING)) {
+                if (player.playWhenReady) core.onTick(duration())
+                handler.postDelayed(this, TICK_MS)
+            }
+        }
+    }
+
+    private fun build(): ExoPlayer {
+        val http = OkHttpDataSource.Factory(client)
+        val source = DataSource.Factory {
+            StreamSource(http.createDataSource(), streams) { url, open -> handler.post { opened(url, open) } }
+        }
+        // The server's transcodes are fragmented MP4 whose index is the `mfra` box at their end.
+        val extractors = DefaultExtractorsFactory()
+            .setConstantBitrateSeekingEnabled(true)
+            .setFragmentedMp4ExtractorFlags(FragmentedMp4Extractor.FLAG_READ_MFRA_FOR_SEEK_MAP)
+        val retry = object : DefaultLoadErrorHandlingPolicy() {
+            override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
+                if (classify(loadErrorInfo.exception) == Failure.NETWORK) {
+                    minOf(loadErrorInfo.errorCount * RETRY_STEP_MS, RETRY_MAX_MS)
+                } else {
+                    C.TIME_UNSET
+                }
+
+            override fun getMinimumLoadableRetryCount(dataType: Int): Int = Int.MAX_VALUE
+        }
+        val player = ExoPlayer.Builder(context)
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(source, extractors).setLoadErrorHandlingPolicy(retry),
+            )
+            .setLoadControl(
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(BUFFER_MS, BUFFER_MS, START_MS, RESTART_MS)
+                    .setTargetBufferBytes(BUFFER_BYTES)
+                    .setPrioritizeTimeOverSizeThresholds(false)
+                    .build(),
+            )
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                true,
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            // Longer than the ten minutes of the core, and than a long call.
+            .setStuckBufferingDetectionTimeoutMs(STUCK_BUFFERING_MS)
+            .setStuckSuppressedDetectionTimeoutMs(STUCK_SUPPRESSED_MS)
+            .build()
+        player.addListener(listener())
+        player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onLoadError(
+                eventTime: AnalyticsListener.EventTime,
+                loadEventInfo: LoadEventInfo,
+                mediaLoadData: MediaLoadData,
+                error: IOException,
+                wasCanceled: Boolean,
+            ) {
+                if (classify(error) == Failure.NETWORK) core.onNetworkTrouble()
+            }
+        })
+        return player
+    }
+
+    private fun listener() = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            core.onSounding(isPlaying)
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            when (playbackState) {
+                Player.STATE_BUFFERING -> core.onBuffering()
+                Player.STATE_READY -> endedLock.takeIf { it.isHeld }?.release()
+                Player.STATE_ENDED -> {
+                    // Nothing is prepared: stay awake until the interface has gone on.
+                    endedLock.acquire(ENDED_AWAKE_MS)
+                    core.onEnded()
+                }
+                else -> Unit
+            }
+            handler.removeCallbacks(ticker)
+            handler.post(ticker)
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            when (reason) {
+                Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ->
+                    core.onPausedBySystem(PauseReason.UNPLUGGED)
+                Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ->
+                    core.onPausedBySystem(PauseReason.FOCUS_LOST)
+                else -> Unit
+            }
+        }
+
+        override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+            core.onInterrupted(
+                playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS,
+            )
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            val prepared = next ?: return
+            if (newPosition.mediaItemIndex == 0 || newPosition.mediaItem?.mediaId != prepared.entry) return
+            current = prepared
+            next = null
+            unfinished = false
+            reloadToSeek = false
+            core.onAdvanced(oldPosition.positionMs)
+            handler.post { if (player.currentMediaItemIndex > 0) player.removeMediaItems(0, player.currentMediaItemIndex) }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            val cause = error.cause
+            val failed = (cause as? HttpDataSource.HttpDataSourceException)?.dataSpec?.uri?.toString()
+            val prepared = next
+            if (prepared != null && failed == prepared.url && failed != current?.url) {
+                prepareNext(null)
+                core.onNextFailed()
+                player.prepare()
+                return
+            }
+            core.onFailure(classify(cause))
+        }
+    }
+
+    private fun classify(error: Throwable?): Failure = failureOf(
+        (error as? HttpDataSource.InvalidResponseCodeException)?.responseCode,
+        error is HttpDataSource.HttpDataSourceException,
+    )
+
+    /** An address was opened, or is waited for. */
+    private fun opened(url: String, open: Boolean) {
+        core.onNetworkBack()
+        if (url != current?.url) return
+        if (open && !unfinished) {
+            unfinished = true
+            core.onSeekable(false)
+            askAgain(url)
+        }
+    }
+
+    /** Ask until the server has finished the file; then seeking loads it anew. */
+    private fun askAgain(url: String) {
+        background.schedule({
+            val finished = runCatching { streams.isFinished(url) }.getOrDefault(false)
+            handler.post {
+                if (url != current?.url || !unfinished) return@post
+                if (finished) {
+                    unfinished = false
+                    reloadToSeek = true
+                    core.onSeekable(true)
+                } else {
+                    askAgain(url)
+                }
+            }
+        }, ASK_AGAIN_MS, TimeUnit.MILLISECONDS)
+    }
+
+    // --- Engine ----------------------------------------------------------------------------
+
+    override val positionMs: Long get() = player.currentPosition.coerceAtLeast(0)
+
+    private fun duration(): Long? = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }
+
+    override fun load(item: Item, positionMs: Long, play: Boolean) {
+        current = item
+        next = null
+        unfinished = false
+        reloadToSeek = false
+        // An unfinished file starts at its beginning only.
+        if (positionMs > 0) streams.requireFinished(item.url)
+        player.setMediaItem(mediaItem(item), positionMs)
+        player.playWhenReady = play
+        player.prepare()
+        showCover(item)
+    }
+
+    override fun prepareNext(item: Item?) {
+        next = item
+        val after = player.currentMediaItemIndex + 1
+        if (player.mediaItemCount > after) player.removeMediaItems(after, player.mediaItemCount)
+        if (item != null) {
+            player.addMediaItem(mediaItem(item))
+            showCover(item)
+        }
+    }
+
+    override fun play() {
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        player.play()
+    }
+
+    override fun pause() {
+        player.pause()
+    }
+
+    override fun seekTo(positionMs: Long) {
+        if (unfinished) return
+        if (reloadToSeek) reload(positionMs) else player.seekTo(positionMs)
+    }
+
+    override fun skipToNext() {
+        player.seekToNextMediaItem()
+    }
+
+    override fun reload(positionMs: Long) {
+        val item = current ?: return
+        if (positionMs > 0) streams.requireFinished(item.url)
+        reloadToSeek = false
+        val items = listOfNotNull(mediaItem(item), next?.let(::mediaItem))
+        player.setMediaItems(items, 0, positionMs)
+        player.prepare()
+        showCover(item)
+    }
+
+    override fun stop() {
+        current = null
+        next = null
+        unfinished = false
+        handler.removeCallbacks(ticker)
+        endedLock.takeIf { it.isHeld }?.release()
+        player.stop()
+        player.clearMediaItems()
+        player.playWhenReady = false
+    }
+
+    fun setVolume(volume: Float) {
+        player.volume = volume
+    }
+
+    private fun mediaItem(item: Item, cover: ByteArray? = null): MediaItem = MediaItem.Builder()
+        .setMediaId(item.entry)
+        .setUri(item.url)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(item.track.title)
+                .setArtist(item.track.artist)
+                .setAlbumTitle(item.track.album)
+                .apply { if (cover != null) setArtworkData(cover, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
+                .build(),
+        )
+        .build()
+
+    /** The cover as data: an address would hand other apps a signed one. */
+    private fun showCover(item: Item) {
+        val url = item.track.coverUrl ?: return
+        background.execute {
+            val bytes = runCatching {
+                client.newCall(Request.Builder().url(url).build()).execute().use { answer ->
+                    answer.body?.takeIf { answer.isSuccessful && it.contentLength() <= COVER_BYTES }?.bytes()
+                }
+            }.getOrNull() ?: return@execute
+            handler.post {
+                val index = (0 until player.mediaItemCount).firstOrNull {
+                    player.getMediaItemAt(it).mediaId == item.entry
+                } ?: return@post
+                if (item == current || item == next) player.replaceMediaItem(index, mediaItem(item, bytes))
+            }
+        }
+    }
+
+    private companion object {
+        const val TICK_MS = 500L
+        const val TIMEOUT_S = 8L
+        const val RETRY_STEP_MS = 1_000L
+        const val RETRY_MAX_MS = 5_000L
+        const val BUFFER_MS = 5 * 60_000
+        const val BUFFER_BYTES = 32 * 1024 * 1024
+        const val START_MS = 1_000
+        const val RESTART_MS = 2_000
+        const val STUCK_BUFFERING_MS = 15 * 60_000
+        const val STUCK_SUPPRESSED_MS = 24 * 60 * 60_000
+        const val ENDED_AWAKE_MS = 30_000L
+        const val ASK_AGAIN_MS = 3_000L
+        const val COVER_BYTES = 4L * 1024 * 1024
+    }
+}

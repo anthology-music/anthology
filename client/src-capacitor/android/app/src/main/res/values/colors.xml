@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- color-sidebar, color-bg and color-accent of docs/design/tokens.css. -->
+<resources>
+    <color name="launcher_background">#14171A</color>
+    <color name="background">#0F1113</color>
+    <color name="accent">#5EC2D6</color>
+</resources>
