@@ -3,7 +3,7 @@
 ## Context
 
 - The client asks `client/src/platform/` for abilities (ADR 0025); features never ask for the platform.
-- The play queue lives on the server; `features/playback/store.ts` follows `playback.state`, loads the current entry into an `AudioLike` and sends every skip over REST. The signed addresses live for an hour.
+- The play queue lives on the server; in browser and desktop app `features/playback/store.ts` follows `playback.state`, loads the current entry into an `AudioLike` and sends every skip over REST. The signed addresses live for an hour.
 - Packages are signed with the project's minisign key and offered by the server (ADR 0026).
 - Facts from the documentation, read on 2026-12-30:
   - Capacitor 9 is the current version: at least Android 8.0 (API 26), target API 37, Node 24 for its CLI. Quasar supports it.
@@ -14,7 +14,7 @@
 
 ## Goals / Non-Goals
 
-**Goals:** music that plays for hours with the screen off; the same interface and rules as on the desktop; a native layer as thin as there; a base on which `android-offline` only adds files.
+**Goals:** music that plays for hours with the screen off; the same interface and rules as on the desktop; a native layer that does alone what has to work with the screen off, and nothing more; a base on which `android-offline` adds a second source of the queue and the files.
 
 **Non-Goals:** see proposal.md.
 
@@ -23,6 +23,7 @@
 - Offline content follows as a change of its own (`android-offline`).
 - The app is distributed through the user's server and GitHub first; Google Play comes later.
 - Swiping the app away stops the music; after a gap in the network it goes on by itself for up to ten minutes; the volume slider is hidden on the phone.
+- After the proof had failed on Android 17: the player asks the server for the next track itself. Its access lives for 24 hours without contact, after which the app has to be opened once. Plays during a gap in the network stand in the history with the time of the return, for now. Offline music is to fit into the same queue later.
 - The Android SDK's license is accepted on the maintainer's behalf in a local container and in the project's checks on GitHub, which download the SDK on every run. The SDK is not passed on.
 
 Still open: the registration as a developer with Google (needed before the first release with the app) and the package name (provisional until then).
@@ -69,70 +70,100 @@ The app targets API 37 and declares `ACCESS_LOCAL_NETWORK`. It asks only when it
 
 `<audio>` in a web view has no media session of the app, is silenced by Android 17 without a service, and waits for JavaScript at every change of track. The app plays with ExoPlayer in a `MediaSessionService`: foreground service `mediaPlayback`, notification, lock screen, headphone buttons, audio focus, pause when headphones are unplugged, wake locks for processor and Wi-Fi while playing.
 
-**The queue stays where it is.** The store keeps deciding what plays; the native player is a second `AudioLike`, chosen by the platform through `setAudioFactory`. `AudioLike` gets optional members that the HTML element does not have:
+**Why the player follows the queue itself.** The first version of this decision left the queue to the store, as in browser and desktop app, and gave the player one prepared entry. The proof refuted it on 2026-12-30: on API 37.2 (web view 149) the web view runs no JavaScript about a minute after the screen is off, neither timers nor events of the player; three of six tracks were counted. On API 35 (web view 124) everything passed. Nothing that has to happen with the screen off may therefore need the interface. Rejected:
+
+- *Keeping the web view awake* (reporting its window as visible): overrides undocumented behavior of a component that is updated apart from Android, and keeps a renderer busy all night.
+- *Handing over several entries ahead:* their addresses live for an hour, by the rule for signed addresses; asking for them starts a transcode each; the server's queue and the plays would lag behind.
+- *The player with the tokens of the session:* the refresh token may be used once, so two parts would have to share it across the bridge, and the player would hold all rights of the user.
+
+**Who does what.**
+
+| Part | Responsible for |
+|---|---|
+| Server | the order, the current entry, the counting |
+| Player (Kotlin) | its own queue once it plays: loading, preparing the next entry, going on, next and previous, new addresses, entries that cannot be played, reports, the ten minutes |
+| Interface | starting a queue, choosing, moving and removing entries, choosing a zone; it sends these over REST and then calls `sync`. It shows what the player says |
+
+There is no switch between an interface that is awake and one that sleeps: the way used all night is the one used all day. For its own queue the interface sends no skip, no report and asks for no address; it is a remote control, as it is for a zone already.
+
+**Where the next entry comes from** is exchangeable inside the player (`QueueSource`: report where I am, get the current and the next entry). This change builds the one that asks the server. `android-offline` adds one that reads the stored list and files, so that streamed and stored tracks can stand in the same queue and the change between them needs no interface either.
+
+**One endpoint for the player:** `POST /playback/progress`.
+
+- Request: `{entry_id, by, position_ms, playing, addresses}`. `by` is 1 or -1 for a skip, 0 for a report. `entry_id` is the entry the player is at. It is null only with `by` 0 and means "what is current?": nothing is changed or counted. Null with `by` 1 or -1 is refused (422) and never reaches `service.skip`, for which a missing entry means "no guard". `addresses` is a list of `current` and `next` and refers to the entries of the answer; without it no transcode starts. Going on asks for `next` only. If the answer then names an entry the player has to load, it asks again with `entry_id` null and both.
+- Answer: `{current, next, position_ms, zone, ticket}`. An entry has its ID, description (title, artist, album, duration, image) and, if asked for, its address; the address is null if the entry cannot be delivered. Addresses are paths below the stored server and carry the seconds they are valid (`expires_in`), measured with the phone's running clock, so a wrong time does no harm. The image is an address as well, signed for images only. `position_ms` is the server's position of `current` after the request, 0 after a skip that was carried out. The player uses it only when it loads an entry it does not hold.
+- Under the queue's lock: if `entry_id` is not the current entry, nothing is changed and nothing counted; the answer names what is current. `by` 1 and -1 are `service.skip` with `from_entry_id`, `by` 0 is `set_state` behind the same guard. A repeated or late request is therefore harmless.
+- It reads the chosen zone with `users.output_zone(lock=True)` and then the device's own queue, in the order of `select_output` and `takeover`.
+- It acts only on the device's own queue, never on the one of a zone. If the device controls a zone, it changes nothing and says so (`zone`); the player then ends.
+- Choosing and delivering lies in `playback/service.py` and `delivery.py`, shared with `/playback/urls`; the route only translates.
+
+**Player ticket.** The endpoint accepts nothing but a ticket in the header `Anthology-Player-Ticket`: a signature with the media key over the fixed path of the endpoint, bound to user and device, as image addresses are signed for a prefix. It lives for 24 hours, but not longer than the overlap of the media keys; `POST /playback/player-ticket` (normal sign-in) issues the first one and every answer of the endpoint a new one. Every use checks the session cache, so signing out, removing the device and blocking the user take effect as they do for media addresses. It opens no other endpoint, and no media or image address opens this one. The player keeps it in memory only. After 24 hours without the server the interface has to be opened once.
+
+**Rules of the player.**
+
+- One request at a time, in order. A change of track that has happened is kept as `{from, end position, to}` (`to` is null if nothing was prepared) and its skip is repeated until it is answered. While changes are unanswered, an answer that names the entry the first one led to only confirms it, and the next one is sent. If it names an entry a later one led to, all up to there are confirmed. If it names any other entry, the queue was changed: the list is dropped and that entry is loaded. Without unanswered changes, an entry other than the one the player holds is loaded. No current entry: the player ends.
+- The player goes on to the prepared entry by itself at the end of a track and at "next", without a network too, then sends the skip and prepares the entry after. Without a network it therefore gets as far as the end of the prepared entry.
+- "Previous" within the first three seconds, and "next" while nothing is prepared, are sent once and wait eight seconds. Without an answer, "previous" goes to the start of the track and "next" changes nothing; if only the answer was lost, the next report brings the player to the right entry. "Previous" later in the track goes to its start.
+- An entry without address or with a failure `source`: if the user wants sound, the player sends `by` 1 from it, with position 0 if it never sounded, else with the position reached. `playing` is always the user's wish. The first attempt follows at once, further ones after 1 s, doubling up to 30 s. If the user does not want sound, it stays there, marked as missing.
+- End of the queue: the answer to `by` 1 names the entry it was sent from. The player pauses, goes to the start of that entry, and the wish for sound ends. This also holds if the last entry cannot be played.
+- `expired` (401, 403 of an address): ask once for a new address and go on at the same position; a second refusal counts as `source`. An address that expires before the current track ends is replaced before; play after a long pause asks for a new one first.
+- `source` after a lost connection: the file is loaded anew once before it counts as broken; a load that was cut off can make a sound file look broken.
+- `network` (no answer, 502 to 504): nothing is marked. The player plays what it has buffered (up to 5 minutes and 32 MB) and tries again by itself. For up to ten minutes after the sound stopped it stays in its loading state, so that the service stays in the foreground, with a wake lock of its own while nothing plays, and goes on when the network returns. Then it is paused at this position.
+- A refused ticket (401): the prepared entry is dropped, the current track plays as far as it is loaded, then the player pauses and the wish for sound ends. A new ticket does not start the music by itself.
+- Reports: every 60 seconds while playing, at pause and play, before and after seeking, at `hold`, before `clear` when signing out, and when the app is swiped away (waiting for the answer for at most two seconds). A waiting report is replaced only by one for the same entry whose position is not smaller, because the server counts a play by the furthest position reported.
+
+**What the interface gets.** A small player of its own instead of an `AudioLike`, given by the platform (`platform().player`, null elsewhere). Decisions of the store about its own `<audio>` stay for browser and desktop app.
 
 | Member | Use |
 |---|---|
-| `describe(track)` | title, artist, album and cover for the notification |
-| `prepareNext(item \| null)` | the next entry: its ID, address and description |
-| `goOn(to)` | go to the prepared entry now, if it is `to`; playing or paused stays, and `advanced` reports it |
-| `clear()` | end playback, prepared entry, notification and stored addresses |
-| `snapshot()` | what the native player holds, for an interface that starts anew: server, account, entry, position, whether the user wants sound, and changes of track (`from`, `to`, end position) that the store has not acknowledged |
-| `seekable`, with an event | whether the bar offers seeking; the HTML element is always seekable, as today |
-| event `advanced` | the player has gone on to the prepared entry by itself; names both entries and the end position |
-| `failure` (at `error`) | `network`, `expired` or `source` |
-| `reason` (at `pause` and `play`) | `interrupted` (call, another app's sound), `unplugged`, `focus_lost`, `user` (the system's controls; for a pause also the ten minutes without a network) or none (the interface asked for it, or a track ended) |
+| `start(server, account, ticket)` | who the player plays for; another server or account ends what plays, the same ones only replace the ticket |
+| `hold()`, `release()` | before the interface changes what is current, see below |
+| `sync(play)` | the queue was changed: ask the server and follow |
+| `play`, `pause`, `seek`, `next`, `previous` | as from the lock screen |
+| `clear()` | end playback, notification, addresses and ticket: signing out, another server, a zone |
+| `snapshot()` | entry with description, ID of the next entry from the last answer (also if it cannot be delivered), position, whether the user wants sound, waiting, `seekable`, missing entries, whether a ticket is there and was accepted |
+| event `change` | the snapshot has changed; the position is sent only while the app is visible |
 
-Creating an `AudioLike` touches nothing native (`playableFormats()` creates one too). The bridge is asynchronous and `canPlayType` is not, so the formats the device decodes are read once in `loadPlatform()`; ALAC and AIFF are named only if the device has a decoder.
+- `hold()` sends a last report, waits until nothing is unanswered, and from then on the player sends nothing until `sync` or `release()`, for ten seconds at most. It fails if there is no answer within ten seconds; the interface then says that the server cannot be reached and changes nothing. The interface calls it before starting a queue, choosing an entry and choosing a zone or this device, and `release()` if its request failed. Without it a skip could move on from an entry that the user has just chosen again.
+- `sync(true)`, after starting or choosing: changes of track made since `hold()` are dropped (that may cost one play in a moment), the player asks with `entry_id` null, takes over the current entry and plays. If it already holds that entry, it does not load it again.
+- `sync(false)`, after adding, moving or removing, without `hold()`: unanswered changes are sent first, then a report. Playing or paused stays.
+- A pause pressed meanwhile wins over an unanswered `sync(true)`. An answer to a request sent before `sync` is not used to load anything.
+- If the player holds nothing, `play` is `sync(true)`; `next`, `previous` and `seek` load the current entry paused first (`sync(false)`) and then act. Showing the queue alone loads nothing and starts no transcode.
+- While the player holds an entry, the interface shows the snapshot; rows of `playback.state` never start a load. A row leads to `sync(false)` only if the player holds an entry, the row names no zone, its current or next ID differs from the snapshot, and this pair has not already led to one.
+- The interface brings a ticket at its start and whenever the snapshot says that the player has none or that it was refused.
+- On becoming visible and after a new start the interface reads the snapshot first. A new start while the player plays for the same server and account takes it over; `clear()` follows only once it is known that nobody or another account is signed in, or that the server is another one. If the player holds nothing, the queue is shown paused, as today.
+- The formats the device decodes are read once in `loadPlatform()`; ALAC and AIFF are named only if the device has a decoder.
 
-**Change of track.** The player goes on by itself; the interface has the length of a whole track to follow. `loaded` then runs ahead of the server, which it never does today, and a relative skip that arrives twice or late would move the queue too far. `POST /playback/skip` therefore gets the optional field `from_entry_id`: under the queue's lock, if the current entry is another one, the server changes and counts nothing and answers with the current entry. The store sends it with every skip of its own queue (`advanced`, `ended`, next, previous), so that a skip may be repeated when its answer got lost, and each play is counted once. Only the Android app repeats skips, because its servers always know the field; web client and desktop app send it but repeat nothing, as today. (Two absolute reports instead would count twice: `set_state` forgets the counted play when the entry changes.)
+**Skips of the other clients.** `POST /playback/skip` has the optional field `from_entry_id`. Web client and desktop app send the entry with every skip of their own queue and repeat nothing, as today.
 
-On `advanced` the store sends the skip with the position at which the last entry ended and holds `pendingAdvance {from, to, endPosition}` until the answer arrives:
+**Intent.** An interruption (call, another app's sound) ends by itself and changes nothing about what the user wants. Unplugged headphones and a lasting loss of the audio focus count as a pause by the user, and so does the end of the ten minutes.
 
-- Rows of `playback.state` that name `from` are ignored, except those that name a zone; other reports wait.
-- If the answer names another entry than `to`, the queue was changed, and that entry is loaded.
-- A waiting command whose `from` has been left already is dropped.
-- Choosing a zone, starting a queue and choosing an entry wait for it first; otherwise the old entry would be handed over.
+**Failures in browser and desktop app.** A lost network no longer marks tracks there either. The HTML element tells only a little: its error counts as `network` if its code is `MEDIA_ERR_NETWORK` or the live connection is not open, otherwise as `source`. The entry then stays, and playback goes on with "play"; the browser does not start it by itself. With offline content the desktop app keeps its own rules. The element does not report a refusal, so the store looks at the stored expiry before it resumes, which repairs today's failure after a long pause.
 
-The interval of the reports, which slows down on a hidden page, is checked at `timeupdate` too.
-
-**What is prepared.** One entry, renewed when the next one changes:
-
-| State | Rule |
-|---|---|
-| no next entry, or one without address or playable format | nothing is prepared |
-| own queue of the app (`local`), `awaited` or `finishing` | nothing; `ended` takes today's path |
-| the prepared address expires before the current track ends | prepared again before |
-| next track shorter than the store's reaction | `ended` leads to `step(1)` as today |
-| a zone is chosen, sign-out, change of the server | `clear()`, after `leave()` has read the position |
-
-The description comes with the state: `PlayQueueStateRow` gets the additional field `next` (a track row or null). An older server does not send it; then nothing is prepared.
-
-**Commands from outside** (notification, headphones). Play, pause and seeking act natively, and the store learns of it by its events. Next and previous go to the store with an ID; if it does not answer within two seconds, the player withdraws the command. An unanswered "next" then goes on to the prepared entry, if there is one; both start from the same entry, so a skip that was sent already does no harm. An unanswered "previous" changes nothing: the player does not hold the entry before. While the next entry is prepared, every "next" on this device takes `goOn` instead: it works without a network, and its skip goes the way of `advanced`. If the web view is paused, it is woken first: resuming after a long pause may need a new address.
-
-**Intent.** An interruption ends by itself and changes nothing about what the user wants. Unplugged headphones and a lasting loss of the audio focus count as a pause by the user. So do `pause` with the reason `user`, from the system's controls or after ten minutes without a network; `play` with it sets the intent. A `pause` or `play` without a reason changes nothing: the store caused it itself, or a track ended.
-
-**Failures while streaming.** A phone loses its network all the time, and this change has no offline content that could take over (`support` is null). Today the store would mark the track as missing and go through the queue. New, also for the web client where the element says so:
-
-- `source` (also 404): the entry is marked and playback goes on to the next one, as today.
-- `network` (no answer, 502 to 504): nothing is marked. The player plays what it has buffered (up to 5 minutes and 32 MB) and tries again by itself; the store keeps entry, position and intent. For up to ten minutes after the sound stopped the player stays in its loading state, so that the service stays in the foreground, and goes on when the network returns. Then it is paused at this position, and the intent ends. Requests of the store without an answer are repeated when the live connection is open again; after the ten minutes they no longer start music.
-- The HTML element tells only a little: its error counts as `network` if its code is `MEDIA_ERR_NETWORK` or the live connection is not open, otherwise as `source`. The entry then stays, and playback goes on with "play"; the browser does not start it by itself. With offline content the desktop app keeps its own rules.
-- `expired` (401, 403): the store drops the cached address, asks once for a new one and goes on at the same position; a second refusal counts as `source`. A wrong clock of the device therefore does no harm.
-- The HTML element does not report a refusal. In browser and desktop app the store looks at the stored expiry before it resumes, which repairs today's failure after a long pause.
-
-**Files of the server.** Transcodes are fragmented MP4 with an index of their fragments at the end (`mfra`), and one that is still being written is streamed without a length. The proof covers FLAC, MP3, plain M4A, a finished transcode and one still being written. The duration comes from the track when the player knows none. The proof showed that ExoPlayer seeks in a transcode as FFmpeg writes it, but not in its tagged copy: the tagger enlarges the front of the file, and every entry of the index then points beside its fragment. The component that moves the bytes keeps the file consistent, so the tagger corrects the index right after writing the tags, before its own check and the rename, in both ways of writing. Each entry is mapped from the old fragment to the new one by its order; an index that is damaged already stays as it is and does not make the write fail. Copies made before are written anew: a migration marks the tagged copies of transcodes as stale, the transcodes stay. (Rejected: rewriting the file on the server, an extra pass that leaves the tagger's fault.) A transcode that is still being written is not `seekable`; the native player recognises it by the answer (no length, no ranges). If it has to start at a position, for example after the cache was emptied, the player shows loading and asks again until the file is finished. When the current one is finished, the player learns it by asking again and becomes `seekable`.
+**Files of the server.** Transcodes are fragmented MP4 with an index of their fragments at the end (`mfra`), and one that is still being written is streamed without a length. The proof covers FLAC, MP3, plain M4A, a finished transcode and one still being written. The duration comes from the track when the player knows none. The proof showed that ExoPlayer seeks in a transcode as FFmpeg writes it, but not in its tagged copy: the tagger enlarges the front of the file, and every entry of the index then points beside its fragment. The component that moves the bytes keeps the file consistent, so the tagger corrects the index right after writing the tags, before its own check and the rename, in both ways of writing. Each entry is mapped from the old fragment to the new one by its order; an index that is damaged already stays as it is and does not make the write fail. Copies made before are written anew: a migration marks the tagged copies of transcodes as stale, the transcodes stay. (Rejected: rewriting the file on the server, an extra pass that leaves the tagger's fault.) A transcode that is still being written is not `seekable`; the player recognises it by the answer (no length, no ranges). If it has to start at a position, for example after the cache was emptied, the player shows loading and asks again until the file is finished. When the current one is finished, the player learns it by asking again and becomes `seekable`.
 
 **Volume** belongs to the device's keys: the platform says so and the interface hides its slider for playback on the phone. The volume of a zone stays.
 
 **Zone:** while the phone controls a zone, it plays nothing and shows no notification.
 
-**Closing:** Back at the first page sends the app to the background. Swiping the app away from the recent apps ends playback, service and notification, because the interface and with it the queue end there. The position is the one last reported. The same holds when Android ends the whole process; playback is not resumed from the notification afterwards.
+**Closing:** Back at the first page sends the app to the background. Swiping the app away from the recent apps ends playback, service and notification, after the last report. When Android ends the whole process, the position is the one last reported, changes of track that were not sent are lost, and playback is not resumed from the notification.
 
-**The interface is lost.** Android may end the web view's process to free memory. The player keeps playing what it has, and `onRenderProcessGone` loads the interface anew. Before `start()` subscribes, the store reads `snapshot()`. The store takes over entry, position and intent (the wish for sound also counts during a call or without a network) and always sends the skips that were not acknowledged; without the wish, it shows the entry the player holds, paused. `clear()` follows only once it is known that nobody or another account is signed in, or that the server is another one; while the server cannot be reached, the music goes on. If the player holds nothing, or plays for another account or server, a fresh start shows the queue paused, as today. While the user wants sound, the renderer keeps the priority of the app (`setRendererPriorityPolicy`) and the web view is not paused.
+**The interface is lost.** Android may end the web view's process to free memory. The player goes on without it; `onRenderProcessGone` keeps the app alive, and the interface is loaded anew when the app is visible again.
 
-**Proof first** (pull request 1): whether the web view reacts to the player's events with the screen off and the device idle is the one thing the documentation does not say. The proof plays a queue in the emulator with the screen off, in forced idle mode (`dumpsys deviceidle force-idle`), with the renderer killed and with the network cut and returned, and requires that every track plays, that the server's queue follows and that each play is counted exactly once, also when answers get lost. If it fails, the design is revised (a native queue) before anything is built on it.
+**Proof** (pull request 1), on API 37.2 and 35. The renderer is stopped for certain (`kill -STOP`) so that both show the same thing, and continued at the end; one run on 37.2 lets it stop by itself. While it is stopped:
 
-**In the background without music** (the user wants no sound here: `player.wanted`; a call or a lost network does not count) the live connection is closed after a minute, its automatic start is held back, and the timer that renews the session stops. On return the session is renewed first, then the connection opens and the subscriptions catch up by their deltas. A renewal that is under way when the app goes to the background holds a short wake lock until the new token is stored: otherwise the next start would use the old one and the server would sign the device out.
+1. a queue goes on for at least ten changes of track; the server's queue follows and each play is counted once;
+2. addresses and access tokens expire several times (the lifetime of addresses becomes the existing, so far unused setting `media_url_client_ttl_seconds`, limited to 1 to 3600 and used for `/playback/urls`, `/playback/progress` and `offline` alike);
+3. forced idle mode (`dumpsys deviceidle force-idle`); a network lost at a change of track until after the end of the next one: the music stops there, goes on when the network is back, and both plays are counted; one lost for more than ten minutes ends paused (the limit is shortened in the proof build);
+4. answers of every kind of request get lost;
+5. next, previous and pause from the media session, also play after the address has expired;
+6. an entry in the middle that cannot be delivered, the next entry removed, the current entry removed from the queue (its successor plays), the current track deleted from the library (the player ends);
+7. signing out from another device ends the music at the latest with the track that plays or, if it was already loaded, the one after it;
+8. the renderer is killed, and the interface shows the right track on return.
+
+After the renderer continues: right track and position, no audible restart, no step back on the server, no extra play, still signed in. Every format and transcode with seeking and resuming, as before.
+
+**In the background without music** (the user wants no sound here; a call or a lost network does not count) the live connection is closed after a minute, its automatic start is held back, and the timer that renews the session stops. On return the session is renewed first, then the connection opens and the subscriptions catch up by their deltas. The web view may be stopped at any moment, also between the answer to a renewal and storing the new token; the next start would then use the old one and the server would sign the device out. The request of the renewal therefore runs in the native part `SignIn`, which stores the new token before it answers the interface, under a short wake lock. `AuthSession` stays its only caller, and callers at the same time share one request.
 
 ### 6. Sign-in
 
@@ -178,7 +209,7 @@ On Android the package `android-apk` comes first and "Connect app" is shown. iPh
 
 ### 11. Tests and CI
 
-- **Vitest:** `platform/android.ts` with a fake bridge; the store with an `AudioLike` that advances, reports reasons and expires; the page "Apps" per system.
+- **Vitest:** `platform/android.ts` with a fake bridge; the store as remote control of a fake player; the page "Apps" per system.
 - **Kotlin:** unit tests on the JVM for the rules (address, link, version code, checks of an update, local addresses), lint with warnings as errors, ktlint.
 - **Installed app:** the tests lie in `client/e2e/android/` like those of the desktop app, so that the traceability tool reads them; `tools/android-check/` holds the container and the start of emulator and server. They drive the web view through its debugging port in a build with the Gradle property `proof`. On the newest API and on the oldest image whose web view is new enough for the client: sign-in over HTTP and HTTPS, the permission granted and refused, an album played, the proof of decision 5, link, update from an older to a newer `.apk`. On API 26 the app starts and names a web view that is too old, or runs if it is updated.
 - The images are those without Google's services, which proves the app does not need them. They are open enough (`userdebug`) to install an authority as a user certificate.
@@ -194,7 +225,9 @@ Nothing changes: the interface is the same client with the same subscriptions; d
 
 ## Risks / Trade-offs
 
-- [The web view does not react with the screen off] → proof first; a native queue would be the revision.
+- [The rules of following a queue exist a second time, in Kotlin] → order and counting stay on the server; the player asks, loads and reports.
+- [A new kind of credential] → one endpoint, one device, revoked with the session; tests that it opens nothing else.
+- [Android ends the process during a gap in the network] → plays that were not sent are lost, as in the browser.
 - [Manufacturers end background apps on their own rules] → the media service is what Android offers; the manual names the battery setting; check by hand on real devices.
 - [The Android key is lost] → installed apps can never be updated; users have to remove the app and install the new one. Backup described, as for the release key.
 - [Google refuses or delays the registration] → installation then needs the "advanced flow"; the web client stays.
@@ -203,7 +236,7 @@ Nothing changes: the interface is the same client with the same subscriptions; d
 
 ## Migration Plan
 
-No migration. Servers have to be updated once for the new origin. Rollback: the package disappears from the list; installed apps stay as they are.
+One migration of data: tagged copies of transcodes are written anew. Servers have to be updated once for the new origin. Rollback: the package disappears from the list; installed apps stay as they are.
 
 ## Pull requests
 

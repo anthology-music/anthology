@@ -23,9 +23,13 @@ visible activity nor a foreground service.
   as a third origin. Plain HTTP servers in the home network stay reachable from there.
 - **Media3 plays, not the web engine:** ExoPlayer in a `MediaSessionService`. This amends ADR 0007
   in that playback differs from the web client behind the player's audio.
-- **The queue stays where it is.** The store keeps deciding what plays; the native player holds one
-  prepared entry and goes on to it by itself. Skips name the entry they leave, so that a repeated
-  skip changes nothing.
+- **The player follows the queue itself.** The queue, its order and the counting of plays stay on the
+  server. The native player reports where it is, learns the current and the next entry and prepares
+  one ahead; the interface is its remote control. Reports and skips name the entry they are about,
+  so that a repeated or late one changes nothing.
+- **The player has an access of its own:** a signed ticket for one endpoint and the queue of its
+  device, renewed by every use, valid for 24 hours and ended with the sign-in. It never holds the
+  tokens of the session.
 - **An update on Android trusts the Android signature** (amends ADR 0026): the app does not check
   the minisign signature again, and may update over plain HTTP. The Android signature covers the
   whole package with a key that only the project has, and Android offers Ed25519 only since
@@ -45,8 +49,15 @@ visible activity nor a foreground service.
   here (media service, credential store, permissions, package installer) is Kotlin in either case,
   and Tauri's file service, tray, updater and credential store do not apply to Android.
 - **The web engine's `<audio>`:** see the context.
-- **A native queue:** the revision if the proof fails; more native code and a second place that
-  decides what plays.
+- **The interface decides what plays,** as in browser and desktop app, with one entry prepared:
+  the first version, refuted by its proof. On API 37.2 with web view 149 the web view runs no
+  JavaScript about a minute after the screen is off, neither timers nor events of the player, and
+  three of six tracks were counted. On API 35 with web view 124 it passed.
+- **Keeping the web view awake:** overrides undocumented behavior of a component that is updated
+  apart from Android, and keeps a renderer busy all night.
+- **Several entries handed over ahead:** their signed addresses live for an hour.
+- **The player with the session's tokens:** a refresh token may be used once, so two parts would
+  share it across the bridge, and the player would hold all rights of the user.
 
 ## What is proven
 

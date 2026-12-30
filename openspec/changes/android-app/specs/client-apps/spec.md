@@ -44,11 +44,27 @@ Where the system requires a permission to reach devices in the local network, th
 - **THEN** the app explains the permission instead of only showing that it reconnects
 
 ### Requirement: Playback in the background
-On Android, music that plays on the device SHALL go on when the screen is off or another app is used, through the whole queue. The system's media controls, the lock screen and the buttons of headphones SHALL show and control it.
+On Android, music that plays on the device SHALL go on when the screen is off or another app is used, through the whole queue, also while the system does not let the interface run. The system's media controls, the lock screen and the buttons of headphones SHALL show and control it.
 
 #### Scenario: Screen off
 - **WHEN** a user starts an album and switches the screen off
 - **THEN** all following tracks play, the server's queue follows and the plays are counted
+
+#### Scenario: Longer than an address is valid
+- **WHEN** music plays with the screen off for longer than the signed addresses are valid
+- **THEN** the following tracks play without the user doing anything
+
+#### Scenario: Next and previous with the screen off
+- **WHEN** the system has stopped the interface and the user presses next or previous on the headphones
+- **THEN** that entry plays and the server's queue follows
+
+#### Scenario: Track that cannot be played with the screen off
+- **WHEN** the next track cannot be delivered while the interface does not run
+- **THEN** the one after it plays
+
+#### Scenario: Track removed with the screen off
+- **WHEN** the next track is removed from the library more than a minute before the current one ends, while the interface does not run
+- **THEN** it is not played and the queue goes on after it
 
 #### Scenario: Lock screen
 - **WHEN** a track plays and the device is locked
