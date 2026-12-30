@@ -108,6 +108,7 @@ class PlayerCore(
     private var sounding = false
     private var outage = false
     private var reloaded = false
+    private var retriedFailure = false
     private var cancelSilence: (() -> Unit)? = null
 
     var seekable = true
@@ -274,6 +275,7 @@ class PlayerCore(
 
     /** A load got no answer and is tried again. */
     fun onNetworkTrouble() {
+        retriedFailure = false
         if (outage || current == null) return
         outage = true
         reloaded = false
@@ -340,6 +342,13 @@ class PlayerCore(
 
     fun onFailure(failure: Failure) {
         sounding = false
+        // A load that got no answer where the player jumped (an index at the end of the file) is
+        // tried again from a wrong place, and what comes then says nothing about the file.
+        if (failure == Failure.SOURCE && current != null && !retriedFailure) {
+            retriedFailure = true
+            engine.reload(engine.positionMs)
+            return
+        }
         stopWaiting()
         emit("error", "failure" to failure.code)
     }
@@ -363,6 +372,7 @@ class PlayerCore(
     }
 
     private fun forgetOutage() {
+        retriedFailure = false
         outage = false
         sounding = false
         stopWaiting()

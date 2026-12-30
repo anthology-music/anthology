@@ -122,7 +122,7 @@ services/        separate containers with their own licenses:
 deploy/          Podman Quadlet files (primary) and compose.yaml (Podman/Docker)
 docs/            concept, architecture, ADRs, design
 manual/          user manual (VitePress, English and German), published on GitHub Pages
-tools/           test data generator, fakes, traceability and desktop checks, scripts
+tools/           test data generator, fakes, traceability, desktop and Android checks, scripts
 ```
 
 ## Commands
@@ -136,6 +136,9 @@ pnpm install && pnpm lint && pnpm test && pnpm build
 
 # desktop app (needs Rust and Tauri's system libraries; see client/AGENTS.md)
 podman build -t anthology-desktop tools/desktop-check   # then the run in tools/desktop-check/linux.sh
+
+# Android app (in a container with the Android SDK, which is never pushed; client/AGENTS.md)
+podman build -t anthology-android tools/android-check   # then the run in tools/android-check/linux.sh
 
 # tagger service (needs ffmpeg for the generated test media)
 cd services/tagger && uv sync && uv run pytest && uv run ruff check . && uv run ruff format --check .

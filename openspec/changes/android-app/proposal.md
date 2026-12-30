@@ -26,11 +26,13 @@ None.
 - `playback`: interrupted networks and expired addresses no longer mark tracks as missing; a repeated skip changes nothing; volume and resuming in the Android app.
 - `offline`: only the desktop app offers offline content for now.
 - `users`: the Android app's origin is accepted.
+- `tagging`: writing tags keeps the index of a fragmented MP4 valid.
 
 ## Impact
 
 - Client: new `client/src-capacitor/` (Kotlin), `platform/android.ts`, a second implementation behind the player's audio, small changes of `features/playback` and `features/client-apps`. The web client contains no new code of third parties.
-- Server: one more origin, one more package ID, the field `next` in the stream `playback.state`, the field `from_entry_id` of `POST /playback/skip`, the media type of the `.apk`. No migration, no new endpoint. If the proof shows that Android cannot seek in transcodes, their files change too.
+- Server: one more origin, one more package ID, the field `next` in the stream `playback.state`, the field `from_entry_id` of `POST /playback/skip`, the media type of the `.apk`. No new endpoint. One data migration: tagged copies of transcodes in the cache are written anew.
+- Tagger: it corrects the index of fragmented MP4 files; its interface stays. Server and tagger are updated together.
 - Release: job for the `.apk`, a second signing key with two more secrets in the environment `release`.
 - CI: workflow `android` with build, lint, native tests and the installed app in an emulator, on standard Linux runners.
 - Dependencies: `@capacitor/core` and Capacitor's Android library (MIT), AndroidX and Media3 (Apache-2.0); no Google Play services.

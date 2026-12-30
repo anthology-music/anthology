@@ -320,7 +320,25 @@ class PlayerCoreTest {
         core.onFailure(Failure.EXPIRED)
         assertEquals("expired", last().second["failure"])
         core.onFailure(Failure.SOURCE)
+        core.onFailure(Failure.SOURCE)
         assertEquals("source", last().second["failure"])
+    }
+
+    @Test
+    fun `loads a file anew before it calls it broken`() {
+        playing()
+        engine.positionMs = 3_000
+        core.onNetworkTrouble()
+        events.clear()
+        core.onFailure(Failure.SOURCE)
+        assertEquals(listOf("reload 3000"), engine.calls)
+        assertEquals(emptyList<Pair<String, Map<String, Any?>>>(), events)
+        core.onFailure(Failure.SOURCE)
+        assertEquals("source", last().second["failure"])
+        // After the network failed again, the next failure may come from that again.
+        core.onNetworkTrouble()
+        core.onFailure(Failure.SOURCE)
+        assertEquals(listOf("reload 3000", "reload 3000"), engine.calls)
     }
 
     // --- ending -----------------------------------------------------------------------------

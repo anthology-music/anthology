@@ -139,7 +139,6 @@ playback > Play queue > Removed track
 playback > Playback on this device > Bitrate setting
 playback > Playback on this device > Playing an album in the browser
 playback > Playback on this device > Seeking
-playback > Player controls > Media key
 playback > Player controls > Previous
 playback > Raumfeld support > Metadata on speakers
 playback > Resume > Reload during playback

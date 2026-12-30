@@ -19,14 +19,17 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { until } from './device';
+import { Proxy } from './proxy';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+/** What the app is given; the server itself listens behind the proxy. */
 const PORT = 8490;
+const SERVER_PORT = 8491;
 const TAGGER_PORT = 8410;
 export const ADMIN = { name: 'Lukas', username: 'lukas', password: 'correct horse battery' };
 /** As the emulator reaches this machine. */
 export const APP_ADDRESS = `10.0.2.2:${PORT}`;
-const loopback = `http://127.0.0.1:${PORT}`;
+const loopback = `http://127.0.0.1:${SERVER_PORT}`;
 
 export interface Track {
   title: string;
@@ -123,6 +126,7 @@ export class Server {
   private server: ChildProcess | undefined;
   private tagger: ChildProcess | undefined;
   private token = '';
+  readonly proxy = new Proxy(SERVER_PORT);
 
   async start(): Promise<void> {
     mkdirSync(join(this.data, 'cache'), { recursive: true });
@@ -144,6 +148,7 @@ exec ffmpeg "$@"
       env: this.environment(venvs, ffmpeg),
       stdio: 'inherit',
     });
+    this.numberEntriesAsPostgresql();
     this.tagger = start(
       [
         'uvicorn',
@@ -172,9 +177,9 @@ exec ffmpeg "$@"
         'anthology.api.app:create_app',
         '--factory',
         '--host',
-        '0.0.0.0',
+        '127.0.0.1',
         '--port',
-        String(PORT),
+        String(SERVER_PORT),
       ],
       join(ROOT, 'server'),
       this.environment(venvs, ffmpeg),
@@ -185,6 +190,30 @@ exec ffmpeg "$@"
       120_000,
     );
     await this.seed();
+    await this.proxy.listen(PORT);
+  }
+
+  /**
+   * SQLite gives the entries of an emptied queue the IDs of the ones before; PostgreSQL, which
+   * installations use, never uses an ID twice. The app relies on that, so the proof's database
+   * has to number the same way.
+   */
+  private numberEntriesAsPostgresql(): void {
+    const database = new DatabaseSync(join(this.data, 'anthology.db'));
+    const schema = database
+      .prepare("select type, sql from sqlite_master where tbl_name = 'play_queue_entries'")
+      .all() as { type: string; sql: string | null }[];
+    const table = schema.find((object) => object.type === 'table')!.sql!;
+    const numbered = table
+      .replace(/\bid INTEGER NOT NULL/, 'id INTEGER PRIMARY KEY AUTOINCREMENT')
+      .replace(/,\s*CONSTRAINT pk_play_queue_entries PRIMARY KEY \(id\)/, '');
+    if (numbered === table) throw new Error(`unexpected table: ${table}`);
+    database.exec('drop table play_queue_entries');
+    database.exec(numbered);
+    for (const object of schema) {
+      if (object.type === 'index' && object.sql) database.exec(object.sql);
+    }
+    database.close();
   }
 
   private environment(venvs: string, ffmpeg: string): NodeJS.ProcessEnv {
@@ -203,6 +232,7 @@ exec ffmpeg "$@"
   }
 
   async stop(): Promise<void> {
+    this.proxy.close();
     await stop(this.server);
     await stop(this.tagger);
     rmSync(this.folder, { recursive: true, force: true });
@@ -292,6 +322,14 @@ exec ffmpeg "$@"
       `select r.title as title from play_history h
          join recordings r on r.id = h.recording_id order by h.id`,
     ).map((row) => row.title);
+  }
+
+  /** Whether the queue of the device that plays says it plays. */
+  playing(): boolean {
+    const found = this.query<{ playing: number }>(
+      'select playing from play_queues order by updated_at desc',
+    )[0];
+    return Boolean(found?.playing);
   }
 
   /** The title of the current entry of the queue of the device that plays. */

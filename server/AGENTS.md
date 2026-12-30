@@ -167,7 +167,7 @@ Adapters (`publishers/adapters/`, interface version 1 in `adapters/base.py`) reg
 
 ## Releases and licenses
 
-`docs/releasing.md` is the checklist. After changing dependencies, regenerate sections 1 and 2 of `THIRD_PARTY_LICENSES.md` with `cd server && uv run python ../tools/licenses/generate.py`; CI (`licenses.yml`) fails on a stale file or a copyleft or unknown license without an entry in `tools/licenses/exceptions.toml`. The server image ships the license texts in `/app/licenses` and its build information in `ANTHOLOGY_BUILD_VERSION` and `ANTHOLOGY_BUILD_COMMIT` (`GET /api/v1/about`). Version tags are checked by `tools/release/release.py check`.
+`docs/releasing.md` is the checklist. After changing dependencies, regenerate sections 1 to 4 of `THIRD_PARTY_LICENSES.md` with `cd server && uv run python ../tools/licenses/generate.py`; CI (`licenses.yml`) fails on a stale file or a copyleft or unknown license without an entry in `tools/licenses/exceptions.toml`. The server image ships the license texts in `/app/licenses` and its build information in `ANTHOLOGY_BUILD_VERSION` and `ANTHOLOGY_BUILD_COMMIT` (`GET /api/v1/about`). Version tags are checked by `tools/release/release.py check`.
 
 ## Tests
 

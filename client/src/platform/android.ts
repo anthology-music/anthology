@@ -62,6 +62,9 @@ export async function androidPlatform(): Promise<Platform> {
   const signIn = registerPlugin<SignInPlugin>('SignIn');
   const player = registerPlugin<FormatsPlugin>('Player');
 
+  // Capacitor hands a call on before it has noted which document asked, so after a reload the
+  // answer to the first call can go to the document before. Nothing may wait for that one.
+  void native.get();
   let server = (await native.get()).server ?? null;
   const record: ServerRecord = {
     current: () => server,
@@ -93,7 +96,7 @@ export async function androidPlatform(): Promise<Platform> {
 
   // Only in the build that tools/android-check drives.
   if (import.meta.env.ANTHOLOGY_PROOF) {
-    void import('./androidProof').then(({ startProof }) => startProof(nativeAudio()));
+    void import('./androidProof').then(({ startProof }) => startProof());
   }
 
   return {

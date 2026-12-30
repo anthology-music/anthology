@@ -1,13 +1,19 @@
-"""Third-party licenses of the server, the client and the desktop app (ADR 0004, ADR 0025).
+"""Third-party licenses of the server, the client, the desktop and the Android app (ADR 0004,
+ADR 0025, ADR 0028).
 
-Writes sections 1 (server), 2 (client) and 3 (desktop app) of ``THIRD_PARTY_LICENSES.md`` between
-their markers:
+Writes sections 1 (server), 2 (client), 3 (desktop app) and 4 (Android app) of
+``THIRD_PARTY_LICENSES.md`` between their markers:
 - the server's production dependencies, walked from ``server/uv.lock`` (no development groups),
   with license and URL read by ``importlib.metadata`` in the server environment;
 - the client's production dependencies from ``pnpm licenses list --prod --json``;
 - the crates linked into the desktop app, on every system it is built for, from ``cargo
   metadata`` (``Cargo.lock`` names no licenses). Without Rust installed, section 3 is left as it
   is and the rest is checked; ``--require-desktop`` (CI) fails instead.
+- what the Android app's release build contains: the Maven modules that Gradle locked for
+  ``releaseRuntimeClasspath`` (``app/gradle.lockfile``; licenses from their POMs, read from the
+  cache ``.cache/licenses`` or Google's and Maven Central's repositories) and the production
+  packages of ``src-capacitor/package-lock.json``. It needs no Android SDK. Without the lock file
+  or the repositories, section 4 is left as it is; ``--require-android`` (CI) fails instead.
 
 ``--check`` fails when the file would change, or when a dependency has a copyleft (GPL, LGPL,
 AGPL, SSPL, EUPL) or an unknown license and is not listed with a reason in ``exceptions.toml``.
@@ -28,10 +34,14 @@ import shutil
 import subprocess
 import sys
 import tomllib
+import urllib.error
+import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from dataclasses import replace as replace_fields
 from importlib import metadata
 from pathlib import Path
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[2]
 FILE = ROOT / "THIRD_PARTY_LICENSES.md"
@@ -44,6 +54,12 @@ CARGO_TARGETS = (
     "x86_64-apple-darwin",
     "aarch64-apple-darwin",
 )
+CAPACITOR = ROOT / "client" / "src-capacitor"
+GRADLE_LOCK = CAPACITOR / "android" / "app" / "gradle.lockfile"
+NPM_LOCK = CAPACITOR / "package-lock.json"
+# The repositories of the Android build, in its order, and where their POMs are kept.
+MAVEN = ("https://dl.google.com/android/maven2", "https://repo1.maven.org/maven2")
+POMS = ROOT / ".cache" / "licenses" / "maven"
 EXCEPTIONS = Path(__file__).with_name("exceptions.toml")
 COPYLEFT = re.compile(
     r"\b(A?GPL|LGPL|SSPL|EUPL)\b|GNU (Affero |Lesser |Library )?General Public", re.I
@@ -229,6 +245,114 @@ def desktop_packages() -> list[Package] | None:
     return sorted(found.values(), key=lambda p: (p.name.lower(), p.version))
 
 
+# --- Android app --------------------------------------------------------------------------------
+
+
+def locked_modules(text: str) -> list[tuple[str, str, str]]:
+    """Group, artifact and version of what Gradle locked for the release build."""
+    found = []
+    for line in text.splitlines():
+        coordinate, _, configurations = line.strip().partition("=")
+        if "releaseRuntimeClasspath" in configurations.split(",") and coordinate != "empty":
+            group, artifact, version = coordinate.split(":")
+            found.append((group, artifact, version))
+    return found
+
+
+def fetch_pom(group: str, artifact: str, version: str) -> str:
+    """The POM of a module. ``OSError`` if the repositories cannot be asked."""
+    path = f"{group.replace('.', '/')}/{artifact}/{version}/{artifact}-{version}.pom"
+    cached = POMS / path
+    if cached.is_file():
+        return cached.read_text(encoding="utf-8")
+    for repository in MAVEN:
+        try:
+            with urllib.request.urlopen(f"{repository}/{path}", timeout=30) as answer:  # noqa: S310
+                text = answer.read().decode("utf-8")
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                continue
+            raise
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        cached.write_text(text, encoding="utf-8")
+        return text
+    raise OSError(f"no repository has {group}:{artifact}:{version}")
+
+
+def maven_license(name: str, url: str) -> str:
+    """The SPDX identifier of a license as a POM names it; a name that is not known here needs
+    a review (``UNKNOWN``), one of a copyleft license stays as it is."""
+    if COPYLEFT.search(name):
+        return name
+    text = f"{name} {url}".lower()
+    if "apache" in text and re.search(r"2\.0|version 2|apache-2", text):
+        return "Apache-2.0"
+    if re.fullmatch(r"(the )?mit( license)?", name.strip().lower()):
+        return "MIT"
+    for clauses in ("3", "2"):
+        if re.search(rf"bsd[- ]{clauses}|{clauses}-clause bsd", text):
+            return f"BSD-{clauses}-Clause"
+    print(f"unrecognised license name: {name} <{url}>", file=sys.stderr)
+    return "UNKNOWN"
+
+
+def maven_package(
+    group: str, artifact: str, version: str, pom: Callable[[str, str, str], str]
+) -> Package:
+    """A module with what its POM, or the POM of a parent, says about license and source."""
+    licenses: list[str] = []
+    url = ""
+    coordinate: tuple[str, str, str] | None = (group, artifact, version)
+    for _depth in range(5):
+        if coordinate is None or (licenses and url):
+            break
+        root = ElementTree.fromstring(pom(*coordinate))  # noqa: S314 (no external entities)
+        for element in root.iter():
+            element.tag = element.tag.rpartition("}")[2]
+        url = url or (root.findtext("url") or root.findtext("scm/url") or "").strip()
+        licenses = licenses or [
+            maven_license(entry.findtext("name") or "", entry.findtext("url") or "")
+            for entry in root.findall("licenses/license")
+        ]
+        parent = root.find("parent")
+        coordinate = (
+            None
+            if parent is None
+            else tuple(parent.findtext(tag) for tag in ("groupId", "artifactId", "version"))
+        )
+    # Several licenses are read as all of them: a POM does not say that there is a choice.
+    license_ = " AND ".join(dict.fromkeys(licenses)) or "UNKNOWN"
+    return Package(f"{group}:{artifact}", version, license_, url)
+
+
+def capacitor_packages() -> list[Package]:
+    """The production packages of the Capacitor project."""
+    lock = json.loads(NPM_LOCK.read_text(encoding="utf-8"))
+    found = []
+    for path, entry in lock["packages"].items():
+        if path and not entry.get("dev"):
+            name = path.rpartition("node_modules/")[2]
+            url = f"https://www.npmjs.com/package/{name}/v/{entry['version']}"
+            found.append(Package(name, entry["version"], entry.get("license", "UNKNOWN"), url))
+    return found
+
+
+def android_packages() -> list[Package] | None:
+    """What the Android app ships beyond the client, or ``None`` if it cannot be told."""
+    if not GRADLE_LOCK.is_file():
+        print(f"{GRADLE_LOCK.name} of the Android app is missing", file=sys.stderr)
+        return None
+    try:
+        modules = [
+            maven_package(*module, fetch_pom)
+            for module in locked_modules(GRADLE_LOCK.read_text(encoding="utf-8"))
+        ]
+    except OSError as error:
+        print(f"the licenses of the Android app cannot be read: {error}", file=sys.stderr)
+        return None
+    return sorted(capacitor_packages() + modules, key=lambda p: (p.name.lower(), p.version))
+
+
 # --- the file -----------------------------------------------------------------------------------
 
 
@@ -402,6 +526,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--require-desktop", action="store_true", help="fail if Rust is not installed (CI)"
     )
+    parser.add_argument(
+        "--require-android",
+        action="store_true",
+        help="fail if the licenses of the Android app cannot be told (CI)",
+    )
     options = parser.parse_args(argv)
 
     if options.server_texts:
@@ -419,7 +548,15 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     else:
         print("Rust is not installed: section 3 (desktop app) is not checked", file=sys.stderr)
-    found = problems(server + client + (desktop or []), exceptions())
+    android = android_packages()
+    if android is not None:
+        wanted = replace(wanted, "android", table(android))
+    elif options.require_android:
+        print("the licenses of the Android app have to be checked", file=sys.stderr)
+        return 1
+    else:
+        print("section 4 (Android app) is not checked", file=sys.stderr)
+    found = problems(server + client + (desktop or []) + (android or []), exceptions())
     if options.texts:
         collect(server + client, options.texts)
     if options.check:
