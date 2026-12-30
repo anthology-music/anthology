@@ -2,8 +2,8 @@
 # contributors use the same image, see linux.sh.
 #
 # Building this image downloads the Android SDK and accepts its licenses
-# (https://developer.android.com/studio/terms) on behalf of whoever builds it. The image is for
-# local use only: never push or publish it, and never commit files of the SDK.
+# (https://developer.android.com/studio/terms) on behalf of whoever builds it. The image stays
+# on the machine or in the CI job that built it: never push or publish it, and never commit files of the SDK.
 FROM docker.io/library/eclipse-temurin:21-jdk-noble
 
 ENV DEBIAN_FRONTEND=noninteractive

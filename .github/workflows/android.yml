@@ -4,7 +4,8 @@ name: android
 # against the real server (client/e2e/android), in the image of tools/android-check, as on a
 # contributor's machine.
 #
-# The image holds Google's Android SDK, whose license allows no redistribution. It is built in
+# The image holds Google's Android SDK, whose license allows no redistribution; the maintainer
+# agreed to accepting that license here (ADR 0028). It is built in
 # the job, from Google's downloads, and leaves it in no way: never push it, upload it or a file of
 # the SDK as an artifact, or put it into a cache (caches can be read by runs of pull requests).
 # Gradle's home is not cached either: it holds files derived from the SDK.
