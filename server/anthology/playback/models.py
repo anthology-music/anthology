@@ -161,7 +161,11 @@ class PlayQueueEntry(Base):
     could not write."""
 
     __tablename__ = "play_queue_entries"
-    __table_args__ = (Index("ix_play_queue_entries_order", "queue_id", "position", "id"),)
+    __table_args__ = (
+        Index("ix_play_queue_entries_order", "queue_id", "position", "id"),
+        # Clients compare entries by ID: a new queue must not get the IDs of the one before.
+        {"sqlite_autoincrement": True},
+    )
 
     id: Mapped[int] = mapped_column(IdType, Identity(), primary_key=True)
     queue_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("play_queues.id", ondelete="CASCADE"))
