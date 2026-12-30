@@ -95,7 +95,7 @@ jobs:
           restore-keys: android-packages-
 
       - name: Build the image
-        run: docker build -t anthology-android tools/android-check
+        run: docker build -t anthology-android -f tools/android-check/Containerfile tools/android-check
 
       - name: Build, unit tests and Android's lint
         run: docker run --rm -v "$PWD:/work" anthology-android /work/tools/android-check/linux.sh app
