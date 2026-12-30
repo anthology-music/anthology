@@ -32,7 +32,9 @@ visible activity nor a foreground service.
   version 13. The package is still signed into the project's list like every other.
 - **The Android SDK is used, not passed on.** It is downloaded when the image of
   `tools/android-check` is built, on a contributor's machine and in the job of CI; neither the
-  image nor a file of the SDK is published, uploaded or cached.
+  image nor a file of the SDK is published, uploaded or cached, because its license forbids
+  redistribution (3.4). The license allows use for developing Android applications (3.1) and does
+  not mention automated builds; the maintainer agreed to accepting it in the project's CI.
 - **What the build downloads is checked:** Gradle's distribution by its checksum, the dependencies
   by verification metadata, and what the release contains by a lock file, from which the license
   list is made.

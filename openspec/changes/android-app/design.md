@@ -23,7 +23,7 @@
 - Offline content follows as a change of its own (`android-offline`).
 - The app is distributed through the user's server and GitHub first; Google Play comes later.
 - Swiping the app away stops the music; after a gap in the network it goes on by itself for up to ten minutes; the volume slider is hidden on the phone.
-- The Android SDK may be used in a local container under Google's license.
+- The Android SDK's license is accepted on the maintainer's behalf in a local container and in the project's checks on GitHub, which download the SDK on every run. The SDK is not passed on.
 
 Still open: the registration as a developer with Google (needed before the first release with the app) and the package name (provisional until then).
 
@@ -184,7 +184,7 @@ On Android the package `android-apk` comes first and "Connect app" is shown. iPh
 - The images are those without Google's services, which proves the app does not need them. They are open enough (`userdebug`) to install an authority as a user certificate.
 - Vitest covers what no emulator can show. What remains, such as a real call, is "only by hand".
 - **Workflow `android.yml`** with the job `changes` and the final `android checks`; standard Linux runners offer KVM. It is called by `images.yml` for tags like `desktop.yml`.
-- **Locally** the same in a container (`tools/android-check/Containerfile`); the Android SDK is downloaded when the image is built, under Google's license, and is never part of the repository or of a published image.
+- **Locally** the same in a container (`tools/android-check/Containerfile`); the Android SDK is downloaded when the image is built, under Google's license, and is never part of the repository, of a published image, of an artifact or of a cache; the same holds for the job of the workflow.
 - Gradle: wrapper with a checksum, dependency verification metadata, Dependabot for `gradle`.
 - **Licenses:** the license tool reads the resolved Gradle dependencies of the release build; the app shows them like the desktop app.
 
