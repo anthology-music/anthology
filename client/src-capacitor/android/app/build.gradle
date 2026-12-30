@@ -35,7 +35,32 @@ android {
     }
 }
 
+// What the release contains, by version, for tools/licenses/generate.py (app/gradle.lockfile).
+// Gradle fails when the resolution differs; --write-locks writes it anew.
+configurations.configureEach {
+    if (name == 'releaseRuntimeClasspath') {
+        resolutionStrategy.activateDependencyLocking()
+    }
+}
+
+// Kotlin's style (.editorconfig above the project).
+configurations {
+    ktlint
+}
+
+tasks.register('ktlint', JavaExec) {
+    group = 'verification'
+    classpath = configurations.ktlint
+    mainClass = 'com.pinterest.ktlint.Main'
+    args '--relative', 'src/**/*.kt'
+}
+
 dependencies {
+    ktlint("com.pinterest.ktlint:ktlint-cli:$ktlintVersion") {
+        attributes {
+            attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling, Bundling.SHADOWED))
+        }
+    }
     implementation project(':capacitor-android')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.core:core:$androidxCoreVersion"

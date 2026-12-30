@@ -609,9 +609,14 @@ bindings for Rust (MIT OR Apache-2.0). It is not listed in the table.
 | `zvariant_utils` | 4.2.0 | MIT | <https://github.com/z-galaxy/zbus/> |
 <!-- generated:desktop:end -->
 
-## 4. Mobile client (Capacitor plugins, native libraries)
+## 4. Android app (Capacitor, native libraries)
 
-Not built yet (the mobile app comes with milestone 3's apps).
+What the app contains beyond the client of section 2: the packages of the Capacitor project and
+the Maven modules of its release build (ADR 0028).
+
+<!-- generated:android:start -->
+Not generated yet: it needs the lock file of the Gradle build (`app/gradle.lockfile`).
+<!-- generated:android:end -->
 
 ## 5. Separately licensed services (own containers)
 
@@ -743,18 +748,18 @@ These components never enter the MIT images. Each runs in its own container with
 
 ## 7. How this file is generated
 
-Sections 1, 2 and 3 are generated (section 3 needs Rust); the other sections are reviewed before each release
+Sections 1 to 4 are generated (section 3 needs Rust, section 4 the Maven repositories); the other sections are reviewed before each release
 (`docs/releasing.md`).
 
 ```
-# after a dependency change (writes sections 1, 2 and 3)
+# after a dependency change (writes sections 1 to 4)
 cd server && uv run python ../tools/licenses/generate.py
 
 # what CI runs (job "licenses")
-cd server && uv run python ../tools/licenses/generate.py --check --require-desktop
+cd server && uv run python ../tools/licenses/generate.py --check --require-desktop --require-android
 ```
 
-The check fails when the file is out of date, or when a dependency of one of the three has a
+The check fails when the file is out of date, or when a dependency of one of the four has a
 copyleft (GPL, LGPL, AGPL, SSPL, EUPL) or an unknown license that is not listed with a reason and
 review date in `tools/licenses/exceptions.toml`. A license with a choice (`MIT OR LGPL-2.1`) is
 accepted if one of the choices is; MPL-2.0 is accepted for unchanged components. Copyleft components belong in their own

@@ -122,6 +122,7 @@ def test_without_rust_the_other_sections_are_still_checked(
             ("server", tool.table(server)),
             ("client", tool.table(client)),
             ("desktop", "kept"),
+            ("android", "kept too"),
         )
     )
     file.write_text(text, encoding="utf-8")
@@ -129,6 +130,7 @@ def test_without_rust_the_other_sections_are_still_checked(
     monkeypatch.setattr(tool, "server_packages", lambda: server)
     monkeypatch.setattr(tool, "client_packages", lambda: client)
     monkeypatch.setattr(tool.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(tool, "android_packages", lambda: None)
 
     assert tool.main(["--check"]) == 0
     assert "not checked" in capsys.readouterr().err
@@ -182,3 +184,93 @@ def test_the_notices_name_a_source_for_every_component(
     assert "no license file: tauri 1.0" in capsys.readouterr().err
     monkeypatch.setattr(tool, "desktop_packages", lambda: None)
     assert tool.main(["--desktop-notices", str(target)]) == 1
+
+
+def pom(body: str) -> str:
+    return f'<project xmlns="http://maven.apache.org/POM/4.0.0">{body}</project>'
+
+
+def licenses(*names: str) -> str:
+    entries = "".join(f"<license><name>{name}</name></license>" for name in names)
+    return f"<licenses>{entries}</licenses>"
+
+
+def test_the_android_app_ships_what_the_release_build_locked() -> None:
+    lock = (
+        "# This is a Gradle generated file\n"
+        "androidx.media3:media3-session:1.11.2=releaseRuntimeClasspath\n"
+        "org.example:both:2.0=releaseCompileClasspath,releaseRuntimeClasspath\n"
+        "junit:junit:4.13.2=debugUnitTestRuntimeClasspath\n"
+        "empty=releaseAnnotationProcessorClasspath\n"
+    )
+
+    assert tool.locked_modules(lock) == [
+        ("androidx.media3", "media3-session", "1.11.2"),
+        ("org.example", "both", "2.0"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("names", "expected", "refused"),
+    [
+        (["The Apache Software License, Version 2.0"], "Apache-2.0", False),
+        (["The MIT License"], "MIT", False),
+        (["BSD 3-Clause"], "BSD-3-Clause", False),
+        (["Android Software Development Kit License"], "UNKNOWN", True),
+        (["Apache-2.0", "Android Software Development Kit License"], None, True),
+        (["Apache-2.0", "GNU General Public License, version 2"], None, True),
+        ([], "UNKNOWN", True),
+    ],
+)
+def test_licenses_of_maven_modules(names: list[str], expected: str | None, refused: bool) -> None:
+    found = tool.maven_package("g", "a", "1", lambda *_: pom(licenses(*names)))
+
+    assert expected is None or found.license == expected
+    assert bool(tool.problems([found], {})) is refused
+
+
+def test_a_maven_module_takes_license_and_address_from_its_parent() -> None:
+    parent = (
+        "<parent><groupId>g</groupId><artifactId>parent</artifactId><version>3</version></parent>"
+    )
+    poms = {
+        "child": pom(parent),
+        "parent": pom(licenses("Apache 2.0") + "<scm><url>https://src.test</url></scm>"),
+    }
+
+    found = tool.maven_package("g", "child", "1", lambda _group, name, _version: poms[name])
+
+    assert found == tool.Package("g:child", "1", "Apache-2.0", "https://src.test")
+
+
+def test_the_android_section_needs_the_lock_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(tool, "GRADLE_LOCK", tmp_path / "gradle.lockfile")
+    assert tool.android_packages() is None
+    (tmp_path / "gradle.lockfile").write_text("g:a:1=releaseRuntimeClasspath\n")
+    (tmp_path / "package-lock.json").write_text(
+        '{"packages": {"": {}, "node_modules/@x/y": {"version": "1", "license": "MIT"},'
+        ' "node_modules/built": {"version": "2", "dev": true}}}'
+    )
+    monkeypatch.setattr(tool, "NPM_LOCK", tmp_path / "package-lock.json")
+    monkeypatch.setattr(tool, "fetch_pom", lambda *_: pom(licenses("Apache-2.0")))
+
+    found = [(package.name, package.license) for package in tool.android_packages()]
+
+    assert found == [("@x/y", "MIT"), ("g:a", "Apache-2.0")]
+
+
+def test_the_android_section_is_left_without_its_repositories(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "gradle.lockfile").write_text("g:a:1=releaseRuntimeClasspath\n")
+    monkeypatch.setattr(tool, "GRADLE_LOCK", tmp_path / "gradle.lockfile")
+
+    def unreachable(*_):
+        raise OSError("no network")
+
+    monkeypatch.setattr(tool, "fetch_pom", unreachable)
+
+    assert tool.android_packages() is None
+    assert "no network" in capsys.readouterr().err

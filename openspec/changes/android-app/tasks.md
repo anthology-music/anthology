@@ -21,6 +21,7 @@
 - [ ] 2.4 Notification, lock screen and headphones, audio focus, unplugging, swiping the app away, zone; verify with unit tests of the service and in the emulator through the media session
 - [ ] 2.5 Links with confirmation, saving through the system's dialog, external addresses, Back, system bars and keyboard, no volume slider, page for an old web view, texts that say "computer"; verify with unit tests, Vitest and in the emulator
 - [ ] 2.6 Walk through all views at phone width against the mockups `docs/design/Mobile-*.html`, and correct what does not fit
+- [ ] 2.7 The app shows the licenses of its own components, those of the Gradle dependencies too, like the desktop app; verify with Vitest and the license tool
 
 ## 3. Pull request 3: delivery
 

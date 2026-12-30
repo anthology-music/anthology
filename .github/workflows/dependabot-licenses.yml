@@ -59,7 +59,7 @@ jobs:
         id: list
         working-directory: server
         run: |
-          uv run python ../tools/licenses/generate.py --require-desktop
+          uv run python ../tools/licenses/generate.py --require-desktop --require-android
           if git diff --quiet -- ../THIRD_PARTY_LICENSES.md; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else

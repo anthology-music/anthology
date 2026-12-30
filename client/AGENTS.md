@@ -19,7 +19,7 @@ Rules for the Vue client. The root `AGENTS.md` applies as well.
 src/
   features/<domain>/   components, composables and stores per domain (same names as the specs)
   sync/                WebSocket connection, subscriptions, delta handling, local cache
-  platform/            the only place that knows the platform (web, desktop app)
+  platform/            the only place that knows the platform (web, desktop app, Android app)
   components/          shared UI components
   i18n/                translations
   styles/              design tokens
@@ -30,7 +30,7 @@ API types come from `@anthology/api-types` (REST: `paths`/`components` from Open
 ## Setup and commands
 
 - pnpm workspace at the repository root: `pnpm install`, `pnpm lint` (ESLint, Prettier, vue-tsc), `pnpm test` (Vitest), `pnpm build`; `pnpm --filter client dev` for the dev server.
-- Web/SPA, and the desktop app in `src-tauri/`; Capacitor (`src-capacitor/`) follows in milestone 3.
+- Web/SPA, the desktop app in `src-tauri/` and the Android app in `src-capacitor/` (ADR 0028).
 - Desktop app: `pnpm --filter client exec tauri dev` (with the server running) and `tauri build`
   need Rust (version in `src-tauri/rust-toolchain.toml`) and the system libraries of
   [Tauri](https://v2.tauri.app/start/prerequisites/). Without them, lint, test and build it in the
@@ -39,6 +39,29 @@ API types come from `@anthology/api-types` (REST: `paths`/`components` from Open
   `cargo test`.
 - The desktop build (`ANTHOLOGY_TARGET=desktop`, set by `scripts/desktop-client.mjs`) uses hash
   routing and writes to `dist/desktop`; `dist/spa` belongs to the web client and the server image.
+- Android app (change `android-app`): `src-capacitor/` has a `package.json` and lock file of its own
+  (`npm ci`, Node 24); `android/` is committed, its native parts are Kotlin plugins, without
+  third-party plugins or Google Play services. `@capacitor/*` is imported only by
+  `src/platform/android*`. `node scripts/android-client.mjs` builds the interface
+  (`ANTHOLOGY_TARGET=android`, hash routing, `dist/android`) and copies it into the project;
+  `--proof` and the Gradle property `-Pproof` add what the tests drive, never in a release.
+- Build, unit tests, Android lint and the tests of the installed app (`e2e/android/`) run in the
+  image of `tools/android-check/` (commands at the top of its `linux.sh`). The image holds the
+  Android SDK: never push it. In it also: `./gradlew ktlint assembleRelease` in
+  `src-capacitor/android/` (style: `.editorconfig` there).
+- Gradle dependencies: after a change, write `app/gradle.lockfile` and
+  `gradle/verification-metadata.xml` anew in that image, with an empty `GRADLE_USER_HOME`, so that
+  every file is recorded:
+
+  ```
+  ./gradlew -Pproof --write-verification-metadata sha256 --write-locks \
+    testDebugUnitTest lintDebug assembleDebug assembleRelease ktlint
+  ```
+
+  Check the new entries, then run `tools/licenses/generate.py` (section 4). A new Gradle version
+  also needs its `distributionSha256Sum` in `gradle-wrapper.properties`. `@capacitor/core` has one
+  version in `package.json` and `src-capacitor/package.json`.
+
 - Every command of the app is named twice: in `src-tauri/build.rs` and in
   `src-tauri/capabilities/`.
 - Updates and links (change `app-delivery`) are native; the interface reaches them only through
