@@ -84,6 +84,8 @@ export const usePlayerStore = defineStore('player', () => {
   // The user wants sound: play what gets loaded (false after a reload: resume paused).
   const intent = ref(false);
   let pendingSeek: number | null = null;
+  // The position to start at while the audio element still holds the entry before.
+  let unloadedAt: number | null = null;
   const urls = new Map<string, SignedUrl>();
   const now = () => Date.now();
   // Remote control: the zone's position at the time it arrived.
@@ -320,6 +322,7 @@ export const usePlayerStore = defineStore('player', () => {
   async function load(entry: string, fromMs: number): Promise<void> {
     const element = attach();
     loaded.value = entry;
+    unloadedAt = fromMs;
     positionMs.value = fromMs;
     durationMs.value = current.value?.duration_ms ?? 0;
     updateMetadata();
@@ -358,6 +361,7 @@ export const usePlayerStore = defineStore('player', () => {
   async function startAudio(url: string, fromMs: number, stream: boolean): Promise<void> {
     const element = attach();
     pendingSeek = fromMs > 0 ? fromMs : null;
+    unloadedAt = null;
     streaming = stream;
     starved = silenced = false;
     element.src = url;
@@ -391,7 +395,8 @@ export const usePlayerStore = defineStore('player', () => {
       body: {
         by,
         playing: intent.value,
-        position_ms: Math.round((audio?.currentTime ?? 0) * 1000),
+        // An entry that never sounded must not be left at the position of the one before.
+        position_ms: unloadedAt === null ? Math.round((audio?.currentTime ?? 0) * 1000) : 0,
       },
     });
     const answer = support ? await support.ask(skip) : await skip;
@@ -419,7 +424,7 @@ export const usePlayerStore = defineStore('player', () => {
       body: {
         current_entry_id: loaded.value,
         // Before the file is loaded, the position to resume at is still pending.
-        position_ms: pendingSeek ?? Math.round((audio?.currentTime ?? 0) * 1000),
+        position_ms: unloadedAt ?? pendingSeek ?? Math.round((audio?.currentTime ?? 0) * 1000),
         playing: intent.value,
       },
     });

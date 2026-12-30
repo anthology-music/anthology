@@ -223,6 +223,21 @@ describe('player', () => {
     ]);
   });
 
+  it('sends no position of the track before for an entry that never sounded', async () => {
+    const { wrapper, socket, audio, calls } = await setup();
+    await serveState(socket, state('1', { next: 'failed', playing: true }));
+    await vi.waitFor(() => expect(audio.src).toContain('file-1'));
+    await wrapper.find('[data-testid="player-toggle"]').trigger('click');
+    audio.currentTime = 240;
+    await serveState(socket, state('failed', { format: 'aiff', playing: true }), 2);
+
+    await vi.waitFor(() =>
+      expect(posted(calls, '/api/v1/playback/skip')).toEqual([
+        { by: 1, playing: true, position_ms: 0 },
+      ]),
+    );
+  });
+
   it('restarts the track or goes back with previous', async () => {
     const { wrapper, socket, audio, calls } = await setup();
     await serveState(socket, state('1'));
