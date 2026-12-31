@@ -60,7 +60,7 @@ interface() {
 app() {
   interface
   (cd client/src-capacitor/android && ./gradlew -Pproof testDebugUnitTest lintDebug assembleDebug)
-  python3 tools/licenses/generate.py --check-apk "$apk"
+  python3 tools/licenses/generate.py --check-apk "$apk_file"
 }
 
 apk() {
