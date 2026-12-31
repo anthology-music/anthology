@@ -777,7 +777,17 @@ describe('Android app', () => {
     await quiet();
     await play(['Long FLAC']);
     await playsFrom(3);
-    adb('emu', 'gsm', 'call', CALLER);
+    // After a case in airplane mode the radio may not be registered yet: then the call is lost.
+    await until(
+      'the phone rings',
+      async () => {
+        if (/mCallState=1/.test(shell('dumpsys telephony.registry'))) return true;
+        adb('emu', 'gsm', 'call', CALLER);
+        await sleep(3_000);
+        return undefined;
+      },
+      60_000,
+    );
     await until('the music pauses', () => mediaSession().state !== 'PLAYING' || undefined, 20_000);
     await sleep(2_000);
     const during = (await player()).position;
