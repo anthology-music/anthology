@@ -160,3 +160,19 @@ fn nothing_of_a_link_is_written_anywhere() {
     );
     assert!(!written.contains(CODE) && !written.contains("secret.example"));
 }
+
+/// The table that the Android app's reader of links runs too.
+#[test]
+fn follows_the_cases_shared_with_the_android_app() {
+    let table: serde_json::Value =
+        serde_json::from_str(include_str!("../../../shared/connect-link-cases.json")).unwrap();
+    let text = |value: &serde_json::Value| value.as_str().unwrap().to_owned();
+    for case in table["reads"].as_array().unwrap() {
+        let expected = link(&text(&case["server"]), &text(&case["code"]));
+        let given = text(&case["link"]);
+        assert_eq!(parse(&given), Some(expected), "{given}");
+    }
+    for case in table["refuses"].as_array().unwrap() {
+        assert_eq!(parse(&text(case)), None, "{case}");
+    }
+}

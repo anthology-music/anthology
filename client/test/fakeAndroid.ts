@@ -25,7 +25,11 @@ export function fakeAndroid(initial: { server?: StoredServer | null; token?: str
     player,
     plugins: {} as Record<string, object>,
   };
+  const listening = () => Promise.resolve({ remove: () => Promise.resolve() });
   android.plugins = {
+    // Nothing presses Back and no link arrives.
+    Back: { addListener: listening, leave: () => Promise.resolve() },
+    Link: { addListener: listening, take: () => Promise.resolve({}) },
     Server: {
       get: () => Promise.resolve(android.server ? { server: android.server } : {}),
       set: ({ server }: { server: StoredServer | null }) => {

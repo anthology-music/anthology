@@ -1,5 +1,6 @@
 import { createI18n } from 'vue-i18n';
 
+import handheldTexts from './handheld';
 import messages, { defaultLocale, fallbackLocale } from './index';
 
 export type MessageLanguages = keyof typeof messages;
@@ -13,11 +14,19 @@ declare module 'vue-i18n' {
 }
 /* eslint-enable @typescript-eslint/no-empty-object-type */
 
-export function createAppI18n(locale: MessageLanguages = defaultLocale) {
-  return createI18n<{ message: MessageSchema }, MessageLanguages>({
+/** `handheld`: the app runs on a phone or tablet, whose texts do not say "computer". */
+export function createAppI18n(locale: MessageLanguages = defaultLocale, handheld = false) {
+  const i18n = createI18n<{ message: MessageSchema }, MessageLanguages>({
     locale,
     fallbackLocale,
     legacy: false,
-    messages,
+    // A copy of its own: merging changes it.
+    messages: structuredClone(messages),
   });
+  if (handheld) {
+    for (const [language, texts] of Object.entries(handheldTexts)) {
+      i18n.global.mergeLocaleMessage(language as MessageLanguages, texts);
+    }
+  }
+  return i18n;
 }

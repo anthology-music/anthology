@@ -1,0 +1,79 @@
+{
+  "about": "The reading of links anthology://connect (spec: client-apps, Connecting the app from the browser). The desktop app (link.rs) and the Android app (ConnectLink.kt) run the same table.",
+  "reads": [
+    {
+      "link": "anthology://connect?server=https%3A%2F%2Fmusic.example.org&code=abc",
+      "server": "https://music.example.org",
+      "code": "abc"
+    },
+    {
+      "link": "anthology://connect/?code=abc&server=http://192.0.2.7:8400",
+      "server": "http://192.0.2.7:8400",
+      "code": "abc"
+    },
+    {
+      "link": "ANTHOLOGY://connect?server=https://Music.Example.org:443/&code=abc",
+      "server": "https://music.example.org",
+      "code": "abc"
+    },
+    {
+      "link": "anthology://connect?server=http%3A%2F%2F%5B%3A%3A1%5D%3A8400&code=abc",
+      "server": "http://[::1]:8400",
+      "code": "abc"
+    },
+    {
+      "link": "anthology://connect?server=https://m%C3%BCsic.example.org&code=abc",
+      "server": "https://xn--msic-0ra.example.org",
+      "code": "abc"
+    },
+    {
+      "link": "anthology://connect?server=https://a.test&code=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "server": "https://a.test",
+      "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+  ],
+  "refuses": [
+    "",
+    "anthology:",
+    "anthology://connect",
+    "anthology:connect?server=https://a.test&code=abc",
+    "anthology://connect?server=https://a.test",
+    "anthology://connect?code=abc",
+    "anthology://connect?server=https://a.test&code=",
+    "anthology://connect?server=&code=abc",
+    "anthology://connect?server=https://a.test&code=abc&code=abc",
+    "anthology://connect?server=https://a.test&server=https://a.test&code=abc",
+    "anthology://connect?server=https://a.test&code=abc&extra=1",
+    "anthology://connect?server=https://a.test&code=abc#part",
+    "anthology://connect?server=https://a.test&code=a%20b",
+    "anthology://connect?server=https://a.test&code=a%2Fb",
+    "anthology://connect?server=https://a.test&code=a+b",
+    "anthology://connect?server=https://a.test&code=ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "anthology://connect?server=https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.test&code=abc",
+    "anthology://other?server=https://a.test&code=abc",
+    "anthology://connect/path?server=https://a.test&code=abc",
+    "anthology://connect:80?server=https://a.test&code=abc",
+    "anthology://user@connect?server=https://a.test&code=abc",
+    "https://connect?server=https://a.test&code=abc",
+    " anthology://connect?server=https://a.test&code=abc",
+    "anthology://connect?server=https://a.test&code=abc\n",
+    "anthology://connect?server=https://a.test&co\tde=abc",
+    "anthology://connect?Server=https://a.test&code=abc",
+    "anthology://connect?server=a.test&code=abc",
+    "anthology://connect?server=//a.test&code=abc",
+    "anthology://connect?server=ftp://a.test&code=abc",
+    "anthology://connect?server=file:///etc/passwd&code=abc",
+    "anthology://connect?server=javascript://a.test&code=abc",
+    "anthology://connect?server=anthology://connect&code=abc",
+    "anthology://connect?server=https://&code=abc",
+    "anthology://connect?server=https://user@a.test&code=abc",
+    "anthology://connect?server=https://user:password@a.test&code=abc",
+    "anthology://connect?server=https://a.test/path&code=abc",
+    "anthology://connect?server=https://a.test%3Fquery&code=abc",
+    "anthology://connect?server=https://a.test%23part&code=abc",
+    "anthology://connect?server=https://a.test%5Cpath&code=abc",
+    "anthology://connect?server=%20https://a.test&code=abc",
+    "anthology://connect?server=https://a.test%0A&code=abc",
+    "anthology://connect?server=https://a%20b.test&code=abc"
+  ]
+}
