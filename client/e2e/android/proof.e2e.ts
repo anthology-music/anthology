@@ -312,6 +312,9 @@ async function counted(
     throw error;
   }
   console.log(`${titles.length} plays counted after ${(Date.now() - since) / 1000} s`);
+  // The last track is counted before it is over. At its end the player pauses at its start: look
+  // only then, or that would pass for a step back.
+  await until('the queue has ended', () => mediaSession().state === 'PAUSED' || undefined);
   // Nothing may follow: a skip that ran twice would show.
   await sleep(5_000);
   expect(server.plays().slice(before)).toEqual(titles);
