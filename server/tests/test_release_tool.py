@@ -1,7 +1,9 @@
 """Release helpers (change first-release): the version check, the notes from the changelog and
 the installation packages with pinned images; the packages of the desktop app and the checksums
 (change desktop-app), and that the release workflow uploads them all; the signed list of them, the
-release key and the jobs that may publish (change app-delivery)."""
+release key and the jobs that may publish (change app-delivery); the Android app: its version code,
+its place in a release and the jobs that may sign it (change android-app, `apk.py` itself in
+``test_release_apk.py``)."""
 
 import hashlib
 import importlib.util
@@ -32,7 +34,12 @@ CHECKED = [
     "client/src-tauri/tauri.package.conf.json",
     ".github/workflows/desktop.yml",
     "tools/desktop-check/linux.sh",
+    "tools/release/android_key.py",
+    ".github/workflows/android.yml",
+    "client/src-capacitor/android/gradle.properties",
 ]
+# A stand-in for the fingerprint of the project's Android certificate.
+FINGERPRINT = ":".join(["AB"] * 32)
 
 
 def repository(folder: Path, key: str | None = None) -> Path:
@@ -45,7 +52,13 @@ def repository(folder: Path, key: str | None = None) -> Path:
     release_key = folder / "server/anthology/client_apps/release_key.py"
     release_key.write_text(f"RELEASE_KEY: Final = {key!r}\n")
     updater(folder, pubkey=key, requireSignedVersion=True)
+    android_key(folder, FINGERPRINT)
     return folder
+
+
+def android_key(folder: Path, fingerprint: str) -> None:
+    file = folder / "tools/release/android_key.py"
+    file.write_text(f"ANDROID_CERTIFICATE: Final = {fingerprint!r}\n")
 
 
 def updater(folder: Path, name: str = "tauri.conf.json", **settings: object) -> None:
@@ -235,6 +248,152 @@ def test_packages_pin_the_images(tmp_path: Path) -> None:
     assert b"Image=ghcr.io/anthology-music/anthology-server:0.1.0" in server
 
 
+@pytest.mark.parametrize(
+    ("version", "code"),
+    [
+        ("0.1.0", 10099),
+        ("0.1.1", 10199),
+        ("1.2.3", 1020399),
+        ("1.2.3-rc.1", 1020301),
+        ("1.2.3-rc.98", 1020398),
+        ("0.98.98", 989899),
+        ("12.0.0", 12000099),
+    ],
+)
+def test_the_version_code(version: str, code: int) -> None:
+    assert tool.version_code(version) == code
+
+
+@pytest.mark.parametrize(
+    "version",
+    [
+        "1.2",
+        "1.2.3-rc",
+        "1.2.3-rc.0",
+        "1.2.3-rc.01",
+        "1.2.3-rc.99",
+        "1.2.3-rc.100",
+        "1.2.3-beta.1",
+        "1.99.0",
+        "1.0.99",
+        "v1.2.3",
+    ],
+)
+def test_a_version_that_android_cannot_number(version: str) -> None:
+    with pytest.raises(ValueError):
+        tool.version_code(version)
+
+
+def test_the_version_code_grows_from_the_first_candidate_to_the_next_release() -> None:
+    order = ["0.1.0-rc.1", "0.1.0-rc.2", "0.1.0", "0.1.1-rc.1", "0.1.1", "0.2.0", "1.0.0"]
+
+    codes = [tool.version_code(version) for version in order]
+
+    assert codes == sorted(set(codes))
+
+
+@pytest.mark.parametrize("name", ["package.json", "package-lock.json"])
+def test_a_tag_must_match_the_versions_of_the_android_project(tmp_path: Path, name: str) -> None:
+    repository(tmp_path)
+    version = version_of(tmp_path)
+    changed = tmp_path / "client/src-capacitor" / name
+    data = json.loads(changed.read_text())
+    data["version"] = "9.9.9"
+    changed.write_text(json.dumps(data))
+
+    assert tool.check(f"v{version}", tmp_path) == [
+        f"client/src-capacitor/{name} says 9.9.9, the tag v{version}"
+    ]
+
+
+def test_a_tag_that_android_cannot_number_is_refused(tmp_path: Path) -> None:
+    repository(tmp_path)
+
+    problems = tool.check("v0.1.1-beta.1", tmp_path)
+
+    assert "Android: 0.1.1-beta.1 is no version of the app (1.2.3 or 1.2.3-rc.1)" in problems
+
+
+@pytest.mark.parametrize(
+    ("fingerprint", "problem"),
+    [
+        ("", "empty (docs/releasing.md, The Android key)"),
+        ("AB:CD", "not the SHA-256 fingerprint of a certificate"),
+        ("ab" * 31, "not the SHA-256 fingerprint of a certificate"),
+        ("zz" * 32, "not the SHA-256 fingerprint of a certificate"),
+        ("AB:" * 31 + "A:B", "not the SHA-256 fingerprint of a certificate"),
+    ],
+)
+def test_a_tag_needs_the_fingerprint_of_the_android_certificate(
+    tmp_path: Path, fingerprint: str, problem: str
+) -> None:
+    repository(tmp_path)
+    android_key(tmp_path, fingerprint)
+
+    assert tool.check(f"v{version_of(tmp_path)}", tmp_path) == [
+        f"android_key.py: the certificate's fingerprint is {problem}"
+    ]
+
+
+@pytest.mark.parametrize("value", [FINGERPRINT, "ab" * 32, "AB" * 32])
+def test_the_forms_of_a_fingerprint(value: str) -> None:
+    assert tool.certificate_fingerprint(value) == "ab" * 32
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        "./gradlew -Pproof assembleRelease",
+        "./gradlew -P proof assembleRelease",
+        "./gradlew -Pproof=false assembleRelease",
+        "./gradlew --project-prop proof assembleRelease",
+        "ORG_GRADLE_PROJECT_proof=1 ./gradlew assembleRelease",
+        "./gradlew -Dorg.gradle.project.proof=1 assembleRelease",
+        "node scripts/android-client.mjs --proof",
+        "ANTHOLOGY_PROOF=1 pnpm exec quasar build",
+        "/work/tools/android-check/linux.sh apk",
+        "./gradlew \\\n                -Pproof assembleRelease",
+    ],
+)
+def test_the_release_apk_is_never_built_for_the_proof(tmp_path: Path, build: str) -> None:
+    repository(tmp_path)
+    workflow = tmp_path / ".github/workflows/android.yml"
+    text = workflow.read_text()
+    release = text.index("\n  release:\n")
+    line = "./gradlew assembleRelease)"
+    assert line in text[release:]
+    workflow.write_text(text[:release] + text[release:].replace(line, f"{build})"))
+
+    assert tool.check_updater(tmp_path) == [
+        "android.yml, job release builds the release .apk for the proof"
+    ]
+
+
+def test_the_proof_is_no_property_of_the_project(tmp_path: Path) -> None:
+    repository(tmp_path)
+    properties = tmp_path / "client/src-capacitor/android/gradle.properties"
+    properties.write_text(properties.read_text() + "proof=true\n")
+
+    assert tool.check_updater(tmp_path) == ["gradle.properties sets the Gradle property proof"]
+
+
+def test_a_release_needs_the_job_that_builds_the_apk(tmp_path: Path) -> None:
+    repository(tmp_path)
+    workflow = tmp_path / ".github/workflows/android.yml"
+    workflow.write_text(workflow.read_text().replace("name: android-unsigned-apk", "name: apk"))
+
+    assert tool.check_updater(tmp_path) == [
+        "android.yml has no job with the artifact android-unsigned-apk"
+    ]
+
+
+def test_the_proofs_of_the_workflow_keep_the_property() -> None:
+    build = workflow("android.yml")["jobs"]["emulator"]
+
+    assert "linux.sh apk" in json.dumps(build)
+    assert tool.check_android_builds() == []
+
+
 # As `desktop.yml` uploads them: one folder per system, with the names of the Tauri bundler.
 BUILT = [
     "desktop-packages-linux/deb/Anthology_0.1.0_amd64.deb",
@@ -243,10 +402,13 @@ BUILT = [
     "desktop-packages-macos/Anthology_0.1.0_universal.dmg",
     "desktop-packages-macos/Anthology_0.1.0_universal.app.tar.gz",
 ]
+# As the job `sign` uploads it, under its release name.
+ANDROID = "anthology-android-0.1.0.apk"
 OFFERED = [
     "SHA256SUMS",
     "anthology-0.1.0-compose.tar.gz",
     "anthology-0.1.0-quadlet.tar.gz",
+    "anthology-android-0.1.0.apk",
     "anthology-desktop-0.1.0-linux-x86_64.deb",
     "anthology-desktop-0.1.0-linux-x86_64.rpm",
     "anthology-desktop-0.1.0-macos-universal.app.tar.gz",
@@ -265,6 +427,11 @@ def built(folder: Path, names: list[str]) -> Path:
     return folder
 
 
+def signed_apk(folder: Path, name: str = ANDROID) -> Path:
+    """What the job `sign` hands on."""
+    return built(folder, [name])
+
+
 def release_step() -> str:
     workflow = (ROOT / ".github/workflows/images.yml").read_text(encoding="utf-8")
     return workflow[workflow.index("\n  release:\n") :]
@@ -275,12 +442,13 @@ def signed(desktop: Path, folder: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     key = Key()
     monkeypatch.setenv("TAURI_SIGNING_PRIVATE_KEY", key.private)
     monkeypatch.setenv("TAURI_SIGNING_PRIVATE_KEY_PASSWORD", PASSWORD)
-    tool.desktop_packages("v0.1.0", desktop, folder)
+    tool.app_packages("v0.1.0", desktop, signed_apk(folder.parent / "android"), folder)
     sign.sign("0.1.0", folder, key.public, SIGNER)
     return key.public
 
 
 @pytest.mark.scenario("client-apps > Packages of the desktop app > Release with packages")
+@pytest.mark.scenario("client-apps > Package of the Android app > Release with the Android package")
 def test_a_release_offers_the_packages_and_their_checksums(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -288,7 +456,7 @@ def test_a_release_offers_the_packages_and_their_checksums(
     folder = tmp_path / "release"
     key = signed(desktop, tmp_path / "signed", monkeypatch)
 
-    tool.assets("v0.1.0", folder, desktop, tmp_path / "signed")
+    tool.assets("v0.1.0", folder, desktop, tmp_path / "android", tmp_path / "signed")
 
     # The single signatures are not offered: the list holds them.
     assert sorted(file.name for file in folder.iterdir()) == OFFERED
@@ -300,15 +468,17 @@ def test_a_release_offers_the_packages_and_their_checksums(
         assert hashlib.sha256((folder / name).read_bytes()).hexdigest() == digest
     listed = json.loads((folder / "packages.json").read_bytes())
     assert sorted(entry["name"] for entry in listed["packages"]) == [
-        name for name in OFFERED if name.startswith("anthology-desktop-")
+        name for name in OFFERED if name.startswith(("anthology-android-", "anthology-desktop-"))
     ]
+    [android] = [entry for entry in listed["packages"] if entry["id"] == "android-apk"]
+    assert android["purposes"] == ["install", "update"] and android["signature"]
     sign.check_signature(
         folder / "packages.json", (folder / "packages.json.sig").read_text(), key, "0.1.0"
     )
     # The workflow assembles this folder and uploads every file in it.
     step = release_step()
     assert 'release.py package "$TAG" "${{ runner.temp }}/assets"' in step
-    assert '"${{ runner.temp }}/signed"' in step
+    assert '"${{ runner.temp }}/android" "${{ runner.temp }}/signed"' in step
     create = step[step.index('gh release create "$TAG"') :]
     assert '"${{ runner.temp }}"/assets/*\n' in create
 
@@ -326,7 +496,9 @@ def test_a_release_needs_the_list_of_its_packages(
         (tmp_path / "signed" / name).unlink()
 
     with pytest.raises(SystemExit, match=r"packages\.json"):
-        tool.assets("v0.1.0", tmp_path / "release", desktop, tmp_path / "signed")
+        tool.assets(
+            "v0.1.0", tmp_path / "release", desktop, tmp_path / "android", tmp_path / "signed"
+        )
 
 
 @pytest.mark.parametrize(
@@ -342,7 +514,40 @@ def test_a_release_needs_exactly_its_own_packages(tmp_path: Path, names: list[st
     desktop = built(tmp_path / "desktop", names)
 
     with pytest.raises(SystemExit, match=r"expected one \*\.deb of 0\.1\.0"):
-        tool.assets("v0.1.0", tmp_path / "release", desktop, tmp_path / "signed")
+        tool.assets(
+            "v0.1.0", tmp_path / "release", desktop, tmp_path / "android", tmp_path / "signed"
+        )
+
+
+@pytest.mark.parametrize(
+    ("names", "message"),
+    [
+        ([], r"expected one \*\.apk of 0\.1\.0"),
+        (["anthology-android-0.0.9.apk"], r"expected one \*\.apk of 0\.1\.0"),
+        (["anthology-android-unsigned.apk"], "an unsigned package is never released"),
+        ([ANDROID, "anthology-android-0.1.0-unsigned.apk"], "an unsigned package"),
+    ],
+    ids=["missing", "another version", "unsigned", "unsigned beside it"],
+)
+def test_a_release_takes_only_the_signed_apk(
+    tmp_path: Path, names: list[str], message: str
+) -> None:
+    desktop = built(tmp_path / "desktop", BUILT)
+    android = built(tmp_path / "android", names)
+    android.mkdir(exist_ok=True)
+
+    with pytest.raises(SystemExit, match=message):
+        tool.app_packages("v0.1.0", desktop, android, tmp_path / "release")
+
+
+def test_the_apk_comes_from_the_folder_of_the_signed_one(tmp_path: Path) -> None:
+    desktop = built(tmp_path / "desktop", [*BUILT, "stray/anthology-android-0.1.0.apk"])
+    android = signed_apk(tmp_path / "android")
+    (android / ANDROID).write_text("signed")
+
+    tool.app_packages("v0.1.0", desktop, android, tmp_path / "release")
+
+    assert (tmp_path / "release" / ANDROID).read_text() == "signed"
 
 
 def workflow(name: str) -> dict:
@@ -396,12 +601,12 @@ TAG = "refs/tags/v0.2.0"
 def test_a_tag_signs_publishes_and_releases() -> None:
     results = run(TAG)
 
-    for job in ("version", "desktop", "sign", "publish", "release"):
+    for job in ("version", "desktop", "android", "sign", "publish", "release"):
         assert results[job] == "success", job
 
 
 # A missing key stops `version` (release.py check) and, should it get that far, `sign`.
-@pytest.mark.parametrize("failing", ["version", "desktop", "sign"])
+@pytest.mark.parametrize("failing", ["version", "desktop", "android", "sign"])
 def test_a_tag_publishes_nothing_without_signed_packages(failing: str) -> None:
     results = run(TAG, failing=(failing,))
 
@@ -414,14 +619,15 @@ def test_main_publishes_without_signing() -> None:
     results = run("refs/heads/main")
 
     assert results["publish"] == "success"
-    assert results["desktop"] == results["sign"] == results["release"] == "skipped"
+    assert results["desktop"] == results["android"] == results["sign"] == "skipped"
+    assert results["release"] == "skipped"
 
 
 def test_a_pull_request_publishes_and_signs_nothing() -> None:
     results = run("refs/pull/1/merge", pull_request=True)
 
     assert results["build-pr"] == "success"
-    for job in ("desktop", "sign", "publish", "release"):
+    for job in ("desktop", "android", "sign", "publish", "release"):
         assert results[job] == "skipped", job
 
 
@@ -432,9 +638,10 @@ def test_only_the_job_sign_sees_the_private_key() -> None:
         for name, job in workflow(path.name)["jobs"].items():
             signs = (path.name, name) == ("images.yml", "sign")
             assert (job.get("environment") == "release") == signs, (path.name, name)
-            assert ("secrets.TAURI_SIGNING" in json.dumps(job)) == signs, (path.name, name)
+            for secret in ("secrets.TAURI_SIGNING", "secrets.ANDROID_SIGNING"):
+                assert (secret in json.dumps(job)) == signs, (path.name, name, secret)
         # Not at the level of the workflow either.
-        assert "secrets.TAURI_SIGNING" not in json.dumps(workflow(path.name).get("env", {}))
+        assert "secrets." not in json.dumps(workflow(path.name).get("env", {}))
 
 
 def test_the_job_that_signs_builds_nothing() -> None:
@@ -444,19 +651,59 @@ def test_the_job_that_signs_builds_nothing() -> None:
 
     assert "uses" not in job and "env" not in job
     assert commands[0] == "pnpm install --frozen-lockfile --ignore-scripts --filter client"
-    assert [command.split()[1] for command in commands[1:]] == [
-        "tools/release/release.py",
-        "tools/release/sign.py",
+    # The order of design decision 8: sign, inspect, then the signed list.
+    assert [command.split()[1:3] for command in commands[1:]] == [
+        ["tools/release/apk.py", "sign"],
+        ["tools/release/apk.py", "inspect"],
+        ["tools/release/release.py", "collect"],
+        ["tools/release/sign.py", '"$GITHUB_REF_NAME"'],
     ]
-    assert [sorted(step["env"]) for step in steps if "env" in step] == [
-        ["TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"]
+    # Each secret is visible to the step that uses it alone.
+    assert [(step["run"].split()[1:3], sorted(step["env"])) for step in steps if "env" in step] == [
+        (
+            ["tools/release/apk.py", "sign"],
+            ["ANDROID_SIGNING_KEYSTORE", "ANDROID_SIGNING_PASSWORD"],
+        ),
+        (
+            ["tools/release/sign.py", '"$GITHUB_REF_NAME"'],
+            ["TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"],
+        ),
     ]
-    assert steps[-2]["run"].startswith("python3 tools/release/sign.py ")
+    # The release inspects against the project's certificate, not against one it is told.
+    assert not any("--fingerprint" in command for command in commands)
     # No cache that another job could have filled.
     assert not any("actions/cache" in step.get("uses", "") for step in steps)
     for step in steps:
         if "setup-node" in step.get("uses", ""):
             assert step["with"]["package-manager-cache"] is False
+
+
+def uploads(job: dict) -> dict[str, str]:
+    return {
+        step["with"]["name"]: step["with"]["path"].strip()
+        for step in job["steps"]
+        if "upload-artifact" in step.get("uses", "")
+    }
+
+
+def test_the_release_takes_the_signed_apk_and_no_other() -> None:
+    jobs = workflow("images.yml")["jobs"]
+    android = workflow("android.yml")["jobs"]["release"]
+
+    assert jobs["android"]["uses"] == "./.github/workflows/android.yml"
+    for job in ("sign", "publish", "release"):
+        assert "android" in jobs[job]["needs"], job
+    assert android["if"].startswith("github.ref_type == 'tag'")
+    assert not any("actions/cache" in step.get("uses", "") for step in android["steps"])
+    # One file, and nothing of the SDK.
+    assert uploads(android) == {
+        "android-unsigned-apk": "${{ runner.temp }}/unsigned/anthology-android-unsigned.apk"
+    }
+    assert uploads(jobs["sign"])["android-release-apk"] == (
+        "${{ runner.temp }}/android/anthology-android-*.apk"
+    )
+    released = release_step()
+    assert "name: android-release-apk\n" in released and "android-unsigned" not in released
 
 
 def test_the_desktop_workflow_uploads_the_packages_of_every_system() -> None:
@@ -465,7 +712,8 @@ def test_the_desktop_workflow_uploads_the_packages_of_every_system() -> None:
     assert "name: desktop-packages-linux\n" in workflow
     assert "name: desktop-packages-${{ matrix.system }}\n" in workflow
     for package in tool.PACKAGES:
-        assert f"/{package.built}" in workflow, package.id
+        if package.id != "android-apk":
+            assert f"/{package.built}" in workflow, package.id
     assert "pattern: desktop-packages-*\n" in release_step()
 
 
