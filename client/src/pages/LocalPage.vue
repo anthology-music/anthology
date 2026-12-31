@@ -26,6 +26,8 @@ const route = useRoute();
 
 @media (max-width: 839px) {
   .local-page {
+    /* The page is at least as high as the screen: the rows must not share the rest. */
+    align-content: start;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
   }

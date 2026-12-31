@@ -10,6 +10,7 @@ export default {
     conflicts: 'Konflikte',
     settings: 'Einstellungen',
     demo: 'Demo-Liste',
+    more: 'Mehr',
     main: 'Hauptnavigation',
   },
   connection: {

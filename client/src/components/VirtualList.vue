@@ -219,6 +219,12 @@ defineExpose({ scrollToPosition, firstVisible });
   border-bottom: 1px solid var(--color-divider);
 }
 
+/* A row fills the list and never more: without this, long texts push it out of the view. */
+.vlist__row > :slotted(*) {
+  flex: 1;
+  min-width: 0;
+}
+
 .vlist__skeleton {
   display: flex;
   flex: 1;

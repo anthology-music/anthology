@@ -1,6 +1,12 @@
 <template>
   <q-layout view="lHh LpR lFf">
-    <q-drawer v-model="drawerOpen" show-if-above :width="220" :breakpoint="840" class="sidebar">
+    <q-drawer
+      v-model="drawerOpen"
+      show-if-above
+      :width="220"
+      :breakpoint="DRAWER_BREAKPOINT"
+      class="sidebar"
+    >
       <div class="sidebar__inner">
         <div class="sidebar__brand">
           <q-icon name="library_music" size="24px" aria-hidden="true" />
@@ -78,12 +84,21 @@
       <SignInNotKept dismissible />
       <DownloadNotice />
       <PlayerBar />
+      <PhoneNav
+        v-if="narrow"
+        :items="visibleNavigation"
+        :account="auth.account"
+        :connection="sync.connection"
+        :server-older="versions.older === 'server'"
+        @logout="logout"
+      />
     </q-footer>
   </q-layout>
 </template>
 
 <script setup lang="ts">
 // Drawer width matches --sidebar-width in docs/design/tokens.css.
+import { useQuasar } from 'quasar';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -102,12 +117,20 @@ import { useAuthStore } from '@/features/users/store';
 import { platform } from '@/platform/platform';
 import { useSyncStore } from '@/sync/store';
 
+import { navigation } from './navigation';
+import PhoneNav from './PhoneNav.vue';
+
+const DRAWER_BREAKPOINT = 840;
+
 const { t } = useI18n();
 const auth = useAuthStore();
 const sync = useSyncStore();
 const versions = useVersionStore();
 const offline = useOfflineState();
 const router = useRouter();
+const $q = useQuasar();
+/** The drawer's breakpoint: below it there is no drawer (0: not measured yet). */
+const narrow = computed(() => $q.screen.width > 0 && $q.screen.width <= DRAWER_BREAKPOINT);
 
 const confirmLogout = ref(false);
 
@@ -130,16 +153,6 @@ async function signOut() {
 }
 const drawerOpen = ref(false);
 
-const navigation = [
-  { name: 'streaming', icon: 'cloud_download' },
-  { name: 'local', icon: 'library_music' },
-  { name: 'works', icon: 'queue_music' },
-  { name: 'review', icon: 'fact_check', editors: true },
-  { name: 'conflicts', icon: 'compare_arrows', editors: true },
-  { name: 'offline', icon: 'offline_pin' },
-  { name: 'settings', icon: 'settings' },
-  ...(import.meta.env.DEV ? [{ name: 'demo', icon: 'science' } as const] : []),
-] as const;
 // The review list is offered to editors and admins only (spec: review, Access).
 // The offline page only where there is offline content.
 const visibleNavigation = computed(() =>

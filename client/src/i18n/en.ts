@@ -12,6 +12,7 @@ const en: typeof de = {
     conflicts: 'Conflicts',
     settings: 'Settings',
     demo: 'Demo list',
+    more: 'More',
     main: 'Main navigation',
   },
   connection: {
