@@ -107,16 +107,26 @@ export class Page {
         socket.addEventListener('error', reject);
       });
       const page = new Page(socket);
-      // The page may be on its way; a later call would fail.
-      await page.evaluate('document.readyState');
-      return page;
+      // The page may be on its way, or the one whose renderer was killed, which never answers:
+      // look for it anew soon, so that one try does not take the whole time.
+      try {
+        await page.send('Runtime.evaluate', { expression: 'document.readyState' }, 3_000);
+        return page;
+      } catch (error) {
+        page.close();
+        throw error;
+      }
     });
   }
 
-  send(method: string, params: Record<string, unknown> = {}): Promise<Answer['result']> {
+  send(
+    method: string,
+    params: Record<string, unknown> = {},
+    waitMs = 30_000,
+  ): Promise<Answer['result']> {
     const id = ++this.#next;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`no answer to ${method}`)), 30_000);
+      const timer = setTimeout(() => reject(new Error(`no answer to ${method}`)), waitMs);
       this.#waiting.set(id, (answer) => {
         clearTimeout(timer);
         if (answer.error) reject(new Error(answer.error.message));
