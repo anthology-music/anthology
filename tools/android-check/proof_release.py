@@ -66,5 +66,6 @@ def create_app():
 
 if __name__ == "__main__":
     command, folder, version, apk, key_file = sys.argv[1:]
-    assert command == "publish"
+    if command != "publish":
+        sys.exit(f"unknown command: {command}")
     print(publish(Path(folder), version, Path(apk), Path(key_file)))

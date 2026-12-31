@@ -191,7 +191,7 @@ Device type `mobile`, name from the system's model name.
 - **Inspected** are the certificate's fingerprint (a constant in `tools/release`), package name, `versionName`, `versionCode`, that it is not debuggable and carries no marker of the proof build. `check_release_builds` learns the Gradle property as well.
 - `sign` hands the signed `.apk` on; `release` takes that one and never the unsigned file. `sign`, `publish` and `release` all need the result of `android`.
 - The server sends it as `application/vnd.android.package-archive`, or some browsers save a file that nobody can open.
-- Until the maintainer has created key, secrets and fingerprint, no version can be released. Pull request 3 is merged only after that.
+- Until the maintainer has created key, secrets and fingerprint, no version can be released: the check of the version stops every tag. Pull request 3 can be merged before that.
 - Proofs and pull requests use a key made on the spot.
 - **Developer verification:** `docs/releasing.md` describes the registration of package name and fingerprint. It needs the maintainer's identity and is no condition for the first release, but for installations from 2027 on.
 
