@@ -13,6 +13,8 @@ export const REFRESH_MARGIN_MS = 60_000;
 /** A failed renewal is tried again after growing pauses, between these two. */
 export const RETRY_MIN_MS = 1_000;
 export const RETRY_MAX_MS = 30_000;
+/** How long a renewed sign-in waits to be stored before it is used anyway. */
+export const STORE_WAIT_MS = 3_000;
 /** How long leaving a server waits for it to confirm the sign-out. */
 export const SIGN_OUT_TIMEOUT_MS = 3_000;
 
@@ -44,8 +46,10 @@ type TokenListener = (accessToken: string) => void;
 
 /**
  * Sign-in state of this client: access token in memory, refresh token and device ID in
- * storage. Refreshes are single-flight, because the server signs a device out when a
- * refresh token is used twice (spec: users, refresh token rotation).
+ * storage. Refreshes are single-flight, because every use of a refresh token replaces it: the
+ * server accepts the replaced one again only until the new sign-in is used, and takes its use
+ * after that for a theft (spec: users, refresh token rotation). So a new sign-in is stored
+ * before it is used.
  */
 export class AuthSession {
   private accessTokenValue: string | null = null;
@@ -182,7 +186,10 @@ export class AuthSession {
     return this.accessTokenValue;
   }
 
-  /** Wait until a renewal on its way is stored: a lost new token signs the device out. */
+  /**
+   * Wait until a renewal on its way is stored: the new sign-in may have been used already, and
+   * then the replaced token signs the device out.
+   */
   async settled(): Promise<void> {
     await this.refreshing?.catch(() => undefined);
     await this.writing.catch(() => undefined);
@@ -212,7 +219,6 @@ export class AuthSession {
     const answer = await (this.aroundRefresh ? this.aroundRefresh(send) : send());
     this.expect(generation);
     if (answer?.data) {
-      // The refresh ends only when the new token is stored: losing it would sign out.
       await this.apply(answer.data);
       return;
     }
@@ -247,21 +253,36 @@ export class AuthSession {
     return { ...platform().describeDevice(), id: this.state.deviceId };
   }
 
+  /**
+   * Store the sign-in, then use it: an app that ends before it is stored comes back with the
+   * old token, which the server accepts only as long as nothing of the new one was used. A
+   * storage that takes too long (a prompt of the credential store) is not waited for.
+   */
   private async apply(tokens: TokenResponse): Promise<void> {
-    this.accessTokenValue = tokens.access_token;
-    this.expiresAt = Date.parse(tokens.expires_at);
-    this.retries = 0;
+    const generation = this.generation;
     const stored = Promise.all([
       this.storage.set(REFRESH_TOKEN, tokens.refresh_token),
       this.storage.set(DEVICE_ID, tokens.device_id),
     ]);
     this.writing = stored;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let failure: { error: unknown } | undefined;
+    await Promise.race([
+      stored.catch((error: unknown) => (failure = { error })),
+      new Promise<void>((resolve) => (timer = setTimeout(resolve, STORE_WAIT_MS))),
+    ]);
+    clearTimeout(timer);
+    // A sign-out meanwhile wins: nothing of this sign-in is used.
+    if (generation !== this.generation) return;
+    this.accessTokenValue = tokens.access_token;
+    this.expiresAt = Date.parse(tokens.expires_at);
+    this.retries = 0;
     this.state.user = tokens.user;
     this.state.deviceId = tokens.device_id;
     this.schedule(this.expiresAt - this.now() - REFRESH_MARGIN_MS);
     this.emit();
     for (const listener of this.tokenListeners) listener(tokens.access_token);
-    await stored;
+    if (failure) throw failure.error;
   }
 
   private schedule(delayMs: number): void {
