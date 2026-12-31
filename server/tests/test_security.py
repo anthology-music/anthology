@@ -58,6 +58,13 @@ def test_access_token_round_trip() -> None:
     assert claims.user_id == user_id
     assert claims.user_device_id == user_device_id
     assert claims.expires_at == expires_at.replace(microsecond=0)
+    assert claims.renewal is None
+
+
+def test_access_token_names_its_renewal() -> None:
+    token, _ = create_access_token(KEY, uuid4(), uuid4(), "admin", 60, renewal=7)
+
+    assert decode_access_token(KEY, token).renewal == 7
 
 
 def test_expired_access_token_is_rejected() -> None:

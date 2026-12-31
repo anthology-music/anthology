@@ -1,19 +1,19 @@
 """Setup, sign-in, tokens, devices and settings (spec: users)."""
 
 import asyncio
-import uuid
 from datetime import timedelta
 
 import pytest
 from fastapi import FastAPI
-from httpx import AsyncClient, Response
+from httpx import AsyncClient
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from anthology.core.security import hash_refresh_secret
 from anthology.db.types import utcnow
 from anthology.users.models import User, UserDevice
-from tests.users_helpers import PASSWORD, Account, create_user, device, login, setup_admin
+from tests.renewal_helpers import renew, renewed, row, signed_out
+from tests.users_helpers import PASSWORD, create_user, device, login, setup_admin
 
 pytestmark = pytest.mark.usefixtures("clean_db")
 
@@ -93,29 +93,6 @@ async def test_refresh_rotates_the_refresh_token(client: AsyncClient) -> None:
     assert rotated["refresh_token"] != admin.refresh_token
     headers = {"Authorization": f"Bearer {rotated['access_token']}"}
     assert (await client.get("/api/v1/me", headers=headers)).status_code == 200
-
-
-async def renew(client: AsyncClient, refresh_token: str) -> Response:
-    return await client.post("/api/v1/auth/refresh", json={"refresh_token": refresh_token})
-
-
-async def renewed(client: AsyncClient, refresh_token: str) -> Account:
-    """Renew with a token that has to be accepted."""
-    response = await renew(client, refresh_token)
-    assert response.status_code == 200, response.text
-    data = response.json()
-    return Account(data["access_token"], data["refresh_token"], data["device_id"], data["user"])
-
-
-async def signed_out(client: AsyncClient, *accounts: Account) -> None:
-    for account in accounts:
-        assert (await client.get("/api/v1/me", headers=account.headers)).status_code == 401
-        assert (await renew(client, account.refresh_token)).status_code == 401
-
-
-async def row(app: FastAPI, refresh_token: str) -> UserDevice:
-    async with app.state.sessionmaker() as session:
-        return await session.get_one(UserDevice, uuid.UUID(refresh_token.partition(".")[0]))
 
 
 @pytest.mark.scenario("users > Refresh token rotation > Stolen refresh token")

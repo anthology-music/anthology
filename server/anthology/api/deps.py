@@ -36,8 +36,8 @@ async def current_session(
         claims = decode_access_token(request.app.state.token_key, credentials.credentials)
     except InvalidTokenError as error:
         raise UNAUTHORIZED from error
-    info = await request.app.state.session_cache.get(claims.user_device_id)
-    if info is None or info.user_id != claims.user_id:
+    info = await request.app.state.session_cache.authenticate(claims)
+    if info is None:
         raise UNAUTHORIZED
     return info
 

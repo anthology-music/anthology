@@ -278,6 +278,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await background.stop()
             await publishers.aclose()  # after the runner: a test search may be running
             await tagger.aclose()
+            await session_cache.aclose()
             await engine.dispose()
 
     # Before anything starts: the server refuses a file that is not an authority's certificate.
