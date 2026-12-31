@@ -265,7 +265,6 @@ users > Last admin protection > Only one admin
 users > One account per device at a time > Back to the first account
 users > One account per device at a time > Family tablet
 users > Personal data > Favorites are private
-users > Refresh token rotation > Stolen refresh token
 users > Roles > Listener edits tags
 users > Settings per user and device > Same user, two devices
 users > Shared library > Music added by another user

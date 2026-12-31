@@ -1,5 +1,7 @@
 """Business logic of the users domain: setup, sign-in, devices, settings, administration."""
 
+import asyncio
+import logging
 import time
 import uuid
 from collections.abc import Iterable
@@ -14,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from anthology.core.changes import ChangeOperation, ChangeScope, record_audit, record_change
 from anthology.core.security import (
+    AccessClaims,
     create_access_token,
     hash_refresh_secret,
     hash_secret,
@@ -40,6 +43,11 @@ from anthology.users.models import (
 )
 
 SETUP_FLAG = "initial_setup_completed"
+# How long the request that confirms a renewal waits for the write at most.
+CONFIRM_WAIT_SECONDS = 0.5
+
+logger = logging.getLogger(__name__)
+
 # How long a sign-in code is valid (spec: users, One-time sign-in codes).
 SIGN_IN_CODE_TTL = timedelta(minutes=5)
 
@@ -100,25 +108,97 @@ class SessionInfo:
     role: Role
 
 
+@dataclass(frozen=True)
+class _Entry:
+    """What the cache knows of a user device; only ``info`` is visible outside."""
+
+    expires: float
+    info: SessionInfo | None
+    renewal: int
+    replaced_token_accepted: bool
+
+
 class SessionCache:
     """Checks that a user is active and a user device not revoked; caches results briefly.
 
     Every revoking action invalidates the affected entries, so revocation takes effect
-    immediately within this process (spec: Deactivated accounts).
+    immediately within this process (spec: Deactivated accounts). The first use of the access
+    token of a renewal confirms it: the replaced refresh token is no longer accepted (spec:
+    Refresh token rotation).
     """
 
     def __init__(self, sessionmaker: async_sessionmaker[AsyncSession], ttl_seconds: float) -> None:
         self._sessionmaker = sessionmaker
         self._ttl = ttl_seconds
-        self._entries: dict[uuid.UUID, tuple[float, SessionInfo | None]] = {}
+        self._entries: dict[uuid.UUID, _Entry] = {}
+        # The renewal per user device that this process has confirmed or is confirming: it
+        # starts one write, also if the entry is read again from before the write.
+        self._confirmed: dict[uuid.UUID, int] = {}
+        self._writes: set[asyncio.Task[None]] = set()
 
     async def get(self, user_device_id: uuid.UUID) -> SessionInfo | None:
-        cached = self._entries.get(user_device_id)
-        if cached and cached[0] > time.monotonic():
-            return cached[1]
-        info = await self._load(user_device_id)
-        self._entries[user_device_id] = (time.monotonic() + self._ttl, info)
+        """The session of a user device. Confirms nothing: for signed addresses and tickets,
+        which may be older than the latest renewal."""
+        return (await self._entry(user_device_id)).info
+
+    async def authenticate(self, claims: AccessClaims) -> SessionInfo | None:
+        """The session of an access token, or None; confirms the renewal it came with."""
+        device = claims.user_device_id
+        entry = await self._entry(device)
+        renewal = claims.renewal
+        if renewal is not None and renewal > entry.renewal:
+            # Another process renewed since the entry was read.
+            self.invalidate_user_device(device)
+            entry = await self._entry(device)
+        info = entry.info
+        if info is None or info.user_id != claims.user_id:
+            return None
+        if (
+            entry.replaced_token_accepted
+            and renewal == entry.renewal
+            and self._confirmed.get(device) != renewal
+        ):
+            self._confirmed[device] = renewal
+            write = asyncio.create_task(self._confirm(device, renewal))
+            self._writes.add(write)
+            write.add_done_callback(self._writes.discard)
+            # The write goes on if it takes longer: it must not hold up requests.
+            await asyncio.wait({write}, timeout=CONFIRM_WAIT_SECONDS)
         return info
+
+    async def _confirm(self, user_device_id: uuid.UUID, renewal: int) -> None:
+        try:
+            async with self._sessionmaker() as session, session.begin():
+                # Harmless if it runs twice, or after a later renewal.
+                await session.execute(
+                    update(UserDevice)
+                    .where(
+                        UserDevice.id == user_device_id,
+                        UserDevice.renewal == renewal,
+                        UserDevice.previous_refresh_token_hash.is_not(None),
+                    )
+                    .values(previous_refresh_token_hash=None)
+                )
+        except Exception:
+            # The statement holds no token. A later request tries again.
+            logger.warning(
+                "confirming the renewal of user device %s failed", user_device_id, exc_info=True
+            )
+            if self._confirmed.get(user_device_id) == renewal:
+                del self._confirmed[user_device_id]
+
+    async def aclose(self) -> None:
+        """Wait for the writes on their way, before the database is closed."""
+        if self._writes:
+            await asyncio.wait(self._writes, timeout=10)
+
+    async def _entry(self, user_device_id: uuid.UUID) -> _Entry:
+        cached = self._entries.get(user_device_id)
+        if cached and cached.expires > time.monotonic():
+            return cached
+        entry = await self._load(user_device_id)
+        self._entries[user_device_id] = entry
+        return entry
 
     def invalidate_user_device(self, user_device_id: uuid.UUID) -> None:
         self._entries.pop(user_device_id, None)
@@ -131,11 +211,11 @@ class SessionCache:
             self.invalidate_user(event.entity_id)
 
     def invalidate_user(self, user_id: uuid.UUID) -> None:
-        for key, (_, info) in list(self._entries.items()):
-            if info is None or info.user_id == user_id:
+        for key, entry in list(self._entries.items()):
+            if entry.info is None or entry.info.user_id == user_id:
                 self._entries.pop(key, None)
 
-    async def _load(self, user_device_id: uuid.UUID) -> SessionInfo | None:
+    async def _load(self, user_device_id: uuid.UUID) -> _Entry:
         async with self._sessionmaker() as session:
             row = (
                 await session.execute(
@@ -144,16 +224,23 @@ class SessionCache:
                     .where(UserDevice.id == user_device_id)
                 )
             ).first()
+        expires = time.monotonic() + self._ttl
         if row is None:
-            return None
+            return _Entry(expires, None, 0, False)
         user_device, user = row
-        if user_device.revoked_at is not None or not user.active:
-            return None
-        return SessionInfo(
-            user_id=user.id,
-            user_device_id=user_device.id,
-            device_id=user_device.device_id,
-            role=user.role,
+        info = None
+        if user_device.revoked_at is None and user.active:
+            info = SessionInfo(
+                user_id=user.id,
+                user_device_id=user_device.id,
+                device_id=user_device.device_id,
+                role=user.role,
+            )
+        return _Entry(
+            expires,
+            info,
+            user_device.renewal,
+            user_device.previous_refresh_token_hash is not None,
         )
 
 
@@ -176,7 +263,12 @@ def _token_response(
     tokens: TokenSettings, user: User, user_device: UserDevice, refresh_token: str
 ) -> schemas.TokenResponse:
     access_token, expires_at = create_access_token(
-        tokens.key, user.id, user_device.id, user.role.value, tokens.access_ttl_seconds
+        tokens.key,
+        user.id,
+        user_device.id,
+        user.role.value,
+        tokens.access_ttl_seconds,
+        renewal=user_device.renewal,
     )
     return schemas.TokenResponse(
         access_token=access_token,
@@ -256,13 +348,26 @@ async def refresh(
 
     reused = False
     async with session.begin():
-        user_device = await session.get(UserDevice, parsed_id, with_for_update=True)
+        # A write that changes nothing takes the row before it is read, so that two renewals
+        # follow each other: SQLite ignores ``FOR UPDATE`` and only locks for writes.
+        await session.execute(
+            update(UserDevice).where(UserDevice.id == parsed_id).values(renewal=UserDevice.renewal)
+        )
+        user_device = await session.get(UserDevice, parsed_id)
         if user_device is None or user_device.revoked_at is not None or not secret:
             raise InvalidRefreshTokenError
         user = await session.get(User, user_device.user_id)
         if user is None or not user.active:
             raise InvalidRefreshTokenError
-        if refresh_secret_matches(secret, user_device.refresh_token_hash):
+        current = refresh_secret_matches(secret, user_device.refresh_token_hash)
+        replaced = user_device.previous_refresh_token_hash
+        if current or (replaced is not None and refresh_secret_matches(secret, replaced)):
+            # The replaced token comes again if the answer with its replacement got lost; it
+            # stays accepted, and the unused replacement becomes invalid (spec: Refresh token
+            # rotation).
+            if current:
+                user_device.previous_refresh_token_hash = user_device.refresh_token_hash
+            user_device.renewal += 1
             new_token = _new_refresh_token(user_device)
             now = utcnow()
             user_device.last_used_at = now
@@ -271,10 +376,12 @@ async def refresh(
             )
             response = _token_response(tokens, user, user_device, new_token)
         else:
-            # A replaced refresh token was used again: treat it as stolen (spec: Refresh
-            # token rotation). The revocation is committed before the request is rejected.
+            # Any other replaced refresh token: treat it as stolen. The revocation is committed
+            # before the request is rejected.
             await _revoke(session, user_device, cache)
             reused = True
+    # After the commit: dropped before it, the old state could be cached again.
+    cache.invalidate_user_device(parsed_id)
     if reused:
         raise InvalidRefreshTokenError
     return response
@@ -400,8 +507,11 @@ async def _sign_in_on_device(
     for other in others:
         await _revoke(session, other, cache)
 
+    # Locked, so that no renewal of the old sign-in comes between reading and writing the row.
     user_device = await session.scalar(
-        select(UserDevice).where(UserDevice.device_id == device.id, UserDevice.user_id == user.id)
+        select(UserDevice)
+        .where(UserDevice.device_id == device.id, UserDevice.user_id == user.id)
+        .with_for_update()
     )
     if user_device is None:
         user_device = UserDevice(id=uuid.uuid4(), user_id=user.id, device_id=device.id)
@@ -411,6 +521,7 @@ async def _sign_in_on_device(
         session.add(UserDeviceSettings(user_device_id=user_device.id))
     else:
         refresh_token = _new_refresh_token(user_device)
+        user_device.previous_refresh_token_hash = None
         user_device.revoked_at = None
         if cache:
             cache.invalidate_user_device(user_device.id)
@@ -432,6 +543,7 @@ async def _revoke(
     session: AsyncSession, user_device: UserDevice, cache: SessionCache | None
 ) -> None:
     user_device.revoked_at = utcnow()
+    user_device.previous_refresh_token_hash = None
     # Written first: on both databases, a code of this device that is being created is now
     # either there to be deleted or refused.
     await session.flush()

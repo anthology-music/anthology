@@ -27,9 +27,11 @@ async def test_the_queue_survives_and_ids_go_on(
 ) -> None:
     admin = await setup_admin(client)
     data = await _library(app)
-    await downgrade(engine, settings, "0034")
     await _start(client, admin, ids=[str(track.id) for track in data["tracks"]])
     before = await _entries(app)
+    # The downgrade keeps the entries. No request at the old revision: the app reads columns
+    # that later revisions add.
+    await downgrade(engine, settings, "0034")
 
     await upgrade(engine, settings, "head")
 

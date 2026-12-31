@@ -84,6 +84,11 @@ class UserDevice(Base):
         ForeignKey("devices.id", ondelete="CASCADE"), index=True
     )
     refresh_token_hash: Mapped[str] = mapped_column(String(64))
+    # The replaced refresh token that is still accepted, until its replacement is used (spec:
+    # users, Refresh token rotation); None: none.
+    previous_refresh_token_hash: Mapped[str | None] = mapped_column(String(64))
+    # Counts the renewals, never reset; an access token names the one it came with.
+    renewal: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     signed_in_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)

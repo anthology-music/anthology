@@ -1,7 +1,7 @@
 /** Restoring, renewing and ending a session when the server or the storage is slow or gone. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AuthSession, RETRY_MAX_MS, RETRY_MIN_MS } from '@/features/users/session';
+import { AuthSession, RETRY_MAX_MS, RETRY_MIN_MS, STORE_WAIT_MS } from '@/features/users/session';
 import { type KeyValueStorage, memoryStorage } from '@/platform/storage';
 
 import { fakeFetch, json, tokens } from './fakeServer';
@@ -114,14 +114,124 @@ describe('AuthSession without a definite answer', () => {
       renewal.then(() => (ended += 1)),
     );
     await vi.advanceTimersByTimeAsync(0);
-    expect(auth.signedIn).toBe(true);
+    expect(auth.signedIn).toBe(false);
     expect(ended).toBe(0);
 
     write.release();
     await Promise.all(renewals);
+    expect(auth.signedIn).toBe(true);
     expect(ended).toBe(2);
     expect(server.calls).toEqual(['POST /api/v1/auth/refresh']);
     await auth.clear();
+  });
+
+  /** A storage that keeps the new refresh token only when the test says so. */
+  function lateStorage() {
+    const write = held<void>();
+    const kept = memoryStorage(stored);
+    const current = memoryStorage(stored);
+    const storage: KeyValueStorage = {
+      ...current,
+      set: (key, value) => {
+        current.set(key, value);
+        return write.promise.then(() => kept.set(key, value));
+      },
+    };
+    return { storage, kept, write };
+  }
+
+  /** What the server, the live connection and the interface get to see of a sign-in. */
+  function uses(auth: AuthSession) {
+    const seen: string[] = [];
+    auth.onToken((token) => seen.push(`token ${token}`));
+    auth.onChange(({ user }) => seen.push(`user ${user?.username ?? 'none'}`));
+    return seen;
+  }
+
+  it('uses a renewed sign-in only once a late storage has stored it', async () => {
+    const { storage, write } = lateStorage();
+    const answer = tokens();
+    const server = fakeFetch({ 'POST /api/v1/auth/refresh': () => json(answer) });
+    const { auth } = session(server.fetch, storage);
+    const seen = uses(auth);
+    let token: string | null = null;
+
+    void auth.accessToken().then((value) => (token = value));
+    await vi.advanceTimersByTimeAsync(STORE_WAIT_MS - 1);
+    expect([seen, token, auth.signedIn]).toEqual([[], null, false]);
+
+    write.release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen).toEqual(['user admin', `token ${answer.access_token}`]);
+    expect(token).toBe(answer.access_token);
+    await auth.clear();
+  });
+
+  it('goes on after a few seconds if the storage does not answer', async () => {
+    const { storage, kept } = lateStorage();
+    const answer = tokens();
+    const server = fakeFetch({ 'POST /api/v1/auth/refresh': () => json(answer) });
+    const { auth } = session(server.fetch, storage);
+    const seen = uses(auth);
+    let restored: string | null = null;
+
+    void auth.restore().then((result) => (restored = result));
+    await vi.advanceTimersByTimeAsync(STORE_WAIT_MS - 1);
+    expect(seen).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(restored).toBe('signed-in');
+    expect(seen).toContain(`token ${answer.access_token}`);
+    expect(kept.get(TOKEN)).toBe('device-1.stored');
+    await auth.clear();
+  });
+
+  it('uses nothing of a renewed sign-in if signed out while it is being stored', async () => {
+    const { storage, write } = lateStorage();
+    const server = fakeFetch({ 'POST /api/v1/auth/refresh': () => json(tokens()) });
+    const { auth } = session(server.fetch, storage);
+    const seen = uses(auth);
+
+    const renewal = auth.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    const removed = auth.clear();
+    write.release();
+    await Promise.all([renewal, removed, vi.advanceTimersByTimeAsync(STORE_WAIT_MS)]);
+
+    expect(seen).toEqual(['user none']);
+    expect(auth.signedIn).toBe(false);
+    expect(storage.get(TOKEN)).toBeNull();
+  });
+
+  // The server of this test treats refresh tokens as Anthology's does: the replaced one is
+  // accepted as long as nothing issued with its replacement was used (server tests).
+  // @scenario users > Refresh token rotation > App ends while the new sign-in is being stored
+  it('is still signed in at the next start if it ended while storing', async () => {
+    let used = false;
+    let answered = 0;
+    const server = fakeFetch({
+      'POST /api/v1/auth/refresh': async (request) => {
+        const { refresh_token } = (await request.json()) as { refresh_token: string };
+        if (refresh_token !== 'device-1.stored' || used) return json({}, 401);
+        answered += 1;
+        return json(tokens());
+      },
+    });
+    const { storage, kept } = lateStorage();
+    const first = session(server.fetch, storage).auth;
+    // Any use of the new sign-in confirms it at the server.
+    first.onToken(() => (used = true));
+    first.onChange(({ user }) => (used ||= user !== null));
+    void first.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answered).toBe(1);
+
+    // The app ends here: all that is left is what the storage has kept.
+    const next = session(server.fetch, memoryStorage({ [TOKEN]: kept.get(TOKEN)! })).auth;
+
+    expect(await next.restore()).toBe('signed-in');
+    await next.clear();
+    await first.clear();
   });
 
   it('gives up signing out at a server that does not answer', async () => {
