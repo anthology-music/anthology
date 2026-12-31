@@ -739,6 +739,7 @@ const en: typeof de = {
     selected: '{n} selected | {n} selected',
     selectAll: 'Select all',
     clearSelection: 'Clear selection',
+    actions: 'Actions for the selection',
     editTags: 'Edit tags',
     editRelease: 'Edit album',
     appliesTo: 'Changes apply to {n} track | Changes apply to {n} tracks',

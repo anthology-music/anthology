@@ -84,27 +84,31 @@
       <SignInNotKept dismissible />
       <LocalNetworkWatch />
       <DownloadNotice />
-      <PlayerBar />
-      <PhoneNav
-        v-if="narrow"
-        :items="visibleNavigation"
-        :account="auth.account"
-        :connection="sync.connection"
-        :server-older="versions.older === 'server'"
-        @logout="logout"
-      />
+      <div id="phone-actions" />
+      <!-- Hidden, not removed: the player stops when its bar goes. -->
+      <div v-show="!phoneActions" data-testid="player-and-nav">
+        <PlayerBar />
+        <PhoneNav
+          v-if="narrow"
+          :items="visibleNavigation"
+          :account="auth.account"
+          :connection="sync.connection"
+          :server-older="versions.older === 'server'"
+          @logout="logout"
+        />
+      </div>
     </q-footer>
   </q-layout>
 </template>
 
 <script setup lang="ts">
 // Drawer width matches --sidebar-width in docs/design/tokens.css.
-import { useQuasar } from 'quasar';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import ConnectionState from '@/components/ConnectionState.vue';
+import { DRAWER_BREAKPOINT, phoneActions, useNarrow } from '@/components/narrow';
 import LocalNetworkWatch from '@/features/client-apps/components/LocalNetworkWatch.vue';
 import SignInNotKept from '@/features/client-apps/components/SignInNotKept.vue';
 import VersionNotice from '@/features/client-apps/components/VersionNotice.vue';
@@ -122,17 +126,13 @@ import { useSyncStore } from '@/sync/store';
 import { navigation } from './navigation';
 import PhoneNav from './PhoneNav.vue';
 
-const DRAWER_BREAKPOINT = 840;
-
 const { t } = useI18n();
 const auth = useAuthStore();
 const sync = useSyncStore();
 const versions = useVersionStore();
 const offline = useOfflineState();
 const router = useRouter();
-const $q = useQuasar();
-/** The drawer's breakpoint: below it there is no drawer (0: not measured yet). */
-const narrow = computed(() => $q.screen.width > 0 && $q.screen.width <= DRAWER_BREAKPOINT);
+const narrow = useNarrow();
 
 const confirmLogout = ref(false);
 
