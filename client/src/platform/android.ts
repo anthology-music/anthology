@@ -5,6 +5,7 @@ import { androidBack } from './androidBack';
 import { androidLink } from './androidLink';
 import { androidPlayer, type PlayerPlugin } from './androidPlayer';
 import { androidSaving } from './androidSave';
+import { confirmByWebEngine } from './nativeCheck';
 import { nativeSessionStorage, type ServerRecord } from './nativeStorage';
 import {
   type Platform,
@@ -19,41 +20,18 @@ interface ServerPlugin {
   set(options: { server: StoredServer | null }): Promise<void>;
   deviceInfo(): Promise<{ name: string; platform: string }>;
   clearWebData(): Promise<void>;
+  check(options: { address: string }): Promise<ServerCheck>;
+  localNetworkMissing(): Promise<{ missing: boolean }>;
+  allowLocalNetwork(): Promise<{ allowed: boolean }>;
+  openSettings(): Promise<void>;
 }
 
+/** The refresh token, encrypted with a key of the Android Keystore. */
 interface SignInPlugin {
-  get(): Promise<{ value?: string }>;
-  set(options: { value: string }): Promise<void>;
+  get(): Promise<{ value?: string; available: boolean }>;
+  set(options: { value: string }): Promise<{ kept: boolean }>;
   delete(): Promise<void>;
-}
-
-const CHECK_TIMEOUT_MS = 10_000;
-
-/** A minimal check; the rules of the desktop app's follow with pull request 2. */
-async function checkServer(address: string): Promise<ServerCheck> {
-  const named = address.includes('://') ? [address] : [`https://${address}`, `http://${address}`];
-  for (const candidate of named) {
-    let url: URL;
-    try {
-      url = new URL(candidate);
-    } catch {
-      return { outcome: 'invalid_address', url: null, encrypted: false, version: null };
-    }
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-      return { outcome: 'invalid_address', url: null, encrypted: false, version: null };
-    }
-    const health = await fetch(`${url.origin}/api/v1/health`, {
-      redirect: 'error',
-      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
-    })
-      .then((response) => (response.ok ? (response.json() as Promise<unknown>) : null))
-      .catch(() => null);
-    const version = (health as { version?: unknown } | null)?.version;
-    if (typeof version === 'string') {
-      return { outcome: 'ok', url: url.origin, encrypted: url.protocol === 'https:', version };
-    }
-  }
-  return { outcome: 'unreachable', url: null, encrypted: false, version: null };
+  renew(): Promise<{ status: number; body: string }>;
 }
 
 export async function androidPlatform(): Promise<Platform> {
@@ -74,22 +52,24 @@ export async function androidPlatform(): Promise<Platform> {
   };
   const control: ServerControl = {
     ...record,
-    check: checkServer,
+    check: async (address) => confirmByWebEngine(await native.check({ address })),
     clearWebData: () => native.clearWebData(),
-    // Task 2.2.
-    localNetwork: null,
+    localNetwork: {
+      missing: async () => (await native.localNetworkMissing()).missing,
+      allow: async () => (await native.allowLocalNetwork()).allowed,
+      openSettings: () => native.openSettings(),
+    },
   };
   const device = await native.deviceInfo();
   // The bridge is asynchronous and `hello` is not: read once.
   const { formats } = await player.formats();
   const appPlayer = androidPlayer(player, formats);
   const { storage, kept } = await nativeSessionStorage(record, {
-    // In the memory of the app's process until the Keystore (pull request 2).
-    get: async () => ({ value: (await signIn.get()).value ?? null, available: false }),
-    set: async (value) => {
-      await signIn.set({ value });
-      return false;
+    get: async () => {
+      const stored = await signIn.get();
+      return { value: stored.value ?? null, available: stored.available };
     },
+    set: async (value) => (await signIn.set({ value })).kept,
     delete: () => signIn.delete(),
   });
 
@@ -111,6 +91,8 @@ export async function androidPlatform(): Promise<Platform> {
     appLicenses: import.meta.env.ANTHOLOGY_APP_LICENSES || null,
     sessionStorage: storage,
     signInKept: kept,
+    renewSignIn: () => signIn.renew(),
+    suspendsInBackground: true,
     describeDevice: () => ({
       name: device.name.slice(0, 128),
       type: 'mobile',

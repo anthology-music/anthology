@@ -50,7 +50,15 @@ export default {
       insecure_redirect:
         'Der Server leitet von HTTPS auf eine unverschlüsselte Adresse um. Deshalb wird keine Verbindung aufgebaut.',
       blocked: 'Der Server antwortet, aber dein System blockiert die Verbindung.',
+      local_network: 'Der App fehlt die Erlaubnis für das lokale Netz.',
     },
+  },
+  localNetwork: {
+    why: 'Dein Server steht im selben Netz wie dieses Gerät. Um ihn zu erreichen, braucht Anthology die Erlaubnis für Geräte im lokalen Netz; das System fragt gleich danach.',
+    allow: 'Zugriff erlauben',
+    refused:
+      'Ohne diese Erlaubnis kann die App den Server nicht erreichen. Du kannst sie in den Einstellungen des Systems geben.',
+    settings: 'Einstellungen öffnen',
   },
   connect: {
     title: 'App verbinden?',

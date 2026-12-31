@@ -293,6 +293,12 @@ export interface Platform {
   readonly sessionStorage: KeyValueStorage;
   /** False if the sign-in ends when the client is closed. */
   readonly signInKept: Ref<boolean>;
+  /** Null: the interface renews the sign-in itself. Else the native part does, with the token
+   * it keeps, and has stored the new one before it answers: the interface may be ended at any
+   * moment. `status` 0: the server gave no answer. */
+  readonly renewSignIn: (() => Promise<{ status: number; body: string }>) | null;
+  /** Without music in the background the app lets its connection to the server rest. */
+  readonly suspendsInBackground: boolean;
   describeDevice(): Omit<Schemas['DeviceIn'], 'id'>;
   /** Whether saving answers when the file is there, or only hands it to someone else. */
   readonly confirmsSaving: boolean;
@@ -324,6 +330,8 @@ export const webPlatform: Platform = {
   appLicenses: null,
   sessionStorage: browserStorage,
   signInKept: ref(true),
+  renewSignIn: null,
+  suspendsInBackground: false,
   describeDevice,
   confirmsSaving: false,
   // The browser saves an attachment itself (spec: library, Context-tagged downloads).

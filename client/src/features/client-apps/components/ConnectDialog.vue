@@ -29,6 +29,7 @@
           </p>
           <p>{{ t('connect.onlyOwn') }}</p>
         </template>
+        <LocalNetworkNotice v-if="network" @allowed="allowed" />
         <p v-if="problem" class="form-error" role="alert" data-testid="connect-problem">
           <q-icon name="error_outline" aria-hidden="true" /> {{ t(problem) }}
         </p>
@@ -90,6 +91,7 @@ import OfflineLoss from '@/features/offline/components/OfflineLoss.vue';
 import { type Loss, offlineLoss } from '@/features/offline/loss';
 
 import { CONNECTED_MARKER, RedeemError, redeemCode, takeOver, UntouchedError } from '../connect';
+import LocalNetworkNotice from './LocalNetworkNotice.vue';
 
 /**
  * A link that asks to connect the app: any website can open one, so nothing is contacted
@@ -107,6 +109,8 @@ const redirected = ref(false);
 const already = ref(false);
 const busy = ref(false);
 const problem = ref<string | null>(null);
+/** The server lies in the local network, which the app may not reach yet. */
+const network = ref(false);
 /** The change stopped halfway: the interface has to start afresh. */
 const interrupted = ref(false);
 /** What leaving the current server removes from this computer. */
@@ -153,6 +157,7 @@ async function take(): Promise<void> {
     target.value = next.server;
     redirected.value = false;
     problem.value = null;
+    network.value = false;
     already.value = signedIn;
     // The code of an app that is signed in here already is not kept.
     link.value = signedIn ? { server: next.server, code: '' } : next;
@@ -174,6 +179,8 @@ async function confirm(): Promise<void> {
     }
     const url = target.value;
     const checked = await control.check(url).catch(() => null);
+    network.value = checked?.outcome === 'local_network';
+    if (network.value) return;
     if (!checked || checked.outcome !== 'ok' || !checked.url) {
       const outcome = checked && checked.outcome !== 'ok' ? checked.outcome : 'unreachable';
       problem.value = `server.outcomes.${outcome}`;
@@ -202,6 +209,12 @@ async function confirm(): Promise<void> {
   } finally {
     busy.value = false;
   }
+}
+
+/** The permission is there now: go on with what was confirmed. */
+function allowed(): void {
+  network.value = false;
+  void confirm();
 }
 
 function close(): void {

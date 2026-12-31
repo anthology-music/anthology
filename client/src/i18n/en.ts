@@ -51,7 +51,15 @@ const en: typeof de = {
       insecure_redirect:
         'The server redirects from HTTPS to an unencrypted address. Therefore no connection is made.',
       blocked: 'The server answers, but your system blocks the connection.',
+      local_network: 'The app is missing the permission for the local network.',
     },
+  },
+  localNetwork: {
+    why: 'Your server is in the same network as this device. To reach it, Anthology needs the permission for devices in the local network; the system asks for it next.',
+    allow: 'Allow access',
+    refused:
+      "Without this permission the app cannot reach the server. You can give it in the system's settings.",
+    settings: 'Open settings',
   },
   connect: {
     title: 'Connect the app?',
