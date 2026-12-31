@@ -52,6 +52,7 @@ app() {
   (cd client/src-capacitor && npm ci --cache "$cache/npm")
   (cd client && node scripts/android-client.mjs --proof)
   (cd client/src-capacitor/android && ./gradlew -Pproof testDebugUnitTest lintDebug assembleDebug)
+  python3 tools/licenses/generate.py --check-apk "$apk"
 }
 
 emulator_pid=""

@@ -49,6 +49,9 @@ API types come from `@anthology/api-types` (REST: `paths`/`components` from Open
   image of `tools/android-check/` (commands at the top of its `linux.sh`). The image holds the
   Android SDK: never push it. In it also: `./gradlew ktlint assembleRelease` in
   `src-capacitor/android/` (style: `.editorconfig` there).
+  The Gradle build puts the license texts into the `.apk` (`tools/licenses/generate.py
+  --android-notices`): it needs `python3` 3.11 or newer and the installed client, and fails for a
+  component without a text.
 - Gradle dependencies: after a change, write `app/gradle.lockfile` and
   `gradle/verification-metadata.xml` anew in that image, with an empty `GRADLE_USER_HOME`, so that
   every file is recorded:

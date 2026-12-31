@@ -962,6 +962,8 @@ export default {
     serverOlder: 'neuer als der Server – den Server aktualisieren',
     license: 'Lizenz',
     source: 'Quellcode',
+    licenseTexts: 'Lizenztexte',
+    textsUnavailable: 'Die Lizenztexte der App sind nicht lesbar.',
     thirdParty: 'Lizenzen der verwendeten Komponenten',
     close: 'Schließen',
     loading: 'Wird geladen …',

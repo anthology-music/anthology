@@ -954,6 +954,8 @@ const en: typeof de = {
     serverOlder: 'newer than the server – update the server',
     license: 'License',
     source: 'Source code',
+    licenseTexts: 'License texts',
+    textsUnavailable: 'The license texts of the app cannot be read.',
     thirdParty: 'Licenses of the components used',
     close: 'Close',
     loading: 'Loading …',

@@ -129,6 +129,8 @@ export async function desktopPlatform(): Promise<Platform> {
       platform: device.platform.slice(0, 128),
     }),
     confirmsSaving: true,
+    // Its packages carry the license texts as a file of their own (--desktop-notices).
+    appLicenseFiles: [],
     saveUrl: async (path, name, onProgress) => {
       const id = downloadId();
       const unlisten = await listen<Progress>('download-progress', ({ payload }) => {

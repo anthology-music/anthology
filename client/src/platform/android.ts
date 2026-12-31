@@ -89,6 +89,10 @@ export async function androidPlatform(): Promise<Platform> {
     volumeControl: false,
     handheld: true,
     appLicenses: import.meta.env.ANTHOLOGY_APP_LICENSES || null,
+    // Put into the .apk by its build (app/build.gradle, LicenseTexts).
+    appLicenseFiles: ['LICENSE', 'THIRD_PARTY_LICENSES.md', 'THIRD_PARTY_NOTICES.txt'].map(
+      (name) => `/licenses/${name}`,
+    ),
     sessionStorage: storage,
     signInKept: kept,
     renewSignIn: () => signIn.renew(),
