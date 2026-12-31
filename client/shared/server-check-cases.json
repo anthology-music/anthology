@@ -1,0 +1,869 @@
+{
+  "about": "What the check of a server answers. The desktop app (server_check in Rust) and the Android app (ServerCheck in Kotlin) run the same table. {a}, {b}: host and port of a test server; {closed}: a port where nothing listens; {app}: the app's origin.",
+  "addresses": [
+    {
+      "input": " music.example.org ",
+      "origins": ["https://music.example.org", "http://music.example.org"]
+    },
+    {
+      "input": "192.168.1.10:8400",
+      "origins": ["https://192.168.1.10:8400", "http://192.168.1.10:8400"]
+    },
+    {
+      "input": "[::1]:8400",
+      "origins": ["https://[::1]:8400", "http://[::1]:8400"]
+    },
+    {
+      "input": "HTTPS://Music.Example.org:443/",
+      "origins": ["https://music.example.org"]
+    },
+    {
+      "input": "http://nas:8400",
+      "origins": ["http://nas:8400"]
+    },
+    {
+      "input": "",
+      "origins": null
+    },
+    {
+      "input": "   ",
+      "origins": null
+    },
+    {
+      "input": "music.example.org/anthology",
+      "origins": null
+    },
+    {
+      "input": "https://music.example.org/a/",
+      "origins": null
+    },
+    {
+      "input": "music.example.org?x=1",
+      "origins": null
+    },
+    {
+      "input": "music.example.org?",
+      "origins": null
+    },
+    {
+      "input": "music.example.org#part",
+      "origins": null
+    },
+    {
+      "input": "user@music.example.org",
+      "origins": null
+    },
+    {
+      "input": "https://user:secret@music.example.org",
+      "origins": null
+    },
+    {
+      "input": "ftp://music.example.org",
+      "origins": null
+    },
+    {
+      "input": "tauri://localhost",
+      "origins": null
+    },
+    {
+      "input": "mailto:someone",
+      "origins": null
+    },
+    {
+      "input": "music example.org",
+      "origins": null
+    },
+    {
+      "input": "music.example.org\\path",
+      "origins": null
+    },
+    {
+      "input": "https://",
+      "origins": null
+    }
+  ],
+  "cases": [
+    {
+      "name": "a trusted HTTPS server is used",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "trusted",
+          "answer": {
+            "status": 200,
+            "body": "{\"status\": \"ok\", \"version\": \"0.2.0\"}",
+            "headers": {
+              "Access-Control-Allow-Origin": "{app}"
+            }
+          }
+        }
+      ],
+      "enter": "{a}",
+      "expect": {
+        "outcome": "ok",
+        "url": "https://{a}",
+        "version": "0.2.0"
+      },
+      "requests": {
+        "a": 1
+      },
+      "plain": {
+        "a": 0
+      }
+    },
+    {
+      "name": "an untrusted certificate ends the attempt without HTTP, without a scheme",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "untrusted",
+          "answer": {
+            "status": 200,
+            "body": "{\"status\": \"ok\", \"version\": \"0.2.0\"}",
+            "headers": {
+              "Access-Control-Allow-Origin": "{app}"
+            }
+          }
+        }
+      ],
+      "enter": "{a}",
+      "expect": {
+        "outcome": "certificate",
+        "url": "https://{a}",
+        "version": null
+      },
+      "requests": {
+        "a": 0
+      }
+    },
+    {
+      "name": "an untrusted certificate ends the attempt without HTTP, with https",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "untrusted",
+          "answer": {
+            "status": 200,
+            "body": "{\"status\": \"ok\", \"version\": \"0.2.0\"}",
+            "headers": {
+              "Access-Control-Allow-Origin": "{app}"
+            }
+          }
+        }
+      ],
+      "enter": "https://{a}",
+      "expect": {
+        "outcome": "certificate",
+        "url": "https://{a}",
+        "version": null
+      },
+      "requests": {
+        "a": 0
+      }
+    },
+    {
+      "name": "a missing certificate ends the attempt without HTTP",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "no_certificate",
+          "answer": {
+            "status": 200,
+            "body": "{\"status\": \"ok\", \"version\": \"0.2.0\"}",
+            "headers": {
+              "Access-Control-Allow-Origin": "{app}"
+            }
+          }
+        }
+      ],
+      "enter": "{a}",
+      "expect": {
+        "outcome": "certificate",
+        "url": "https://{a}",
+        "version": null
+      },
+      "requests": {
+        "a": 0
+      }
+    },
+    {
+      "name": "over HTTPS a web page is not Anthology, and HTTP is not tried",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "trusted",
+          "answer": {
+            "status": 200,
+            "body": "<html>Welcome</html>"
+          }
+        }
+      ],
+      "enter": "{a}",
+      "expect": {
+        "outcome": "not_anthology",
+        "url": "https://{a}",
+        "version": null
+      },
+      "plain": {
+        "a": 0
+      }
+    },
+    {
+      "name": "over HTTPS JSON without a version is not Anthology, and HTTP is not tried",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "trusted",
+          "answer": {
+            "status": 200,
+            "body": "{\"status\": \"ok\"}"
+          }
+        }
+      ],
+      "enter": "{a}",
+      "expect": {
+        "outcome": "not_anthology",
+        "url": "https://{a}",
+        "version": null
+      },
+      "plain": {
+        "a": 0
+      }
+    },
+    {
+      "name": "over HTTPS not found is not Anthology, and HTTP is not tried",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "trusted",
+          "answer": {
+            "status": 404,
+            "body": ""
+          }
+        }
+      ],
+      "enter": "{a}",
+      "expect": {
+        "outcome": "not_anthology",
+        "url": "https://{a}",
+        "version": null
+      },
+      "plain": {
+        "a": 0
+      }
+    },
+    {
+      "name": "over HTTPS a server error is not Anthology, and HTTP is not tried",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "trusted",
+          "answer": {
+            "status": 500,
+            "body": ""
+          }
+        }
+      ],
+      "enter": "{a}",
+      "expect": {
+        "outcome": "not_anthology",
+        "url": "https://{a}",
+        "version": null
+      },
+      "plain": {
+        "a": 0
+      }
+    },
+    {
+      "name": "over HTTPS a huge answer is not Anthology, and HTTP is not tried",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "trusted",
+          "answer": {
+            "status": 200,
+            "body": "x",
+            "repeat": 100000
+          }
+        }
+      ],
+      "enter": "{a}",
+      "expect": {
+        "outcome": "not_anthology",
+        "url": "https://{a}",
+        "version": null
+      },
+      "plain": {
+        "a": 0
+      }
+    },
+    {
+      "name": "over HTTPS something that is no HTTP is not Anthology, and HTTP is not tried",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "trusted",
+          "answer": {
+            "raw": "SSH-2.0-OpenSSH\r\n"
+          }
+        }
+      ],
+      "enter": "{a}",
+      "expect": {
+        "outcome": "not_anthology",
+        "url": "https://{a}",
+        "version": null
+      },
+      "plain": {
+        "a": 0
+      }
+    },
+    {
+      "name": "a port without TLS is tried over HTTP",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "none",
+          "answer": {
+            "status": 200,
+            "body": "{\"status\": \"ok\", \"version\": \"0.2.0\"}",
+            "headers": {
+              "Access-Control-Allow-Origin": "{app}"
+            }
+          }
+        }
+      ],
+      "enter": "{a}",
+      "expect": {
+        "outcome": "ok",
+        "url": "http://{a}",
+        "version": "0.2.0"
+      }
+    },
+    {
+      "name": "a closed connection over HTTPS is tried over HTTP",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "trusted",
+          "answer": {
+            "hangup": true
+          },
+          "plain": {
+            "status": 200,
+            "body": "{\"status\": \"ok\", \"version\": \"0.2.0\"}",
+            "headers": {
+              "Access-Control-Allow-Origin": "{app}"
+            }
+          }
+        }
+      ],
+      "enter": "{a}",
+      "expect": {
+        "outcome": "ok",
+        "url": "http://{a}",
+        "version": "0.2.0"
+      }
+    },
+    {
+      "name": "silence over HTTPS is tried over HTTP",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "trusted",
+          "answer": {
+            "silence": true
+          },
+          "plain": {
+            "status": 200,
+            "body": "{\"status\": \"ok\", \"version\": \"0.2.0\"}",
+            "headers": {
+              "Access-Control-Allow-Origin": "{app}"
+            }
+          }
+        }
+      ],
+      "enter": "{a}",
+      "expect": {
+        "outcome": "ok",
+        "url": "http://{a}",
+        "version": "0.2.0"
+      }
+    },
+    {
+      "name": "a refused connection is unreachable after both ways",
+      "servers": [],
+      "enter": "{closed}",
+      "expect": {
+        "outcome": "unreachable",
+        "url": "http://{closed}",
+        "version": null
+      }
+    },
+    {
+      "name": "an HTTPS address never falls back",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "none",
+          "answer": {
+            "status": 200,
+            "body": "{\"status\": \"ok\", \"version\": \"0.2.0\"}",
+            "headers": {
+              "Access-Control-Allow-Origin": "{app}"
+            }
+          }
+        }
+      ],
+      "enter": "https://{a}",
+      "expect": {
+        "outcome": "unreachable",
+        "url": "https://{a}",
+        "version": null
+      },
+      "requests": {
+        "a": 0
+      }
+    },
+    {
+      "name": "Anthology over HTTPS without the CORS header is too old",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "trusted",
+          "answer": {
+            "status": 200,
+            "body": "{\"status\": \"ok\", \"version\": \"0.2.0\"}"
+          }
+        }
+      ],
+      "enter": "{a}",
+      "expect": {
+        "outcome": "too_old",
+        "url": "https://{a}",
+        "version": "0.2.0"
+      }
+    },
+    {
+      "name": "Anthology over HTTP without the CORS header is too old",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "none",
+          "answer": {
+            "status": 200,
+            "body": "{\"status\": \"ok\", \"version\": \"0.2.0\"}"
+          }
+        }
+      ],
+      "enter": "http://{a}",
+      "expect": {
+        "outcome": "too_old",
+        "url": "http://{a}",
+        "version": "0.2.0"
+      }
+    },
+    {
+      "name": "Anthology over HTTPS with another origin allowed is too old",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "trusted",
+          "answer": {
+            "status": 200,
+            "body": "{\"status\": \"ok\", \"version\": \"0.2.0\"}",
+            "headers": {
+              "Access-Control-Allow-Origin": "https://elsewhere.test"
+            }
+          }
+        }
+      ],
+      "enter": "{a}",
+      "expect": {
+        "outcome": "too_old",
+        "url": "https://{a}",
+        "version": "0.2.0"
+      }
+    },
+    {
+      "name": "Anthology over HTTP with another origin allowed is too old",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "none",
+          "answer": {
+            "status": 200,
+            "body": "{\"status\": \"ok\", \"version\": \"0.2.0\"}",
+            "headers": {
+              "Access-Control-Allow-Origin": "https://elsewhere.test"
+            }
+          }
+        }
+      ],
+      "enter": "http://{a}",
+      "expect": {
+        "outcome": "too_old",
+        "url": "http://{a}",
+        "version": "0.2.0"
+      }
+    },
+    {
+      "name": "a gateway error 502 is unreachable, and HTTP is not tried",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "trusted",
+          "answer": {
+            "status": 502,
+            "body": ""
+          }
+        }
+      ],
+      "enter": "{a}",
+      "expect": {
+        "outcome": "unreachable",
+        "url": "https://{a}",
+        "version": null
+      },
+      "plain": {
+        "a": 0
+      }
+    },
+    {
+      "name": "a gateway error 503 is unreachable, and HTTP is not tried",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "trusted",
+          "answer": {
+            "status": 503,
+            "body": ""
+          }
+        }
+      ],
+      "enter": "{a}",
+      "expect": {
+        "outcome": "unreachable",
+        "url": "https://{a}",
+        "version": null
+      },
+      "plain": {
+        "a": 0
+      }
+    },
+    {
+      "name": "a gateway error 504 is unreachable, and HTTP is not tried",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "trusted",
+          "answer": {
+            "status": 504,
+            "body": ""
+          }
+        }
+      ],
+      "enter": "{a}",
+      "expect": {
+        "outcome": "unreachable",
+        "url": "https://{a}",
+        "version": null
+      },
+      "plain": {
+        "a": 0
+      }
+    },
+    {
+      "name": "an answer cut off over HTTPS never leads to HTTP",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "trusted",
+          "answer": {
+            "status": 200,
+            "body": "{\"status\": \"ok\", \"version\": \"0.2.0\"}",
+            "headers": {
+              "Access-Control-Allow-Origin": "{app}"
+            },
+            "cut_off": true
+          }
+        }
+      ],
+      "enter": "{a}",
+      "expect": {
+        "outcome": "unreachable",
+        "url": "https://{a}",
+        "version": null
+      },
+      "plain": {
+        "a": 0
+      }
+    },
+    {
+      "name": "an answer cut off between chunks over HTTPS never leads to HTTP",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "trusted",
+          "answer": {
+            "status": 200,
+            "body": "{\"status\": \"ok\", \"version\": \"0.2.0\"}",
+            "headers": {
+              "Access-Control-Allow-Origin": "{app}"
+            },
+            "cut_off_chunked": true
+          }
+        }
+      ],
+      "enter": "{a}",
+      "expect": {
+        "outcome": "unreachable",
+        "url": "https://{a}",
+        "version": null
+      },
+      "plain": {
+        "a": 0
+      }
+    },
+    {
+      "name": "a redirect is followed once and the final origin used",
+      "servers": [
+        {
+          "id": "b",
+          "tls": "trusted",
+          "answer": {
+            "status": 200,
+            "body": "{\"status\": \"ok\", \"version\": \"0.2.0\"}",
+            "headers": {
+              "Access-Control-Allow-Origin": "{app}"
+            }
+          }
+        },
+        {
+          "id": "a",
+          "tls": "none",
+          "answer": {
+            "status": 307,
+            "body": "",
+            "headers": {
+              "Location": "https://{b}/api/v1/health"
+            }
+          }
+        }
+      ],
+      "enter": "http://{a}",
+      "expect": {
+        "outcome": "ok",
+        "url": "https://{b}",
+        "version": "0.2.0"
+      }
+    },
+    {
+      "name": "a second redirect is not followed",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "none",
+          "answer": {
+            "status": 307,
+            "body": "",
+            "headers": {
+              "Location": "/api/v1/health"
+            }
+          }
+        }
+      ],
+      "enter": "http://{a}",
+      "expect": {
+        "outcome": "not_anthology",
+        "url": "http://{a}",
+        "version": null
+      },
+      "requests": {
+        "a": 2
+      }
+    },
+    {
+      "name": "a redirect to /anthology/api/v1/health is not followed",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "none",
+          "answer": {
+            "status": 307,
+            "body": "",
+            "headers": {
+              "Location": "/anthology/api/v1/health"
+            }
+          }
+        }
+      ],
+      "enter": "http://{a}",
+      "expect": {
+        "outcome": "not_anthology",
+        "url": "http://{a}",
+        "version": null
+      },
+      "requests": {
+        "a": 1
+      }
+    },
+    {
+      "name": "a redirect to /login?next=x is not followed",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "none",
+          "answer": {
+            "status": 307,
+            "body": "",
+            "headers": {
+              "Location": "/login?next=x"
+            }
+          }
+        }
+      ],
+      "enter": "http://{a}",
+      "expect": {
+        "outcome": "not_anthology",
+        "url": "http://{a}",
+        "version": null
+      },
+      "requests": {
+        "a": 1
+      }
+    },
+    {
+      "name": "a redirect to http://u:p@127.0.0.1:1/api/v1/health is not followed",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "none",
+          "answer": {
+            "status": 307,
+            "body": "",
+            "headers": {
+              "Location": "http://u:p@127.0.0.1:1/api/v1/health"
+            }
+          }
+        }
+      ],
+      "enter": "http://{a}",
+      "expect": {
+        "outcome": "not_anthology",
+        "url": "http://{a}",
+        "version": null
+      },
+      "requests": {
+        "a": 1
+      }
+    },
+    {
+      "name": "a redirect to ftp://127.0.0.1/api/v1/health is not followed",
+      "servers": [
+        {
+          "id": "a",
+          "tls": "none",
+          "answer": {
+            "status": 307,
+            "body": "",
+            "headers": {
+              "Location": "ftp://127.0.0.1/api/v1/health"
+            }
+          }
+        }
+      ],
+      "enter": "http://{a}",
+      "expect": {
+        "outcome": "not_anthology",
+        "url": "http://{a}",
+        "version": null
+      },
+      "requests": {
+        "a": 1
+      }
+    },
+    {
+      "name": "a redirect from HTTPS to HTTP is refused",
+      "servers": [
+        {
+          "id": "b",
+          "tls": "none",
+          "answer": {
+            "status": 200,
+            "body": "{\"status\": \"ok\", \"version\": \"0.2.0\"}",
+            "headers": {
+              "Access-Control-Allow-Origin": "{app}"
+            }
+          }
+        },
+        {
+          "id": "a",
+          "tls": "trusted",
+          "answer": {
+            "status": 307,
+            "body": "",
+            "headers": {
+              "Location": "http://{b}/api/v1/health"
+            }
+          }
+        }
+      ],
+      "enter": "{a}",
+      "expect": {
+        "outcome": "insecure_redirect",
+        "url": "https://{a}",
+        "version": null
+      },
+      "requests": {
+        "b": 0
+      },
+      "plain": {
+        "a": 0
+      }
+    },
+    {
+      "name": "a redirect to an untrusted certificate names the certificate",
+      "servers": [
+        {
+          "id": "b",
+          "tls": "untrusted",
+          "answer": {
+            "status": 200,
+            "body": "{\"status\": \"ok\", \"version\": \"0.2.0\"}",
+            "headers": {
+              "Access-Control-Allow-Origin": "{app}"
+            }
+          }
+        },
+        {
+          "id": "a",
+          "tls": "none",
+          "answer": {
+            "status": 307,
+            "body": "",
+            "headers": {
+              "Location": "https://{b}/api/v1/health"
+            }
+          }
+        }
+      ],
+      "enter": "http://{a}",
+      "expect": {
+        "outcome": "certificate",
+        "url": "https://{b}",
+        "version": null
+      }
+    },
+    {
+      "name": "what is no address is not asked",
+      "servers": [],
+      "enter": "music.example.org/path",
+      "expect": {
+        "outcome": "invalid_address",
+        "url": null,
+        "version": null
+      }
+    }
+  ]
+}

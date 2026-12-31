@@ -292,3 +292,172 @@ async fn what_is_no_address_is_not_asked() {
         })
     );
 }
+
+/// The table that the Android app's check runs too (`client/shared/server-check-cases.json`).
+mod shared {
+    use std::collections::HashMap;
+
+    use serde::Deserialize;
+
+    use super::*;
+    use crate::address::{self, origin};
+
+    #[derive(Deserialize)]
+    struct Table {
+        addresses: Vec<Address>,
+        cases: Vec<Case>,
+    }
+
+    #[derive(Deserialize)]
+    struct Address {
+        input: String,
+        origins: Option<Vec<String>>,
+    }
+
+    #[derive(Deserialize)]
+    struct Case {
+        name: String,
+        servers: Vec<Server>,
+        enter: String,
+        expect: Expected,
+        #[serde(default)]
+        requests: HashMap<String, usize>,
+        #[serde(default)]
+        plain: HashMap<String, usize>,
+    }
+
+    #[derive(Deserialize)]
+    struct Server {
+        id: String,
+        tls: String,
+        answer: Said,
+        /// What it says to a request without TLS, if that differs.
+        plain: Option<Said>,
+    }
+
+    #[derive(Deserialize, Clone, Default)]
+    #[serde(default)]
+    struct Said {
+        status: u16,
+        body: String,
+        repeat: Option<usize>,
+        headers: HashMap<String, String>,
+        hangup: bool,
+        silence: bool,
+        raw: Option<String>,
+        cut_off: bool,
+        cut_off_chunked: bool,
+    }
+
+    #[derive(Deserialize)]
+    struct Expected {
+        outcome: String,
+        url: Option<String>,
+        version: Option<String>,
+    }
+
+    fn filled(text: &str, ports: &HashMap<String, String>) -> String {
+        ports
+            .iter()
+            .fold(text.replace("{app}", APP), |text, (id, at)| {
+                text.replace(&format!("{{{id}}}"), at)
+            })
+    }
+
+    fn answer(said: &Said, ports: &HashMap<String, String>) -> Answer {
+        if said.hangup {
+            return Answer::hangup();
+        }
+        if said.silence {
+            return Answer::silence();
+        }
+        if let Some(raw) = &said.raw {
+            return Answer::raw(raw);
+        }
+        if said.cut_off {
+            return Answer::cut_off(&said.body);
+        }
+        if said.cut_off_chunked {
+            return Answer::cut_off_chunked(&said.body);
+        }
+        let body = said.body.repeat(said.repeat.unwrap_or(1));
+        said.headers
+            .iter()
+            .fold(Answer::new(said.status, &body), |answer, (name, value)| {
+                answer.header(name, &filled(value, ports))
+            })
+    }
+
+    fn table() -> Table {
+        serde_json::from_str(include_str!("../../../shared/server-check-cases.json")).unwrap()
+    }
+
+    #[test]
+    fn addresses() {
+        for row in table().addresses {
+            let origins = address::candidates(&row.input)
+                .map(|urls| urls.iter().map(origin).collect::<Vec<_>>());
+            assert_eq!(origins, row.origins, "{:?}", row.input);
+        }
+    }
+
+    #[tokio::test]
+    async fn cases() {
+        let trusted = Certificates::new();
+        let untrusted = Certificates::new();
+        for case in table().cases {
+            let closed = {
+                let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+                listener.local_addr().unwrap().port()
+            };
+            let mut ports = HashMap::from([("closed".to_owned(), format!("127.0.0.1:{closed}"))]);
+            let mut servers = HashMap::new();
+            // In their order: a server may name those before it.
+            for server in &case.servers {
+                let first = answer(&server.answer, &ports);
+                let plain = server
+                    .plain
+                    .as_ref()
+                    .map_or_else(|| first.clone(), |said| answer(said, &ports));
+                let handler = move |request: &Request| {
+                    if request.tls {
+                        first.clone()
+                    } else {
+                        plain.clone()
+                    }
+                };
+                let tls = match server.tls.as_str() {
+                    "trusted" => Tls::With(&trusted),
+                    "untrusted" => Tls::With(&untrusted),
+                    "no_certificate" => Tls::NoCertificate,
+                    "none" => Tls::None,
+                    other => panic!("{other}"),
+                };
+                let started = TestServer::start(tls, handler).await;
+                ports.insert(server.id.clone(), started.address());
+                servers.insert(server.id.clone(), started);
+            }
+            let checked = check(&filled(&case.enter, &ports), APP, &net(Some(&trusted))).await;
+            let name = &case.name;
+            assert_eq!(
+                serde_json::to_value(checked.outcome).unwrap(),
+                case.expect.outcome,
+                "{name}"
+            );
+            let url = case.expect.url.map(|url| filled(&url, &ports));
+            assert_eq!(
+                checked.encrypted,
+                url.as_deref().is_some_and(|url| url.starts_with("https")),
+                "{name}"
+            );
+            assert_eq!(checked.url, url, "{name}");
+            assert_eq!(checked.version, case.expect.version, "{name}");
+            for (id, count) in case.requests {
+                assert_eq!(servers[&id].requests().len(), count, "{name}: {id}");
+            }
+            for (id, count) in case.plain {
+                assert_eq!(servers[&id].plain_requests(), count, "{name}: plain {id}");
+            }
+        }
+    }
+}
