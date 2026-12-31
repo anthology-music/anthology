@@ -19,6 +19,8 @@ ONLY_BY_HAND = "only by hand"
 
 PYTHON_TESTS = {"server/tests": SERVER, "services/tagger/tests": TAGGER}
 TYPESCRIPT_TESTS = {"client/test": CLIENT, "client/e2e": E2E}
+# The unit tests of the Android app's native part; they count as tests of the client.
+KOTLIN_TESTS = {"client/src-capacitor/android/app/src/test": CLIENT}
 CHECKLIST = "docs/acceptance/checklist.md"
 
 
@@ -271,6 +273,91 @@ def _inside_test(source: str, number: int) -> bool:
     return False
 
 
+# Kotlin (JUnit)
+
+# Annotations at the start of a line, each with up to one level of nested parentheses.
+JVM_ANNOTATION = re.compile(r"@([\w.]+)(?:\((?:[^()]|\([^()]*\))*\))?\s*")
+JVM_FUNCTION = re.compile(r"^(?:(?:public|internal|suspend|override)\s+)*fun\s+(`[^`]*`|\w+)")
+JVM_CLASS = re.compile(r"^(?:(?:public|internal|open|abstract|final)\s+)*(?:class|object)\b")
+
+
+def _annotations(line: str) -> tuple[list[str], str]:
+    """The simple names of the annotations a line starts with, and what follows them."""
+    names = []
+    while found := JVM_ANNOTATION.match(line):
+        names.append(found[1].rsplit(".", 1)[-1])
+        line = line[found.end() :]
+    return names, line
+
+
+def read_kotlin(source: str, path: str, place: str) -> tuple[list[Reference], list[Problem]]:
+    references: list[Reference] = []
+    problems: list[Problem] = []
+    waiting: list[tuple[str, int]] = []  # comments that look for their test
+    annotations: list[str] = []  # of the declaration that follows
+    ignored_classes: list[int] = []
+    in_comment = False
+    in_string = False
+
+    def abandon() -> None:
+        for _, at in waiting:
+            problems.append(Problem(path, at, "@scenario comment is not followed by a test"))
+        waiting.clear()
+
+    for number, raw in enumerate(source.splitlines(), start=1):
+        line = raw.strip()
+        if in_comment:
+            in_comment = "*/" not in line
+            continue
+        if in_string:
+            in_string = line.count('"""') % 2 == 0
+            continue
+        if line.startswith(ANNOTATION):
+            waiting.append((line.removeprefix(ANNOTATION).strip(), number))
+            continue
+        if "@scenario" in line and (line.startswith(("//", "/*", "*")) or "//" in line):
+            problems.append(
+                Problem(path, number, f'write a reference on a line of its own as "{ANNOTATION}…"')
+            )
+        if line.startswith("//"):
+            abandon()  # maybe the test itself, commented out
+            continue
+        if line.startswith("/*"):
+            abandon()
+            in_comment = "*/" not in line
+            continue
+
+        names, rest = _annotations(line)
+        annotations += names
+        if names and (not rest or rest.startswith("//")):
+            continue
+        function = JVM_FUNCTION.match(rest)
+        if function and "Test" in annotations:
+            for key, at in waiting:
+                if "Ignore" in annotations:
+                    problems.append(
+                        Problem(path, at, "@scenario on a test that never runs (@Ignore)")
+                    )
+                else:
+                    label = function[1].strip("`")
+                    references.append(Reference(key, place, path, number, label))
+            waiting.clear()
+        else:
+            abandon()
+            if "Ignore" in annotations and JVM_CLASS.match(rest):
+                ignored_classes.append(number)
+        annotations.clear()
+        in_string = line.count('"""') % 2 == 1
+    abandon()
+
+    if references:
+        for number in ignored_classes:
+            problems.append(
+                Problem(path, number, "ignored class in a file with @scenario references")
+            )
+    return references, problems
+
+
 # Acceptance checklist
 
 
@@ -314,6 +401,7 @@ def read_references(root: Path) -> tuple[list[Reference], list[Problem]]:
     for reader, folders, pattern in (
         (read_python, PYTHON_TESTS, "*.py"),
         (read_typescript, TYPESCRIPT_TESTS, "*.ts"),
+        (read_kotlin, KOTLIN_TESTS, "*.kt"),
     ):
         for folder, place in folders.items():
             for file in sorted((root / folder).rglob(pattern)):

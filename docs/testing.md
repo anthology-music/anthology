@@ -7,7 +7,7 @@ the specs it proves (change `test-traceability`).
 
 | Level | Proves | Where |
 |---|---|---|
-| Unit | a rule or calculation without database, network or app | `server/tests`, `services/tagger/tests`, `client/test` |
+| Unit | a rule or calculation without database, network or app | `server/tests`, `services/tagger/tests`, `client/test`, `client/src-capacitor/android/app/src/test` |
 | Integration | a domain through its API or streams, a view against a faked server, a contract between services, a performance budget of the server | `server/tests`, `services/tagger/tests`, `client/test` |
 | System | a user's way through the running application; an installation | `client/e2e` (the desktop app on Linux: `client/e2e/desktop`, run by `tools/desktop-check/linux.sh`; the Android app: `client/e2e/android`, run by `tools/android-check/linux.sh`), `deploy/smoke-test.sh` |
 | Acceptance | the application with real devices and services | [checklist per release](acceptance/checklist.md), by a person |
@@ -39,6 +39,18 @@ TypeScript (Vitest and Playwright), in comments directly above the test:
 // @scenario sources > Device login > Login expired
 it('offers to start again when the login is expired', ...);
 ```
+
+Kotlin (the unit tests of the Android app in
+`client/src-capacitor/android/app/src/test/`), in comments directly above the test; only other
+annotations may stand between the comment and `fun`:
+
+```kotlin
+// @scenario playback > Playback on this device > Network gone for long
+@Test
+fun `stays paused where it stopped when the network returns too late`() { ... }
+```
+
+They count as tests of the client.
 
 A test may name several scenarios, and a scenario may have several tests.
 
@@ -73,8 +85,8 @@ It compares with the merge base with `origin/main` (`--base <commit>` for anothe
 - headings it cannot read: the same scenario twice in one spec, `>` between spaces inside a
   heading, a `####` heading that is not a scenario, a main spec without scenarios;
 - references that prove nothing: on a test that never runs (`skip` without a condition,
-  `it.skip`, `it.todo`, `test.fixme`, `describe.skip`), a marker on something pytest does not
-  collect, a comment that no test follows.
+  `it.skip`, `it.todo`, `test.fixme`, `describe.skip`, `@Ignore`), a marker on something pytest
+  does not collect, a comment that no test follows.
 
 Tests skipped under a condition count (those for PostgreSQL only run in CI).
 
