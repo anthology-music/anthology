@@ -61,6 +61,7 @@ jobs:
         with:
           paths: |
             client/src-tauri/**
+            client/shared/**
             client/src/platform/**
             tools/desktop-check/**
             tools/licenses/generate.py

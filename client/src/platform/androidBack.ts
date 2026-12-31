@@ -1,5 +1,19 @@
-/** The system's Back in the Android app (design of change android-app, decision 7). */
+/** The system's Back, handed on by the app's native side (BackPlugin.kt). */
+import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+
 import type { AppBack } from './platform';
 
-// Task 2.5: null leaves Back to the system.
-export const androidBack: AppBack | null = null;
+interface BackPlugin {
+  leave(): Promise<void>;
+  addListener(event: 'back', pressed: () => void): Promise<PluginListenerHandle>;
+}
+
+let registered: BackPlugin | undefined;
+const native = () => (registered ??= registerPlugin<BackPlugin>('Back'));
+
+export const androidBack: AppBack = {
+  listen: async (pressed) => {
+    await native().addListener('back', pressed);
+  },
+  leave: () => native().leave(),
+};

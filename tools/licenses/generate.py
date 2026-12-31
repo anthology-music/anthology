@@ -1,7 +1,7 @@
 """Third-party licenses of the server, the client, the desktop and the Android app (ADR 0004,
 ADR 0025, ADR 0028).
 
-Writes sections 1 (server), 2 (client), 3 (desktop app) and 4 (Android app) of
+Writes sections 1 (server), 2 (client), 3 (desktop app), 4 (Android app) and 8 (license texts) of
 ``THIRD_PARTY_LICENSES.md`` between their markers:
 - the server's production dependencies, walked from ``server/uv.lock`` (no development groups),
   with license and URL read by ``importlib.metadata`` in the server environment;
@@ -19,6 +19,11 @@ Writes sections 1 (server), 2 (client), 3 (desktop app) and 4 (Android app) of
 AGPL, SSPL, EUPL) or an unknown license and is not listed with a reason in ``exceptions.toml``.
 A license with a choice (``MIT OR LGPL-2.1``) is fine if one of the choices is.
 ``--texts DIR`` copies every dependency's license files to ``DIR`` (the server image ships them).
+``--android-notices DIR --artifacts LIST`` writes what the ``.apk`` ships: ``LICENSE``,
+``THIRD_PARTY_LICENSES.md`` and the license texts of everything in it. ``LIST`` has a line
+``group:artifact:version<TAB>path`` for every jar and aar of the build (app/build.gradle). A
+module of Apache-2.0 without a license file gets the standard text (``texts/``), and its NOTICE
+if it has one; a component without any text fails. ``--check-apk APK`` checks a built app.
 ``--desktop-notices FILE`` only writes the license texts of the desktop app (client and crates)
 into one file, which every package of the app ships; a component without a license file is
 listed there, and on stderr, by name. It needs no server environment.
@@ -33,14 +38,17 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 import urllib.error
 import urllib.request
+import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from dataclasses import replace as replace_fields
 from importlib import metadata
-from pathlib import Path
+from io import BytesIO
+from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -65,6 +73,14 @@ COPYLEFT = re.compile(
     r"\b(A?GPL|LGPL|SSPL|EUPL)\b|GNU (Affero |Lesser |Library )?General Public", re.I
 )
 LICENSE_FILES = re.compile(r"^(LICEN[CS]E|COPYING|NOTICE|AUTHORS)", re.I)
+# A file that holds the license itself, not only a notice or a list of authors.
+LICENSE_TEXT = re.compile(r"^(LICEN[CS]E|COPYING)", re.I)
+# Texts for components that bring none: of a license by its SPDX identifier, or of one version of
+# a component, which is read again with the next one.
+TEXTS = Path(__file__).with_name("texts")
+STANDARD_TEXTS = ("Apache-2.0",)
+APK_FOLDER = "assets/public/licenses"
+APK_FILES = ("LICENSE", "THIRD_PARTY_LICENSES.md", "THIRD_PARTY_NOTICES.txt")
 # Trove classifiers that name a license, mapped to SPDX.
 CLASSIFIERS = {
     "MIT License": "MIT",
@@ -364,6 +380,23 @@ def table(packages: list[Package]) -> str:
     return "\n".join(lines)
 
 
+LICENSE_TEXTS = """\
+The server image contains under `/app/licenses` Anthology's `LICENSE`, this file and the license
+files of every package in sections 1 and 2 (collected by `generate.py --texts`). The tagger image
+contains its own `LICENSE`.
+
+Every package of the desktop app contains Anthology's `LICENSE` and one file of notices with the
+license files of what it contains (`generate.py --desktop-notices`); a component without such a
+file is named there.
+
+The `.apk` contains Anthology's `LICENSE`, this file and the license texts of everything in it:
+the packages of sections 2 and 4 and the Maven modules of the build (`generate.py
+--android-notices`, run by Gradle). A module without a license file of its own gets the standard
+text of its license (Apache-2.0) and its NOTICE if it has one; the build fails for a component
+without any text, and `generate.py --check-apk` checks the built app. The app shows them in
+Settings \u203a About Anthology, as the other apps and the web client show this file."""
+
+
 def replace(text: str, section: str, body: str) -> str:
     start, end = f"<!-- generated:{section}:start -->", f"<!-- generated:{section}:end -->"
     pattern = re.compile(re.escape(start) + r".*?" + re.escape(end), re.S)
@@ -451,7 +484,25 @@ def license_texts(package: Package) -> list[str]:
     return [text.replace("\r\n", "\n").strip() for text in texts if text.strip()]
 
 
-def notices(packages: list[Package]) -> tuple[str, list[str]]:
+DESKTOP_HEADER = (
+    "Third-party notices of the Anthology desktop app",
+    "",
+    "Anthology is under the MIT License (file LICENSE). The app contains the components",
+    "below. Those under the Mozilla Public License 2.0 are used unchanged; their source is",
+    "available at the address listed with them.",
+)
+ANDROID_HEADER = (
+    "Third-party notices of the Anthology Android app",
+    "",
+    "Anthology is under the MIT License (file LICENSE). The app contains the components",
+    "below, each under the license named with it. Parts under the Mozilla Public License 2.0",
+    "are used unchanged; their source is available at the address their notice names.",
+)
+
+
+def notices(
+    packages: list[Package], header: tuple[str, ...] = DESKTOP_HEADER
+) -> tuple[str, list[str]]:
     """One readable file for ``packages``: every component with license and source, then each
     license text once, under the components that ship it. Also returns the components without
     a license file, which the file lists too."""
@@ -466,11 +517,7 @@ def notices(packages: list[Package]) -> tuple[str, list[str]]:
         for text in dict.fromkeys(found):
             texts.setdefault(text, []).append(name)
     parts = [
-        "Third-party notices of the Anthology desktop app",
-        "",
-        "Anthology is under the MIT License (file LICENSE). The app contains the components",
-        "below. Those under the Mozilla Public License 2.0 are used unchanged; their source is",
-        "available at the address listed with them.",
+        *header,
         "",
         "== Components ==",
         "",
@@ -485,6 +532,124 @@ def notices(packages: list[Package]) -> tuple[str, list[str]]:
     for text, names in texts.items():
         parts += ["", "-" * 80, f"Used by: {', '.join(names)}", "-" * 80, "", text]
     return "\n".join(parts) + "\n", missing
+
+
+# --- what the Android app ships -----------------------------------------------------------------
+
+
+def archive_files(archive: Path, target: Path) -> tuple[Path, ...]:
+    """The license and notice files of a jar or aar, also of the jars within an aar."""
+    found: list[Path] = []
+
+    def read(data: zipfile.ZipFile) -> None:
+        for entry in data.namelist():
+            name = PurePosixPath(entry).name
+            if entry.endswith(".jar"):
+                with zipfile.ZipFile(BytesIO(data.read(entry))) as inner:
+                    read(inner)
+            elif LICENSE_FILES.match(name) and not name.endswith(".class"):
+                file = target / f"{len(found):03}" / name
+                file.parent.mkdir(parents=True)
+                file.write_bytes(data.read(entry))
+                found.append(file)
+
+    with zipfile.ZipFile(archive) as data:
+        read(data)
+    return tuple(found)
+
+
+def with_text(package: Package) -> Package | None:
+    """The package with a license text: its own, the one kept for it, or the standard text of
+    its license. ``None`` if there is none."""
+    if any(file.is_dir() or LICENSE_TEXT.match(file.name) for file in package.files):
+        return package if license_texts(package) else None
+    kept = TEXTS / f"{package.name.replace('/', '__')}-{package.version}.txt"
+    if not kept.is_file():
+        if package.license not in STANDARD_TEXTS:
+            return None
+        kept = TEXTS / f"{package.license}.txt"
+    return replace_fields(package, files=(kept, *package.files))
+
+
+def listed(text: str, section: str) -> list[Package]:
+    """The packages of a generated section of the license file."""
+    start, end = f"<!-- generated:{section}:start -->", f"<!-- generated:{section}:end -->"
+    body = text[text.index(start) : text.index(end)]
+    rows = re.findall(r"^\| `([^`]+)` \| ([^|]+) \| ([^|]+) \| ([^|]*)\|$", body, re.M)
+    return [
+        Package(name, version.strip(), license_.strip(), url.strip().strip("<>"))
+        for name, version, license_, url in rows
+    ]
+
+
+def android_components(artifacts: str, temporary: Path) -> list[Package]:
+    """Everything the app contains, with the license files that came with it. Section 4 of the
+    license file names it; an archive of the build that it does not name is an error."""
+    listing = listed(FILE.read_text(encoding="utf-8"), "android")
+    modules = {(p.name, p.version): p for p in listing if ":" in p.name}
+    files: dict[tuple[str, str], tuple[Path, ...]] = {}
+    for number, line in enumerate(filter(None, artifacts.splitlines())):
+        coordinate, path = line.split("\t")
+        group, artifact, version = coordinate.split(":")
+        key = (f"{group}:{artifact}", version)
+        if key not in modules:
+            raise SystemExit(f"not in {FILE.name}, run tools/licenses/generate.py: {coordinate}")
+        files[key] = files.get(key, ()) + archive_files(Path(path), temporary / str(number))
+    found = {(p.name, p.version): p for p in client_packages()}
+    for package in capacitor_packages():
+        folder = CAPACITOR / "node_modules" / package.name
+        own = tuple(f for f in folder.glob("*") if LICENSE_FILES.match(f.name))
+        found[(package.name, package.version)] = replace_fields(package, files=own)
+    for key, package in modules.items():
+        found[key] = replace_fields(package, files=files.get(key, ()))
+    return [found[key] for key in sorted(found, key=lambda k: (k[0].lower(), k[1]))]
+
+
+def write_android_notices(target: Path, artifacts: Path) -> int:
+    with tempfile.TemporaryDirectory() as temporary:
+        components = android_components(artifacts.read_text(encoding="utf-8"), Path(temporary))
+        complete = [with_text(package) for package in components]
+        missing = [
+            f"{package.name} {package.version} ({package.license})"
+            for package, found in zip(components, complete, strict=True)
+            if found is None
+        ]
+        if missing:
+            for name in missing:
+                print(f"no license text: {name}", file=sys.stderr)
+            return 1
+        text, _ = notices([package for package in complete if package], ANDROID_HEADER)
+    target.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / "LICENSE", target / "LICENSE")
+    shutil.copyfile(FILE, target / FILE.name)
+    (target / "THIRD_PARTY_NOTICES.txt").write_text(text, encoding="utf-8")
+    print(f"license texts of {len(components)} components in {target}")
+    return 0
+
+
+def apk_problems(apk: Path) -> list[str]:
+    """What the built app lacks of the license texts."""
+    with zipfile.ZipFile(apk) as data:
+        names = set(data.namelist())
+        absent = [f"{name} is missing" for name in APK_FILES if f"{APK_FOLDER}/{name}" not in names]
+        if absent:
+            return absent
+        own, listing, notice = (
+            data.read(f"{APK_FOLDER}/{name}").decode("utf-8") for name in APK_FILES
+        )
+    found = []
+    if own != (ROOT / "LICENSE").read_text(encoding="utf-8"):
+        found.append("LICENSE is not Anthology's")
+    current = FILE.read_text(encoding="utf-8")
+    if listing != current:
+        found.append(f"{FILE.name} is not the current one")
+    named = {
+        name for line in re.findall(r"^Used by: (.*)$", notice, re.M) for name in line.split(", ")
+    }
+    for package in listed(current, "client") + listed(current, "android"):
+        if f"{package.name} {package.version}" not in named:
+            found.append(f"no license text of {package.name} {package.version}")
+    return found
 
 
 def write_desktop_notices(target: Path) -> int:
@@ -524,6 +689,13 @@ def main(argv: list[str] | None = None) -> int:
         help="only write the license texts of the desktop app into this file (the package build)",
     )
     parser.add_argument(
+        "--android-notices",
+        type=Path,
+        help="only write the license files of the Android app to this folder (its build)",
+    )
+    parser.add_argument("--artifacts", type=Path, help="the jars and aars of the Android build")
+    parser.add_argument("--check-apk", type=Path, help="only check the license texts of an app")
+    parser.add_argument(
         "--require-desktop", action="store_true", help="fail if Rust is not installed (CI)"
     )
     parser.add_argument(
@@ -536,11 +708,19 @@ def main(argv: list[str] | None = None) -> int:
     if options.server_texts:
         collect(server_packages(), options.server_texts)
         return 0
+    if options.android_notices:
+        return write_android_notices(options.android_notices, options.artifacts)
+    if options.check_apk:
+        found = apk_problems(options.check_apk)
+        for line in found:
+            print(f"{options.check_apk.name}: {line}", file=sys.stderr)
+        return 1 if found else 0
     if options.desktop_notices:
         return write_desktop_notices(options.desktop_notices)
     server, client, desktop = server_packages(), client_packages(), desktop_packages()
     current = FILE.read_text(encoding="utf-8")
     wanted = replace(replace(current, "server", table(server)), "client", table(client))
+    wanted = replace(wanted, "texts", LICENSE_TEXTS)
     if desktop is not None:
         wanted = replace(wanted, "desktop", table(desktop))
     elif options.require_desktop:

@@ -1,5 +1,50 @@
 apply plugin: 'com.android.application'
 
+// The .apk ships Anthology's license, the list of third-party licenses and the texts of what it
+// contains (tools/licenses/generate.py --android-notices). The build fails without a text.
+abstract class LicenseTexts extends DefaultTask {
+    // "group:artifact:version<TAB>path" of every jar and aar of the build.
+    @Input
+    abstract ListProperty<String> getArtifacts()
+
+    @Internal
+    abstract DirectoryProperty getRepository()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutput()
+
+    @Inject
+    abstract ExecOperations getExecOperations()
+
+    @TaskAction
+    void collect() {
+        def list = new File(temporaryDir, 'artifacts.tsv')
+        list.text = artifacts.get().join('\n')
+        execOperations.exec {
+            workingDir repository.get().asFile
+            commandLine 'python3', 'tools/licenses/generate.py', '--artifacts', list,
+                    '--android-notices', output.get().dir('public/licenses').asFile
+        }
+    }
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        def resolved = variant.runtimeConfiguration.incoming
+                .artifactView { componentFilter { it instanceof ModuleComponentIdentifier } }
+                .artifacts.resolvedArtifacts
+        def texts = tasks.register("licenseTexts${variant.name.capitalize()}", LicenseTexts) {
+            artifacts.set(resolved.map { found ->
+                found.collect { "${it.id.componentIdentifier.displayName}\t${it.file.absolutePath}".toString() }.sort()
+            })
+            repository.set(rootProject.layout.projectDirectory.dir('../../..'))
+            // The license file and the packages it reads are outside this project.
+            outputs.upToDateWhen { false }
+        }
+        variant.sources.assets.addGeneratedSourceDirectory(texts) { it.output }
+    }
+}
+
 // -Pproof: the build that the checks drive (tools/android-check); a release never has it.
 def proof = project.hasProperty('proof')
 

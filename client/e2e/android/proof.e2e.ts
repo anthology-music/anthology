@@ -11,6 +11,7 @@
  * The server of the proof gives addresses and access tokens a minute of life; the proof build
  * of the app waits two minutes instead of ten without sound.
  */
+import { createServer } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import {
@@ -29,11 +30,15 @@ import {
   appPid,
   framesDrawn,
   grantLocalNetwork,
+  inFront,
   mediaSession,
+  notification,
   Page,
   PACKAGE,
   rendererPids,
   shell,
+  swipeAway,
+  tapText,
   until,
 } from './device';
 import { examine } from './mp4';
@@ -46,6 +51,7 @@ let ids: Record<string, string>;
 /** Eleven changes of track, five minutes. */
 const TWELVE = Array.from({ length: 12 }, (_, i) => `Queue ${i + 1}`);
 const QUEUE = TWELVE.slice(0, 6);
+const CALLER = '5551234';
 const sdk = Number(shell('getprop ro.build.version.sdk'));
 
 interface Logged {
@@ -570,6 +576,7 @@ describe('Android app', () => {
     shell('dumpsys deviceidle unforce');
     shell('dumpsys battery reset');
     server.slowDown(false);
+    adb('emu', 'gsm', 'cancel', CALLER);
     server.proxy.losing = false;
     server.proxy.renewalsLost = false;
     server.proxy.outageAtIndex = 0;
@@ -577,7 +584,13 @@ describe('Android app', () => {
     screenOn();
     if (!appPid()) shell(`am start -n ${PACKAGE}/.MainActivity`);
     await attach();
-    if (await signedIn()) await bitrate('original');
+    if (await signedIn()) {
+      await bitrate('original');
+      // A case that controlled the speakers hands playback back.
+      await page.evaluate(
+        'Promise.resolve(anthologyProof.player().outputZone && anthologyProof.player().selectOutput(null)).then(() => true)',
+      );
+    }
   });
 
   afterAll(async () => {
@@ -932,23 +945,7 @@ describe('Android app', () => {
     forceStop();
     stopped = [];
     await startApp();
-    await untilSignedIn().catch(async (error: unknown) => {
-      console.log(
-        'DBG',
-        await page.evaluate('location.href + " | " + document.body.innerText').catch(String),
-      );
-      console.log(
-        'DBG renderers',
-        rendererPids(),
-        shell('ps -A -o PID,STAT,NAME | grep -i webview'),
-      );
-      console.log('DBG', JSON.stringify(server.proxy.renewals.slice(-4)));
-      console.log(
-        'DBG',
-        shell(`logcat -d -t 300 | grep -iE "anthology|Capacitor|chromium" | tail -40`),
-      );
-      throw error;
-    });
+    await untilSignedIn();
   });
 
   // Android 17 introduced the permission.
@@ -1019,6 +1016,315 @@ describe('Android app', () => {
       await freshApp();
       await signIn();
     }
+  });
+
+  // @scenario client-apps > Playback in the background > Lock screen
+  it('shows title, artist, cover and the controls on the lock screen', async () => {
+    await quiet();
+    await play(QUEUE);
+    await playsFrom(2);
+    screenOff();
+    await sleep(2_000);
+    shell('input keyevent KEYCODE_WAKEUP');
+    // The lock screen is up: not dismissed.
+    expect(shell('dumpsys window')).toMatch(/mDreamingLockscreen=true|KeyguardShowing=true/i);
+
+    expect(mediaSession()).toMatchObject({ state: 'PLAYING', title: 'Queue 1' });
+    expect(shell('dumpsys media_session')).toContain('description=Queue 1, Proof');
+    await until('the cover is shown', () => notification().cover || undefined);
+    const shown = notification();
+    expect(shown.visibility).toBe('PUBLIC');
+    expect(shown.actions.join()).toMatch(/previous.*pause.*next/i);
+    screenOn();
+  });
+
+  // @scenario client-apps > Playback in the background > Call
+  it('pauses for a call and goes on after it', async () => {
+    await quiet();
+    await play(['Long FLAC']);
+    await playsFrom(3);
+    adb('emu', 'gsm', 'call', CALLER);
+    await until('the music pauses', () => mediaSession().state !== 'PLAYING' || undefined, 20_000);
+    await sleep(2_000);
+    const during = (await player()).position;
+    await sleep(5_000);
+    expect((await player()).position).toBeCloseTo(during, 0);
+    // The wish stays: it is not the user who paused.
+    expect((await player()).wanted).toBe(true);
+
+    adb('emu', 'gsm', 'cancel', CALLER);
+    await shows('PLAYING', 'Long FLAC', 20_000);
+    await playsFrom(during + 3);
+  });
+
+  // @scenario client-apps > Playback in the background > Headphones unplugged
+  it('pauses when the headphones go, and stays paused', async () => {
+    await quiet();
+    await play(['Long FLAC']);
+    await playsFrom(3);
+    // What the system sends when headphones are unplugged or disconnected; only root may.
+    shell('am broadcast -a android.media.AUDIO_BECOMING_NOISY');
+    await shows('PAUSED', 'Long FLAC');
+    const paused = (await player()).position;
+    await sleep(8_000);
+    expect(mediaSession().state).toBe('PAUSED');
+    expect((await player()).position).toBeCloseTo(paused, 0);
+    expect((await player()).wanted).toBe(false);
+  });
+
+  // @scenario client-apps > Playback in the background > App swiped away
+  it('stops when the app is swiped away, and offers to go on where it was', async () => {
+    await quiet();
+    await play(['Long FLAC']);
+    await playsFrom(12);
+    page.close();
+    swipeAway();
+    await silent(10_000);
+    expect(notification().actions).toEqual([]);
+    await until('the server knows', () => !server.playing() || undefined, 10_000);
+    await sleep(5_000);
+    expect(mediaSession().state).not.toBe('PLAYING');
+
+    shell(`am start -n ${PACKAGE}/.MainActivity`);
+    await attach();
+    if (!(await signedIn())) await signIn();
+    await until('the queue is shown', async () =>
+      (await page.evaluate<string | null>('anthologyProof.player().current?.title ?? null')) ===
+      'Long FLAC'
+        ? true
+        : undefined,
+    );
+    const shown = await page.evaluate<{ playing: boolean; position: number }>(
+      '({ playing: anthologyProof.player().playing, position: anthologyProof.player().positionMs / 1000 })',
+    );
+    expect(shown.playing).toBe(false);
+    expect(shown.position).toBeGreaterThan(10);
+    await store('play()');
+    await playsFrom(shown.position + 2);
+  });
+
+  // @scenario client-apps > Playback in the background > Zone controlled from the phone
+  it('plays nothing itself while it controls a zone, which plays on', async () => {
+    await quiet();
+    await play(QUEUE);
+    await playsFrom(2);
+    await page.click('[data-testid="output-picker"]');
+    await page.click('[data-testid="output-zone-Wohnzimmer"]');
+
+    await until('the zone plays', () => server.zonePlaying() || undefined);
+    await silent(10_000);
+    await until('no notification', () => notification().actions.length === 0 || undefined, 10_000);
+    shell('input keyevent KEYCODE_HOME');
+    await sleep(10_000);
+    expect(['PLAYING', 'BUFFERING']).not.toContain(mediaSession().state);
+    expect(server.zonePlaying()).toBe(true);
+    shell(`am start -n ${PACKAGE}/.MainActivity`);
+    await attach();
+    await store('pause()');
+  });
+
+  const back = () => shell('input keyevent KEYCODE_BACK');
+  const shown = (selector: string) =>
+    page.evaluate<boolean>(`!!document.querySelector('${selector}')`);
+  const appears = (selector: string) =>
+    until(`"${selector}" appears`, async () => (await shown(selector)) || undefined);
+  const disappears = (selector: string) =>
+    until(`"${selector}" goes`, async () => !(await shown(selector)) || undefined);
+  const path = () => page.evaluate<string>('location.pathname + location.hash');
+
+  /** What a browser does with a link to the app. */
+  const openLink = (server: string, code: string) =>
+    shell(
+      `am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE ` +
+        `-d 'anthology://connect?server=${encodeURIComponent(server)}&code=${code}'`,
+    );
+
+  /** A web server of its own, which counts who connects. */
+  async function elsewhere(port: number) {
+    let connections = 0;
+    const listener = createServer((socket) => {
+      connections += 1;
+      socket.end('HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nhere');
+    });
+    await new Promise<void>((resolve) => listener.listen(port, '0.0.0.0', resolve));
+    return {
+      address: `http://10.0.2.2:${port}`,
+      connections: () => connections,
+      close: () => listener.close(),
+    };
+  }
+
+  // @scenario client-apps > Android app > Back
+  it('closes what is open on Back, and at the first page leaves with the music playing', async () => {
+    await quiet();
+    await restartApp();
+    await play(['Long FLAC']);
+    await playsFrom(2);
+    const first = await path();
+    await page.click('[data-testid="nav-more"]');
+    await appears('[data-testid="nav-more-menu"]');
+    back();
+    await disappears('[data-testid="nav-more-menu"]');
+
+    // A dialog: the question of a link.
+    openLink('http://10.0.2.2:8499', 'abc');
+    await appears('[data-testid="connect-dialog"]');
+    back();
+    await disappears('[data-testid="connect-dialog"]');
+    expect(await path()).toBe(first);
+    expect(inFront()).toBe(PACKAGE);
+
+    // One page further, and Back returns to it.
+    await page.click('a[href$="/works"]');
+    await until('the works', async () => (await path()) !== first || undefined);
+    back();
+    await until('the first page', async () => (await path()) === first || undefined);
+
+    back();
+    await until('the app is left', () => (inFront() !== PACKAGE ? true : undefined));
+    await sleep(3_000);
+    expect(mediaSession().state).toBe('PLAYING');
+    shell(`am start -n ${PACKAGE}/.MainActivity`);
+  });
+
+  // @scenario client-apps > Connecting the app from the browser > Link of a foreign website
+  it('contacts nothing for a link of another website that is declined', async () => {
+    const foreign = await elsewhere(8495);
+    try {
+      openLink(foreign.address, 'abc');
+      await appears('[data-testid="connect-dialog"]');
+      expect(
+        await page.evaluate<string>(
+          `document.querySelector('[data-testid="connect-server"]').textContent.trim()`,
+        ),
+      ).toBe(foreign.address);
+      await page.click('[data-testid="connect-cancel"]');
+      await disappears('[data-testid="connect-dialog"]');
+
+      // The same when the link starts the app.
+      await stopApp();
+      openLink(foreign.address, 'abc');
+      await attach();
+      await appears('[data-testid="connect-dialog"]');
+      await page.click('[data-testid="connect-cancel"]');
+      await sleep(3_000);
+
+      expect(foreign.connections()).toBe(0);
+      expect(await signedIn()).toBe(true);
+    } finally {
+      foreign.close();
+    }
+  });
+
+  it('respects the keyboard, and connects with the code of a link', async () => {
+    await page.click('[data-testid="nav-more"]');
+    await page.click('[data-testid="nav-logout"]');
+    await appears('input[autocomplete="current-password"]');
+    // The emulator has a keyboard of its own, which would keep the on-screen one away.
+    shell('settings put secure show_ime_with_hard_keyboard 1');
+    const height = () => page.evaluate<number>('innerHeight');
+    // Between the status bar and the navigation bar.
+    const whole = await height();
+    expect(whole).toBeLessThan(await page.evaluate<number>('screen.height'));
+    const at = await page.evaluate<{ x: number; y: number; top: number }>(
+      `(() => { const box = document.querySelector('input[autocomplete="current-password"]')
+           .getBoundingClientRect();
+         return { x: (box.x + box.width / 2) * devicePixelRatio,
+                  y: (box.y + box.height / 2) * devicePixelRatio,
+                  top: (screen.height - innerHeight) * devicePixelRatio / 2 }; })()`,
+    );
+    shell(`input tap ${Math.round(at.x)} ${Math.round(at.y + at.top)}`);
+    await until('the keyboard takes its room', async () =>
+      (await height()) < whole - 100 ? true : undefined,
+    );
+    back();
+    await until('the keyboard is gone', async () => (await height()) === whole || undefined);
+
+    openLink(`http://${APP_ADDRESS}`, await server.signInCode());
+    await appears('[data-testid="connect-confirm"]');
+    await page.click('[data-testid="connect-confirm"]');
+    await sleep(2_000);
+    await attach();
+    await until('signed in', async () => (await signedIn()) || undefined);
+    await appears('[data-testid="connect-done"]');
+    await page.click('[data-testid="connect-done-close"]');
+  });
+
+  it("opens a web address in the system's browser and keeps its view", async () => {
+    const foreign = await elsewhere(8496);
+    try {
+      const before = await path();
+      await page.evaluate(
+        `(() => { const a = document.createElement('a'); a.href = '${foreign.address}/page';
+           a.target = '_blank'; a.rel = 'noopener'; document.body.append(a); a.click(); a.remove(); })()`,
+      );
+      await until('another app is in front', () => (inFront() !== PACKAGE ? true : undefined));
+      // Nothing but a web address leaves the app.
+      await until('the browser asks', () => foreign.connections() || undefined);
+      shell(`am start -n ${PACKAGE}/.MainActivity`);
+      await attach();
+      expect(await path()).toBe(before);
+    } finally {
+      foreign.close();
+    }
+  });
+
+  const downloads = () => shell('ls /sdcard/Download').split('\n').filter(Boolean);
+
+  async function openAlbum(title: string): Promise<void> {
+    await page.evaluate(`void (location.hash = '#/local/releases/${server.releaseOf(title)}')`);
+    await appears('[data-testid="download-release"]');
+  }
+
+  const notice = () =>
+    page.evaluate<string>(
+      `document.querySelector('[data-testid="download-notice"]')?.textContent ?? ''`,
+    );
+
+  // @scenario client-apps > Saving files > Album as zip
+  it('saves an album as zip where the user chooses, under the suggested name', async () => {
+    shell('rm -f /sdcard/Download/*');
+    await openAlbum('Long FLAC');
+    await page.click('[data-testid="download-release"]');
+    await tapText(/^save$/i);
+
+    await until('the app says it is saved', async () => (await notice()) || undefined, 60_000);
+    const files = downloads();
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatch(/Long flac.*\.zip$/i);
+    expect(shell(`unzip -l '/sdcard/Download/${files[0]}'`)).toContain('.flac');
+  });
+
+  // @scenario client-apps > Saving files > Dialog cancelled
+  it('saves nothing and reports nothing when the dialog is cancelled', async () => {
+    shell('rm -f /sdcard/Download/*');
+    await openAlbum('Long FLAC');
+    await page.click('[data-testid="download-release"]');
+    await until('the dialog', () => (inFront() !== PACKAGE ? true : undefined));
+    // The first Back may only close the keyboard of the name's field.
+    await until('the app is back', () => {
+      if (inFront() === PACKAGE) return true;
+      back();
+      return undefined;
+    });
+    await sleep(3_000);
+
+    expect(downloads()).toEqual([]);
+    expect(await notice()).toBe('');
+  });
+
+  // @scenario client-apps > Saving files > Connection lost during a download
+  it('reports a download that breaks off and leaves no file', async () => {
+    shell('rm -f /sdcard/Download/*');
+    await openAlbum('Noise 1');
+    server.proxy.cutDownload = true;
+    await page.click('[data-testid="download-release"]');
+    await tapText(/^save$/i);
+
+    await until('the app says something', async () => (await notice()) || undefined, 60_000);
+    expect(server.proxy.cutDownload).toBe(false);
+    expect(await notice()).toMatch(/nicht gespeichert werden|could not be saved/i);
+    expect(downloads()).toEqual([]);
   });
 
   // Last: the app is signed out afterwards.

@@ -1,7 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { flushPromises } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '@/App.vue';
 
+import { json, tokens } from './fakeServer';
 import { fakeServices, mountWithApp } from './mount';
 
 function labels(wrapper: Awaited<ReturnType<typeof mountWithApp>>): string[] {
@@ -44,5 +46,52 @@ describe('MainLayout', () => {
     const wrapper = await mountWithApp(App);
 
     expect(wrapper.find('[role="status"]').text()).toBe('Nicht verbunden');
+  });
+});
+
+describe('MainLayout on a narrow window', () => {
+  const wide = window.innerWidth;
+  beforeEach(() => {
+    window.innerWidth = 390;
+  });
+  afterEach(() => {
+    window.innerWidth = wide;
+    window.dispatchEvent(new Event('resize'));
+    document.body.innerHTML = '';
+  });
+
+  async function narrow() {
+    fakeServices(
+      {
+        'POST /api/v1/auth/refresh': () => json(tokens({ role: 'admin' })),
+        'POST /api/v1/auth/logout': () => new Response(null, { status: 204 }),
+      },
+      { 'anthology.refreshToken': 'device-1.stored' },
+    );
+    const wrapper = await mountWithApp(App, { path: '/local', guard: true });
+    window.dispatchEvent(new Event('resize'));
+    await vi.waitFor(() => expect(wrapper.find('.phone-nav').exists()).toBe(true));
+    return wrapper;
+  }
+
+  it('offers the views as tabs, with the rest and the account under "More"', async () => {
+    const wrapper = await narrow();
+
+    expect(wrapper.findAll('.phone-nav__label').map((label) => label.text())).toEqual([
+      'Streaming',
+      'Lokal',
+      'Werke',
+      'Einstellungen',
+      'Mehr',
+    ]);
+    await wrapper.find('[data-testid="nav-more"]').trigger('click');
+    await flushPromises();
+    const menu = document.querySelector('[data-testid="nav-more-menu"]')!;
+    expect(menu.textContent).toContain('Prüfliste');
+    expect(menu.textContent).toContain('Konflikte');
+    expect(menu.querySelector('[data-testid="nav-logout"]')).not.toBeNull();
+
+    menu.querySelector<HTMLElement>('[data-testid="nav-logout"]')!.click();
+    await vi.waitFor(() => expect(wrapper.router.currentRoute.value.name).toBe('login'));
   });
 });

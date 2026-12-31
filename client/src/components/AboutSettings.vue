@@ -52,6 +52,11 @@
           <h4 class="about__licenses-part">{{ t('about.client') }}</h4>
           <pre class="about__text mono">{{ appLicenses }}</pre>
         </q-card-section>
+        <q-card-section v-if="appLicenseFiles.length" data-testid="about-licenses-texts">
+          <h4 class="about__licenses-part">{{ t('about.licenseTexts') }}</h4>
+          <p v-if="texts === null" class="text-muted">{{ t('about.loading') }}</p>
+          <pre v-else class="about__text mono">{{ texts }}</pre>
+        </q-card-section>
         <q-card-section data-testid="about-licenses-server">
           <h4 v-if="appLicenses" class="about__licenses-part">{{ t('about.server') }}</h4>
           <p v-if="licenses === null" class="text-muted">{{ t('about.loading') }}</p>
@@ -76,12 +81,13 @@ import { CLIENT_VERSION } from '@/version';
 const { t } = useI18n();
 const about = ref<Schemas['About'] | null>(null);
 const licenses = ref<string | null>(null);
+const texts = ref<string | null>(null);
 const open = ref(false);
 const source = computed(
   () => about.value?.source ?? 'https://github.com/anthology-music/anthology',
 );
 
-const { appLicenses, choosesServer } = platform();
+const { appLicenses, appLicenseFiles, choosesServer } = platform();
 /** The web client should be as new as its server; an app may be newer within the same line. */
 const mismatch = computed(() => {
   const server = about.value?.version;
@@ -99,8 +105,21 @@ onMounted(async () => {
   about.value = answer?.data ?? null;
 });
 
+/** The files are the app's own: read them from its own origin, not from the server. */
+async function loadTexts(): Promise<void> {
+  if (texts.value !== null || !appLicenseFiles.length) return;
+  const read = appLicenseFiles.map(async (file) => {
+    const answer = await fetch(file);
+    if (!answer.ok) throw new Error(file);
+    return answer.text();
+  });
+  const found = await Promise.all(read).catch(() => null);
+  texts.value = found ? found.join('\n\n') : t('about.textsUnavailable');
+}
+
 async function showLicenses(): Promise<void> {
   open.value = true;
+  void loadTexts();
   if (licenses.value !== null) return;
   const answer = await getServices()
     .api.GET('/api/v1/about/licenses', { parseAs: 'text' })

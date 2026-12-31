@@ -16,6 +16,12 @@ class MainActivity : BridgeActivity() {
         registerPlugin(ServerPlugin::class.java)
         registerPlugin(SignInPlugin::class.java)
         registerPlugin(PlayerPlugin::class.java)
+        registerPlugin(LinkPlugin::class.java)
+        registerPlugin(SavePlugin::class.java)
+        registerPlugin(BackPlugin::class.java)
+        registerPlugin(NavigationPlugin::class.java)
+        // Not after a recreation, which carries the same intent again.
+        if (savedInstanceState == null) LinkPlugin.receive(intent)
         // The system may end the web view's process to free memory. The player keeps playing;
         // without this the whole app would be killed.
         bridgeBuilder.addWebViewListener(

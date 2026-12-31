@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setServices } from '@/services';
 import { SyncCache } from '@/sync/cache';
 
-import { bridge, network, startApp } from './fakeApp';
+import { bridge, endApps, network, startApp } from './fakeApp';
 import { checked, fakeNative, type FakeNative } from './fakeNative';
 import { json, tokens } from './fakeServer';
 
@@ -66,6 +66,7 @@ function expectNoTokenWritten(native: FakeNative) {
 }
 
 afterEach(async () => {
+  endApps();
   setServices(null);
   vi.unstubAllGlobals();
   vi.useRealTimers();

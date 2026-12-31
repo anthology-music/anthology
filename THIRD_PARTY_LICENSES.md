@@ -844,11 +844,11 @@ These components never enter the MIT images. Each runs in its own container with
 
 ## 7. How this file is generated
 
-Sections 1 to 4 are generated (section 3 needs Rust, section 4 the Maven repositories); the other sections are reviewed before each release
+Sections 1 to 4 and 8 are generated (section 3 needs Rust, section 4 the Maven repositories); the other sections are reviewed before each release
 (`docs/releasing.md`).
 
 ```
-# after a dependency change (writes sections 1 to 4)
+# after a dependency change (writes sections 1 to 4 and 8)
 cd server && uv run python ../tools/licenses/generate.py
 
 # what CI runs (job "licenses")
@@ -863,6 +863,19 @@ containers under `services/` (ADR 0004), not in the server or client.
 
 ## 8. License texts
 
+<!-- generated:texts:start -->
 The server image contains under `/app/licenses` Anthology's `LICENSE`, this file and the license
 files of every package in sections 1 and 2 (collected by `generate.py --texts`). The tagger image
-contains its own `LICENSE`. The app shows this file in Settings › About Anthology.
+contains its own `LICENSE`.
+
+Every package of the desktop app contains Anthology's `LICENSE` and one file of notices with the
+license files of what it contains (`generate.py --desktop-notices`); a component without such a
+file is named there.
+
+The `.apk` contains Anthology's `LICENSE`, this file and the license texts of everything in it:
+the packages of sections 2 and 4 and the Maven modules of the build (`generate.py
+--android-notices`, run by Gradle). A module without a license file of its own gets the standard
+text of its license (Apache-2.0) and its NOTICE if it has one; the build fails for a component
+without any text, and `generate.py --check-apk` checks the built app. The app shows them in
+Settings › About Anthology, as the other apps and the web client show this file.
+<!-- generated:texts:end -->

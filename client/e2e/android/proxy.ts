@@ -46,6 +46,8 @@ export class Proxy {
   /** How often that happened. */
   outages = 0;
   private dead = 0;
+  /** Break the connection off in the middle of the next download. */
+  cutDownload = false;
 
   /** The renewals of the sign-in that reached the server. */
   readonly renewals: { agent: string; status: number }[] = [];
@@ -125,6 +127,14 @@ export class Proxy {
           }
           const deliver = () => {
             outgoing.writeHead(answer.statusCode ?? 502, answer.headers);
+            if (this.cutDownload && incoming.url?.includes('/media/downloads/')) {
+              this.cutDownload = false;
+              answer.once('data', (first: Buffer) => {
+                outgoing.write(first, () => incoming.socket.destroy());
+                answer.destroy();
+              });
+              return;
+            }
             answer.pipe(outgoing);
           };
           if (renewal) {

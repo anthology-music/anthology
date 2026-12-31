@@ -231,4 +231,27 @@ describe('licenses', () => {
     expect(own).not.toContain('## 4.');
     expect(own).not.toContain('<!--');
   });
+
+  // Spec: client-apps, Package of the Android app (the requirement; it has no scenario of its own).
+  it('lists the components of the Android app, the Gradle modules included', async () => {
+    vi.stubEnv('ANTHOLOGY_APP_LICENSES', appLicenses(file, 'android'));
+    const app = await start('0.2.0', '0.2.0', '/settings');
+    await app.find('about-licenses').trigger('click');
+
+    const part = () =>
+      document.body.querySelector('[data-testid="about-licenses-app"]')?.textContent ?? '';
+    await vi.waitFor(() => expect(part()).toContain('| `vue` |'));
+    expect(part()).toContain('| `@capacitor/android` |');
+    expect(part()).toContain('| `androidx.media3:media3-exoplayer` |');
+    expect(part()).not.toContain('| `tauri` |');
+  });
+
+  it('takes exactly the sections of the client and the Android app', () => {
+    const own = appLicenses(file, 'android');
+    expect(own).toMatch(/^## 2\. Client/);
+    expect(own).toContain('## 4. Android app');
+    expect(own).not.toContain('## 3.');
+    expect(own).not.toContain('## 5.');
+    expect(own).not.toContain('<!--');
+  });
 });

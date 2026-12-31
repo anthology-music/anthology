@@ -292,6 +292,9 @@ export interface Platform {
   readonly handheld: boolean;
   /** The licenses of an installed app's own components (Markdown); null for the web client. */
   readonly appLicenses: string | null;
+  /** Files of the app with the texts of those licenses, shown after the list; only where the
+   * app brings them (the Android app). */
+  readonly appLicenseFiles: readonly string[];
   readonly sessionStorage: KeyValueStorage;
   /** False if the sign-in ends when the client is closed. */
   readonly signInKept: Ref<boolean>;
@@ -330,6 +333,7 @@ export const webPlatform: Platform = {
   volumeControl: true,
   handheld: false,
   appLicenses: null,
+  appLicenseFiles: [],
   sessionStorage: browserStorage,
   signInKept: ref(true),
   renewSignIn: null,

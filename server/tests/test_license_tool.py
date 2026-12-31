@@ -2,6 +2,7 @@
 exception, and the generated sections replace only their markers."""
 
 import importlib.util
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -123,6 +124,7 @@ def test_without_rust_the_other_sections_are_still_checked(
             ("client", tool.table(client)),
             ("desktop", "kept"),
             ("android", "kept too"),
+            ("texts", tool.LICENSE_TEXTS),
         )
     )
     file.write_text(text, encoding="utf-8")
@@ -274,3 +276,99 @@ def test_the_android_section_is_left_without_its_repositories(
 
     assert tool.android_packages() is None
     assert "no network" in capsys.readouterr().err
+
+
+def archive(path: Path, entries: dict[str, bytes]) -> Path:
+    with zipfile.ZipFile(path, "w") as data:
+        for name, content in entries.items():
+            data.writestr(name, content)
+    return path
+
+
+LISTING = """<!-- generated:client:start -->
+| Package | Version | License (SPDX) | Source |
+|---|---|---|---|
+| `vue` | 3.5.0 | MIT | <https://vuejs.org> |
+<!-- generated:client:end -->
+<!-- generated:android:start -->
+| Package | Version | License (SPDX) | Source |
+|---|---|---|---|
+| `org.example:own` | 1.0 | Apache-2.0 | <https://example.org> |
+| `org.example:none` | 1.0 | Apache-2.0 |  |
+<!-- generated:android:end -->
+"""
+
+
+@pytest.fixture
+def android(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """A repository with two modules and one client package, and the build's archives."""
+    (tmp_path / "LICENSE").write_text("Anthology's license\n")
+    (tmp_path / "THIRD_PARTY_LICENSES.md").write_text(LISTING)
+    (tmp_path / "LICENSE-vue").write_text("Copyright (c) Vue")
+    monkeypatch.setattr(tool, "ROOT", tmp_path)
+    monkeypatch.setattr(tool, "FILE", tmp_path / "THIRD_PARTY_LICENSES.md")
+    vue = tool.Package("vue", "3.5.0", "MIT", "", (tmp_path / "LICENSE-vue",))
+    monkeypatch.setattr(tool, "client_packages", lambda: [vue])
+    monkeypatch.setattr(tool, "capacitor_packages", lambda: [])
+    inner = archive(tmp_path / "inner.jar", {"META-INF/LICENSE.txt": b"The module's own license"})
+    own = archive(tmp_path / "own.aar", {"classes.jar": inner.read_bytes()})
+    # A class with such a name is no license.
+    none = archive(tmp_path / "none.jar", {"a/NOTICE": b"Data of others", "a/License.class": b"0"})
+    artifacts = tmp_path / "artifacts.tsv"
+    artifacts.write_text(f"org.example:own:1.0\t{own}\norg.example:none:1.0\t{none}\n")
+    return tmp_path, artifacts
+
+
+def build_apk(root: Path, texts: Path) -> Path:
+    entries = {f"{tool.APK_FOLDER}/{file.name}": file.read_bytes() for file in texts.iterdir()}
+    return archive(root / "app.apk", entries)
+
+
+def test_the_android_app_gets_a_text_for_everything_in_it(android) -> None:
+    root, artifacts = android
+
+    assert tool.write_android_notices(root / "out", artifacts) == 0
+
+    notice = (root / "out" / "THIRD_PARTY_NOTICES.txt").read_text()
+    assert "Used by: org.example:own 1.0\n" in notice
+    assert "The module's own license" in notice
+    assert "Copyright (c) Vue" in notice
+    # Without a file of its own: the standard text, and the notice it brought.
+    assert "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION" in notice
+    assert "Data of others" in notice
+    assert tool.apk_problems(build_apk(root, root / "out")) == []
+
+
+def test_a_component_without_a_text_fails_the_build(android, capsys) -> None:
+    root, artifacts = android
+    # MIT asks for its own copyright line: there is no standard text to stand in.
+    tool.FILE.write_text(
+        LISTING.replace("`org.example:none` | 1.0 | Apache-2.0", "`org.example:none` | 1.0 | MIT")
+    )
+
+    assert tool.write_android_notices(root / "out", artifacts) == 1
+
+    assert "no license text: org.example:none 1.0 (MIT)" in capsys.readouterr().err
+    assert not (root / "out").exists()
+
+
+def test_a_module_that_the_license_file_does_not_name_fails_the_build(android) -> None:
+    root, artifacts = android
+    artifacts.write_text(artifacts.read_text() + f"org.example:new:2.0\t{root}/own.aar\n")
+
+    with pytest.raises(SystemExit, match=r"org\.example:new:2\.0"):
+        tool.write_android_notices(root / "out", artifacts)
+
+
+def test_an_app_without_a_text_is_found(android) -> None:
+    root, artifacts = android
+    tool.write_android_notices(root / "out", artifacts)
+    notice = root / "out" / "THIRD_PARTY_NOTICES.txt"
+    notice.write_text(notice.read_text().replace("Used by: vue 3.5.0", "Used by: other 1"))
+
+    assert tool.apk_problems(build_apk(root, root / "out")) == ["no license text of vue 3.5.0"]
+
+    notice.unlink()
+    assert tool.apk_problems(build_apk(root, root / "out")) == [
+        "THIRD_PARTY_NOTICES.txt is missing"
+    ]

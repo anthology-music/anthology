@@ -206,6 +206,14 @@ manual's page "The desktop app" describes what the user sees.
     Covers: offline > Return to the server > Connection returns while playing
     Only by hand: offline > Playing without a connection > Proxy without an exception for this computer – the native file service and the web engine decide; `tools/desktop-check/play.py` proves it with the built app in the workflow `desktop`, but cannot name scenarios
 
+### A7 Android app
+
+1. **Old web view:** on a phone or emulator whose "Android System WebView" is older than version
+   115 (an Android image without updates), start the app. It shows a page that names the web view
+   and what to update, in German on a German system. Update the web view and open the app again.
+
+   Only by hand: client-apps > Android app > Web view too old – the web view of an emulator image cannot be made older by a test
+
 ## After the release
 
 With the published packages and images.
