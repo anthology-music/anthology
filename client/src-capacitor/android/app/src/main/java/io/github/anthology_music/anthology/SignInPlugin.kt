@@ -11,7 +11,9 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -61,6 +63,23 @@ class SignInPlugin : Plugin() {
 
         private var shared: SignInCore? = null
 
+        /**
+         * A token works once: sent again, the server would take it for stolen. OkHttp may still
+         * try another address, but sends this body no second time.
+         */
+        private fun once(json: String): RequestBody {
+            val body = json.toRequestBody(JSON)
+            return object : RequestBody() {
+                override fun contentType() = body.contentType()
+
+                override fun contentLength() = body.contentLength()
+
+                override fun writeTo(sink: BufferedSink) = body.writeTo(sink)
+
+                override fun isOneShot() = true
+            }
+        }
+
         /** One for the app's process: a new interface meets the renewal of the one before. */
         @Synchronized
         fun core(context: Context): SignInCore = shared ?: run {
@@ -80,7 +99,7 @@ class SignInPlugin : Plugin() {
                 val server = ServerStore(context).url() ?: return@SignInCore null
                 val request = Request.Builder()
                     .url("$server/api/v1/auth/refresh")
-                    .post(JSONObject().put("refresh_token", token).toString().toRequestBody(JSON))
+                    .post(once(JSONObject().put("refresh_token", token).toString()))
                     .build()
                 client.newCall(request).execute().use { Renewal(it.code, it.body!!.string()) }
             }.also { shared = it }
