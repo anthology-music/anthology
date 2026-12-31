@@ -213,6 +213,9 @@ async function ending(end: () => void): Promise<void> {
     await sleep(2_000);
     page.close();
     end();
+    // The proxy lives in this process, which adb blocks: a renewal that the app sent before
+    // it ended may still lie unread. Let it be lost too.
+    await sleep(1_000);
   } finally {
     server.proxy.renewalsLost = false;
   }
@@ -593,7 +596,11 @@ describe('Android app', () => {
     if (!appPid() || inFront() !== PACKAGE) shell(`am start -n ${PACKAGE}/.MainActivity`);
     await attach();
     if (await signedIn()) {
-      await bitrate('original');
+      await bitrate('original').catch((error: unknown) => {
+        // Why the app's own part got no answer.
+        console.log(shell('logcat -d -v time -s Anthology:W'));
+        throw error;
+      });
       // A case that controlled the speakers hands playback back.
       await page.evaluate(
         'Promise.resolve(anthologyProof.player().outputZone && anthologyProof.player().selectOutput(null)).then(() => true)',
