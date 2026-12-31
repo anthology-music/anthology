@@ -214,9 +214,12 @@ async def test_finished_items_reach_all_clients_within_a_second(
 
     for seen in clients:
         for count, finished_at in enumerate(finished, start=1):
-            progress, arrived = seen[count]
-            assert progress == pytest.approx(count / 3)
+            # A row is read when it is sent: on a busy machine the first one that holds this item
+            # may already hold the next one too.
+            arrived = min(at for done, (_, at) in seen.items() if done >= count)
             assert arrived - finished_at < timedelta(seconds=1)
+        for done, (progress, _) in seen.items():
+            assert progress == pytest.approx(done / 3)
 
 
 async def test_job_items_stream_requires_a_job_id(
