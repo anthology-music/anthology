@@ -40,6 +40,7 @@ import {
   swipeAway,
   tapText,
   until,
+  untilOnScreen,
 } from './device';
 import { examine } from './mp4';
 import { ADMIN, APP_ADDRESS, APP_TLS_ADDRESS, Server } from './server';
@@ -240,7 +241,7 @@ const focused = () => shell('dumpsys window | grep -m1 mCurrentFocus');
 
 /** Tap a button of the system by its id. */
 async function tap(id: string): Promise<void> {
-  const [x, y] = await until(`the system shows ${id}`, () => {
+  const [x, y] = await untilOnScreen(`the system shows ${id}`, () => {
     shell('uiautomator dump /sdcard/window.xml');
     const found = new RegExp(
       `resource-id="${id}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`,
