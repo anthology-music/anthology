@@ -57,6 +57,8 @@ export interface ServerControl {
 export interface LocalNetworkAccess {
   /** The current server lies in the local network and the permission is missing. */
   missing(): Promise<boolean>;
+  /** The app may reach the local network, wherever the server is. */
+  allowed(): Promise<boolean>;
   /** Let the system ask; say why before. Resolves with whether it is allowed now: false also
    * when the system does not ask any more. */
   allow(): Promise<boolean>;

@@ -14,7 +14,16 @@
 import { createServer } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type RunnerTestCase,
+} from 'vitest';
 
 import {
   adb,
@@ -33,7 +42,7 @@ import {
   until,
 } from './device';
 import { examine } from './mp4';
-import { ADMIN, APP_ADDRESS, Server } from './server';
+import { ADMIN, APP_ADDRESS, APP_TLS_ADDRESS, Server } from './server';
 
 const server = new Server();
 let page: Page;
@@ -142,37 +151,117 @@ async function attach(): Promise<void> {
 const signedIn = () =>
   page.evaluate<boolean>('anthologyProof.services().session.signedIn').catch(() => false);
 
-async function signIn(): Promise<void> {
-  // The sign-in outlives a restart: then there is no form.
-  const kept = await until('a form or the signed-in interface', async () => {
-    if (await signedIn()) return 'signed in';
-    const form = 'input[autocomplete="url"], input[autocomplete="username"]';
-    return (await page.evaluate<boolean>(`!!document.querySelector('${form}')`))
-      ? 'form'
-      : undefined;
-  });
-  if (kept === 'signed in') return;
-  if (await page.evaluate<boolean>(`!!document.querySelector('input[autocomplete="url"]')`)) {
-    await page.type('input[autocomplete="url"]', APP_ADDRESS);
-    await page.click('.server-form button[type="submit"]');
-    await page.click('[data-testid="server-confirm"]');
-    await sleep(1_000);
-    await attach();
-  }
+const there = (selector: string) =>
+  page.evaluate<boolean>(`!!document.querySelector(${JSON.stringify(selector)})`);
+
+const appears = (selector: string, withinMs = 30_000) =>
+  until(`"${selector}" appears`, async () => (await there(selector)) || undefined, withinMs);
+
+const SERVER_FIELD = 'input[autocomplete="url"]';
+const PASSWORD_FIELD = 'input[autocomplete="current-password"]';
+
+async function enterServer(address: string): Promise<void> {
+  await page.type(SERVER_FIELD, address);
+  await page.click('.server-form button[type="submit"]');
+}
+
+/** The app reloads when it has taken a server. */
+async function reloaded(): Promise<void> {
+  await sleep(1_000);
+  await attach();
+}
+
+async function typeSignIn(): Promise<void> {
   await page.type('input[autocomplete="username"]', ADMIN.username);
   await page.type('input[autocomplete="current-password"]', ADMIN.password);
   await page.click('button[type="submit"]');
-  await until('signed in', async () => (await signedIn()) || undefined);
+  await untilSignedIn();
 }
 
-/** End the app and start it: the player holds nothing, the queue is shown where the server has it. */
-async function restartApp(): Promise<void> {
-  page.close();
-  shell(`am force-stop ${PACKAGE}`);
+async function signIn(): Promise<void> {
+  // Never decide on a page that has drawn neither form yet.
+  await appears(`${SERVER_FIELD}, input[autocomplete="username"]`);
+  if (await there(SERVER_FIELD)) {
+    await enterServer(APP_ADDRESS);
+    await page.click('[data-testid="server-confirm"]');
+    await reloaded();
+  }
+  await typeSignIn();
+}
+
+const untilSignedIn = () => until('signed in', async () => (await signedIn()) || undefined);
+
+async function startApp(): Promise<void> {
   shell(`am start -n ${PACKAGE}/.MainActivity`);
   await attach();
-  await signIn();
 }
+
+/**
+ * Do something that ends the app. The access tokens of the proof live for a minute, so the app
+ * renews every second; ended between the server's answer and its storing, it would be signed
+ * out, which no app can help. So no renewal reaches the server meanwhile.
+ */
+async function ending(end: () => void): Promise<void> {
+  server.proxy.renewalsLost = true;
+  try {
+    await sleep(2_000);
+    page.close();
+    end();
+  } finally {
+    server.proxy.renewalsLost = false;
+  }
+}
+
+const forceStop = () => shell(`am force-stop ${PACKAGE}`);
+
+const stopApp = () => ending(forceStop);
+
+/** The app as after installing it. */
+async function freshApp({ grant = true } = {}): Promise<void> {
+  page.close();
+  shell(`pm clear ${PACKAGE}`);
+  if (grant) grantLocalNetwork();
+  await startApp();
+  await appears(SERVER_FIELD);
+}
+
+/**
+ * End the app and start it: the player holds nothing, the queue is shown where the server has
+ * it, and nobody has to sign in again.
+ */
+async function restartApp(): Promise<void> {
+  await stopApp();
+  await startApp();
+  await untilSignedIn();
+}
+
+/** What has the screen: the app, or a dialog or page of the system. */
+const focused = () => shell('dumpsys window | grep -m1 mCurrentFocus');
+
+/** Tap a button of the system by its id. */
+async function tap(id: string): Promise<void> {
+  const [x, y] = await until(`the system shows ${id}`, () => {
+    shell('uiautomator dump /sdcard/window.xml');
+    const found = new RegExp(
+      `resource-id="${id}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`,
+    ).exec(shell('cat /sdcard/window.xml'));
+    if (!found) return undefined;
+    const [left, top, right, bottom] = found.slice(1).map(Number) as [
+      number,
+      number,
+      number,
+      number,
+    ];
+    return [(left + right) / 2, (top + bottom) / 2] as const;
+  });
+  shell(`input tap ${Math.round(x)} ${Math.round(y)}`);
+}
+
+/** Renew the sign-in as the interface does before a request, without waiting for it. */
+const renew = () => page.evaluate('void anthologyProof.services().session.refresh()');
+
+/** What the app's private storage holds of this name. */
+const stored = (name: string) => shell(`cat /data/data/${PACKAGE}/shared_prefs/${name}.xml`);
 
 const screenOff = () => shell('input keyevent KEYCODE_SLEEP');
 const screenOn = () => {
@@ -443,6 +532,23 @@ async function seekAndResume(title: string, seconds: number): Promise<void> {
   expect((await player()).missing).toEqual([]);
 }
 
+/**
+ * "2/4" runs the second of four parts, each on an emulator of its own: the cases last as long as
+ * their music. They are dealt out in turn, so that a new one needs no list. Every part signs in
+ * first; apart from that no case needs another one.
+ */
+const [part, parts] = (() => {
+  const value = process.env.ANTHOLOGY_ANDROID_PART || '1/1';
+  const [, i, n] = (/^([1-9]\d*)\/([1-9]\d*)$/.exec(value) ?? []).map(Number);
+  if (!i || !n || i > n) throw new Error(`ANTHOLOGY_ANDROID_PART is not a part: ${value}`);
+  return [i, n];
+})();
+
+function inThisPart(task: Readonly<RunnerTestCase>): boolean {
+  const index = task.suite!.tasks.findIndex((other) => other.id === task.id);
+  return index === 0 || (index - 1) % parts === part - 1;
+}
+
 describe('Android app', () => {
   beforeAll(async () => {
     await server.start();
@@ -459,14 +565,20 @@ describe('Android app', () => {
     await attach();
   });
 
+  beforeEach(({ task, skip }) => {
+    if (!inThisPart(task)) skip(`not in part ${part}/${parts}`);
+  });
+
   // A case that failed must not take the following ones with it.
-  afterEach(async () => {
+  afterEach(async ({ task }) => {
+    if (!inThisPart(task)) return;
     await airplane(false);
     shell('dumpsys deviceidle unforce');
     shell('dumpsys battery reset');
     server.slowDown(false);
     adb('emu', 'gsm', 'cancel', CALLER);
     server.proxy.losing = false;
+    server.proxy.renewalsLost = false;
     server.proxy.outageAtIndex = 0;
     server.proxy.cutDownload = false;
     continueRenderer();
@@ -750,6 +862,164 @@ describe('Android app', () => {
     askedSince(since);
   });
 
+  // @scenario client-apps > Safe storage of the sign-in > Restart
+  it('is still signed in after a restart, with nothing readable stored', async () => {
+    await restartApp();
+    expect(await there(PASSWORD_FIELD)).toBe(false);
+    // A refresh token and a device ID read as a UUID; what lies there is sealed.
+    const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-/;
+    expect(stored('sign-in')).toContain('name="token"');
+    expect(stored('sign-in')).not.toMatch(uuid);
+    expect(stored('server')).toContain('sealedDeviceId');
+    expect(stored('server')).not.toMatch(uuid);
+  });
+
+  // @scenario client-apps > Android app > Start on a phone without a network
+  it('starts without a network, says so and keeps the sign-in', async () => {
+    await stopApp();
+    shell('cmd connectivity airplane-mode enable');
+    await startApp();
+    await appears('[data-testid="unreachable-retry"]');
+    expect(await there(PASSWORD_FIELD)).toBe(false);
+    await airplane(false);
+    // By itself or by the button, whichever is first.
+    await until('signed in', async () => {
+      if (await signedIn()) return true;
+      await page.evaluate(`document.querySelector('[data-testid="unreachable-retry"]')?.click()`);
+      return undefined;
+    });
+  });
+
+  // The rules for a transfer to a new device: test/androidApp.test.ts.
+  // @scenario client-apps > Android app > Backup of the device
+  it('gives nothing to a backup of the device', () => {
+    shell('bmgr enable true');
+    shell('bmgr transport com.android.localtransport/.LocalTransport');
+    expect(shell(`bmgr backupnow ${PACKAGE}`)).toContain('Backup is not allowed');
+  });
+
+  it('keeps the sign-in when the interface is ended while it renews', async () => {
+    const from = server.proxy.renewals.length;
+    const held = server.proxy.holdRenewal('after');
+    await renew();
+    // The server has replaced the token, the app does not have the new one yet.
+    await held.reached;
+    shell('input keyevent KEYCODE_HOME');
+    await sleep(1_000);
+    page.close();
+    shell(`kill -9 ${rendererPids().join(' ')}`);
+    await sleep(1_000);
+    held.release();
+    await startApp();
+    await untilSignedIn();
+    // The token that is stored is the one that counts.
+    await page.evaluate('anthologyProof.services().session.refresh()');
+    expect(await signedIn()).toBe(true);
+    const renewals = server.proxy.renewals.slice(from);
+    expect(renewals.length).toBeGreaterThanOrEqual(2);
+    expect(renewals.filter((r) => r.status !== 200)).toEqual([]);
+    // Asked by the native part, not by the web view.
+    expect(renewals.filter((r) => !r.agent.startsWith('okhttp/'))).toEqual([]);
+  });
+
+  it('keeps the sign-in when the app ends before the server hears of a renewal', async () => {
+    const held = server.proxy.holdRenewal('before');
+    await renew();
+    await held.reached;
+    // The one renewal under way is the held one.
+    page.close();
+    forceStop();
+    held.release();
+    await startApp();
+    await untilSignedIn();
+  });
+
+  it('keeps the sign-in when the app ends before the interface hears of a renewal', async () => {
+    const held = server.proxy.holdRenewal('after');
+    await renew();
+    await held.reached;
+    const before = stored('sign-in');
+    // The interface hears nothing from here on.
+    stopRenderer();
+    held.release();
+    await until('the new token is stored', () => stored('sign-in') !== before || undefined);
+    page.close();
+    forceStop();
+    stopped = [];
+    await startApp();
+    await untilSignedIn();
+  });
+
+  // Android 17 introduced the permission.
+  // @scenario client-apps > Access to the local network > Server at home
+  // @scenario client-apps > Access to the local network > Permission refused
+  it.runIf(sdk >= 37)('asks for the local network, names a refusal and a withdrawal', async () => {
+    const dialog = 'com.android.permissioncontroller:id/permission';
+    await freshApp({ grant: false });
+    await enterServer(APP_ADDRESS);
+    await appears('[data-testid="local-network"]');
+    // Explained first: the system has not asked yet.
+    expect(focused()).toContain(PACKAGE);
+    await page.click('[data-testid="local-network-allow"]');
+    await tap(`${dialog}_deny_button`);
+    await appears('[data-testid="local-network-refused"]');
+    await page.click('[data-testid="local-network-settings"]');
+    await until('the settings open', () => focused().includes('com.android.settings') || undefined);
+    shell('input keyevent KEYCODE_BACK');
+
+    await page.click('[data-testid="local-network-allow"]');
+    await tap(`${dialog}_allow_button`);
+    await appears('[data-testid="server-confirm"]');
+    await page.click('[data-testid="server-confirm"]');
+    await reloaded();
+    await typeSignIn();
+
+    // Withdrawn, which ends the app.
+    await ending(() => shell(`pm revoke ${PACKAGE} android.permission.ACCESS_LOCAL_NETWORK`));
+    await startApp();
+    await appears('[data-testid="local-network-allow"]');
+    expect(await there(PASSWORD_FIELD)).toBe(false);
+    grantLocalNetwork();
+    await restartApp();
+  });
+
+  // @scenario client-apps > Android app > Own authority on Android
+  it('connects over HTTPS once the authority of the operator is installed', async () => {
+    const { certificate, storeName } = await server.serveTls();
+    const store = '/data/misc/user/0/cacerts-added';
+    try {
+      await freshApp();
+      await enterServer(APP_TLS_ADDRESS);
+      await appears('[data-testid="server-problem"]');
+
+      // As Android keeps an authority that the user installed.
+      await stopApp();
+      shell(`mkdir -p ${store}`);
+      adb('push', certificate, `${store}/${storeName}`);
+      shell(`chown -R system:system ${store} && chmod 755 ${store}`);
+      shell(`chmod 644 ${store}/${storeName} && restorecon -R ${store}`);
+      await startApp();
+      await appears(SERVER_FIELD);
+      await enterServer(APP_TLS_ADDRESS);
+      // Encrypted: no confirmation.
+      await appears(PASSWORD_FIELD);
+      await typeSignIn();
+      await until(
+        'the live connection is open',
+        async () =>
+          (await page.evaluate('anthologyProof.services().sync.connection.state')) === 'live' ||
+          undefined,
+      );
+      // The record is JSON, which escapes the slashes.
+      expect(stored('server')).toContain('https:');
+      expect(stored('server')).toContain(APP_TLS_ADDRESS);
+    } finally {
+      shell(`rm -f ${store}/${storeName}`);
+      await freshApp();
+      await signIn();
+    }
+  });
+
   // @scenario client-apps > Playback in the background > Lock screen
   it('shows title, artist, cover and the controls on the lock screen', async () => {
     await quiet();
@@ -951,8 +1221,7 @@ describe('Android app', () => {
       await disappears('[data-testid="connect-dialog"]');
 
       // The same when the link starts the app.
-      page.close();
-      shell(`am force-stop ${PACKAGE}`);
+      await stopApp();
       openLink(foreign.address, 'abc');
       await attach();
       await appears('[data-testid="connect-dialog"]');

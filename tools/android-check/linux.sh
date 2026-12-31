@@ -12,11 +12,15 @@
 #     -v "$PWD/.cache/android/capacitor:/work/client/src-capacitor/node_modules" \
 #     anthology-android /work/tools/android-check/linux.sh
 #
-# Parts, as arguments (default: both):
+# Parts, as arguments (default: app proof):
 #   app    build the proof build of the app, its unit tests and Android's lint
-#   proof  boot an emulator, install the app and run client/e2e/android (needs /dev/kvm and `app`)
+#   apk    only the proof build
+#   proof  boot an emulator, install the app and run client/e2e/android (needs /dev/kvm and the
+#          proof build)
 # ANTHOLOGY_ANDROID_IMAGES names the system images of the proof (default "37.2"; the
-# Containerfile also holds "35"). Arguments after "--" go to the test runner.
+# Containerfile also holds "35"). ANTHOLOGY_ANDROID_PART=2/4 runs the second of four parts of the
+# proof; parts can run side by side, each in its own container (3 GB of memory for each emulator).
+# Arguments after "--" go to the test runner.
 set -eu
 
 # Only ever inside a container: it creates virtual devices and installs packages.
@@ -30,15 +34,15 @@ export GRADLE_USER_HOME="$cache/gradle" ANDROID_AVD_HOME="$cache/avd"
 export UV_CACHE_DIR="$cache/uv" UV_PYTHON_DOWNLOADS=manual ANTHOLOGY_E2E_VENVS="$cache"
 export CI=true
 package=io.github.anthology_music.anthology
-apk=/work/client/src-capacitor/android/app/build/outputs/apk/debug/app-debug.apk
+apk_file=/work/client/src-capacitor/android/app/build/outputs/apk/debug/app-debug.apk
 mkdir -p "$ANDROID_AVD_HOME"
 
 parts=""
 while [ $# -gt 0 ] && [ "$1" != "--" ]; do
   case "$1" in
-  app | proof) parts="$parts $1" ;;
+  app | apk | proof) parts="$parts $1" ;;
   *)
-    echo "unknown part: $1 (app, proof)" >&2
+    echo "unknown part: $1 (app, apk, proof)" >&2
     exit 2
     ;;
   esac
@@ -46,13 +50,22 @@ while [ $# -gt 0 ] && [ "$1" != "--" ]; do
 done
 [ "${1:-}" != "--" ] || shift
 
-app() {
+interface() {
   cd /work
   pnpm install --frozen-lockfile --store-dir "$cache/pnpm-store" --filter 'client...'
   (cd client/src-capacitor && npm ci --cache "$cache/npm")
   (cd client && node scripts/android-client.mjs --proof)
+}
+
+app() {
+  interface
   (cd client/src-capacitor/android && ./gradlew -Pproof testDebugUnitTest lintDebug assembleDebug)
-  python3 tools/licenses/generate.py --check-apk "$apk"
+  python3 tools/licenses/generate.py --check-apk "$apk_file"
+}
+
+apk() {
+  interface
+  (cd client/src-capacitor/android && ./gradlew -Pproof assembleDebug)
 }
 
 emulator_pid=""
@@ -64,17 +77,17 @@ stop_emulator() {
 }
 
 boot() {
-  name="anthology-$1"
+  name="anthology-$1${ANTHOLOGY_ANDROID_PART:+-part-${ANTHOLOGY_ANDROID_PART%/*}}"
   echo no | avdmanager create avd --force -n "$name" -d pixel_6 \
     -k "system-images;android-$1;default;x86_64" >/dev/null
   # "guest": with SwiftShader of the host the emulator crashed in a container.
   emulator -avd "$name" -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
-    -wipe-data -memory 3072 -gpu guest >"$cache/emulator-$1.log" 2>&1 &
+    -wipe-data -memory 3072 -gpu guest >"$cache/$name.log" 2>&1 &
   emulator_pid=$!
   seconds=0
   until [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
     if ! kill -0 "$emulator_pid" 2>/dev/null || [ "$seconds" -ge 300 ]; then
-      tail -20 "$cache/emulator-$1.log" >&2
+      tail -20 "$cache/$name.log" >&2
       echo "the emulator did not boot" >&2
       exit 1
     fi
@@ -89,7 +102,7 @@ proof() {
   trap stop_emulator EXIT INT TERM
   for image in ${ANTHOLOGY_ANDROID_IMAGES:-37.2}; do
     boot "$image"
-    adb install -r "$apk"
+    adb install -r "$apk_file"
     echo "Android $image, $(adb shell dumpsys webviewupdate | grep -m1 'Current WebView package' | tr -d '\r')"
     (cd /work/client && ./node_modules/.bin/vitest run --config e2e/android/vitest.config.ts "$@")
     stop_emulator

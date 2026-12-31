@@ -88,6 +88,11 @@ class ServerPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun localNetworkAllowed(call: PluginCall) {
+        call.resolve(JSObject().put("allowed", allowed()))
+    }
+
+    @PluginMethod
     fun allowLocalNetwork(call: PluginCall) {
         if (allowed()) return call.resolve(JSObject().put("allowed", true))
         requestPermissionForAlias("localNetwork", call, "answered")

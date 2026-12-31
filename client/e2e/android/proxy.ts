@@ -2,7 +2,14 @@
  * Between the app and the server: it notes what the player asks, and can let the server answer
  * and lose the answer on the way, as a phone's network does.
  */
-import { createServer, request, type Server as HttpServer } from 'node:http';
+import {
+  createServer,
+  type IncomingMessage,
+  request,
+  type Server as HttpServer,
+  type ServerResponse,
+} from 'node:http';
+import { createServer as createTlsServer, type ServerOptions } from 'node:https';
 import { connect, type Socket } from 'node:net';
 
 export interface Asked {
@@ -18,6 +25,12 @@ export interface Asked {
   status: number;
   /** The answer did not reach the app. */
   lost: boolean;
+}
+
+interface Held {
+  when: 'before' | 'after';
+  reach: () => void;
+  released: Promise<void>;
 }
 
 export class Proxy {
@@ -36,22 +49,55 @@ export class Proxy {
   /** Break the connection off in the middle of the next download. */
   cutDownload = false;
 
+  /** The renewals of the sign-in that reached the server. */
+  readonly renewals: { agent: string; status: number }[] = [];
+  private held: Held | null = null;
+  /** No renewal reaches the server. */
+  renewalsLost = false;
+
   /** Lose the first answer to each distinct request of the player. */
   losing = false;
   private readonly lost = new Set<string>();
   private readonly sockets = new Set<Socket>();
-  private server: HttpServer | undefined;
+  private readonly servers: HttpServer[] = [];
 
   constructor(private readonly target: number) {}
 
-  listen(port: number): Promise<void> {
-    const server = createServer((incoming, outgoing) => {
+  /**
+   * Keep the next renewal of the sign-in: `before` the server hears of it, or `after` the server
+   * has replaced the token and before the app gets the answer. On release the first is lost, the
+   * second goes on to the app.
+   */
+  holdRenewal(when: 'before' | 'after'): { reached: Promise<void>; release(): void } {
+    let reach!: () => void;
+    let release!: () => void;
+    const reached = new Promise<void>((resolve) => (reach = resolve));
+    const released = new Promise<void>((resolve) => (release = resolve));
+    this.held = { when, reach, released };
+    return { reached, release };
+  }
+
+  /** With `tls`, the same over HTTPS. */
+  listen(port: number, tls?: ServerOptions): Promise<void> {
+    const handle = (incoming: IncomingMessage, outgoing: ServerResponse) => {
       if (Date.now() < this.dead) {
         incoming.socket.destroy();
         return;
       }
       const progress = incoming.url === '/api/v1/playback/progress' && incoming.method === 'POST';
       if (incoming.url === '/api/v1/playback/skip') this.skips += 1;
+      const renewal = incoming.url === '/api/v1/auth/refresh';
+      if (renewal && this.renewalsLost) {
+        incoming.socket.destroy();
+        return;
+      }
+      const held = renewal ? this.held : null;
+      if (held) this.held = null;
+      if (held?.when === 'before') {
+        held.reach();
+        void held.released.then(() => incoming.socket.destroy());
+        return;
+      }
       const body: Buffer[] = [];
       const upstream = request(
         {
@@ -79,23 +125,35 @@ export class Proxy {
             incoming.socket.destroy();
             return;
           }
-          outgoing.writeHead(answer.statusCode ?? 502, answer.headers);
-          if (this.cutDownload && incoming.url?.includes('/media/downloads/')) {
-            this.cutDownload = false;
-            answer.once('data', (first: Buffer) => {
-              outgoing.write(first, () => incoming.socket.destroy());
-              answer.destroy();
+          const deliver = () => {
+            outgoing.writeHead(answer.statusCode ?? 502, answer.headers);
+            if (this.cutDownload && incoming.url?.includes('/media/downloads/')) {
+              this.cutDownload = false;
+              answer.once('data', (first: Buffer) => {
+                outgoing.write(first, () => incoming.socket.destroy());
+                answer.destroy();
+              });
+              return;
+            }
+            answer.pipe(outgoing);
+          };
+          if (renewal) {
+            this.renewals.push({
+              agent: incoming.headers['user-agent'] ?? '',
+              status: answer.statusCode ?? 0,
             });
-            return;
           }
-          answer.pipe(outgoing);
+          if (!held) return deliver();
+          held.reach();
+          void held.released.then(deliver);
         },
       );
       upstream.on('error', () => outgoing.destroy());
       outgoing.on('close', () => upstream.destroy());
       if (progress) incoming.on('data', (chunk: Buffer) => body.push(chunk));
       incoming.pipe(upstream);
-    });
+    };
+    const server = tls ? createTlsServer(tls, handle) : createServer(handle);
     // The live connection.
     server.on('upgrade', (incoming, socket: Socket, head) => {
       const upstream = connect(this.target, '127.0.0.1', () => {
@@ -115,7 +173,7 @@ export class Proxy {
       this.sockets.add(socket);
       socket.on('close', () => this.sockets.delete(socket));
     });
-    this.server = server;
+    this.servers.push(server);
     return new Promise((resolve) => server.listen(port, '0.0.0.0', resolve));
   }
 
@@ -130,6 +188,6 @@ export class Proxy {
 
   close(): void {
     for (const socket of this.sockets) socket.destroy();
-    this.server?.close();
+    for (const server of this.servers) server.close();
   }
 }

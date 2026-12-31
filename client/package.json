@@ -26,15 +26,15 @@
     "dexie": "^4.4.7",
     "openapi-fetch": "^0.17.0",
     "pinia": "^4.1.1",
-    "quasar": "^2.36.0",
+    "quasar": "^2.37.0",
     "vue": "^3.5.48",
-    "vue-i18n": "^11.5.2",
+    "vue-i18n": "^11.5.3",
     "vue-router": "^5.7.6"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.1",
-    "@quasar/app-vite": "^3.10.4",
+    "@quasar/app-vite": "^3.11.0",
     "@quasar/vite-plugin": "^2.0.2",
     "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^22.20.8",
@@ -45,16 +45,16 @@
     "@vue/eslint-config-typescript": "^14.9.0",
     "@vue/test-utils": "^2.6.0",
     "eslint": "^10.17.0",
-    "eslint-plugin-vue": "^10.13.0",
+    "eslint-plugin-vue": "^10.14.0",
     "fake-indexeddb": "^6.2.9",
-    "globals": "^17.15.0",
+    "globals": "^17.15.1",
     "jsdom": "^31.3.0",
     "prettier": "^3.10.3",
     "selenium-webdriver": "^4.55.0",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.76.0",
+    "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2",
-    "vue-tsc": "^3.4.3"
+    "vue-tsc": "^3.4.4"
   },
   "productName": "Anthology"
 }

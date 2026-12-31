@@ -21,7 +21,6 @@ class LocalNetworkTest {
     }
 
     // What the check says for these, the app never asks the permission for.
-    // @scenario client-apps > Access to the local network > Server on the internet
     @Test
     fun `takes a server on the internet for no local one`() {
         val outside = listOf(

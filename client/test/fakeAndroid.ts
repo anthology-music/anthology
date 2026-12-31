@@ -45,7 +45,10 @@ export function fakeAndroid(initial: { server?: StoredServer | null; token?: str
           android.missing ? { ...found, outcome: 'local_network', version: null } : found,
         );
       },
-      localNetworkMissing: () => Promise.resolve({ missing: android.missing }),
+      // Without a stored server, none that lies in the local network.
+      localNetworkMissing: () =>
+        Promise.resolve({ missing: android.server !== null && android.missing }),
+      localNetworkAllowed: () => Promise.resolve({ allowed: !android.missing }),
       allowLocalNetwork: () => {
         android.log.push('the system asks');
         if (android.agrees) android.missing = false;
