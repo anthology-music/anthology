@@ -78,9 +78,38 @@ export function inFront(): string {
   return found?.[1] ?? '';
 }
 
+/**
+ * What the screen shows, for the message of a failed case: the focused window and the texts of the
+ * elements. All there is to go on when a run on GitHub fails.
+ */
+export function onTheScreen(): string {
+  try {
+    const window = /mCurrentFocus=(.*)/.exec(shell('dumpsys window'))?.[1] ?? 'unknown';
+    shell('rm -f /sdcard/failed.xml; uiautomator dump /sdcard/failed.xml');
+    const texts = [
+      ...shell('cat /sdcard/failed.xml').matchAll(/ (?:text|content-desc)="([^"]+)"/g),
+    ].map((found) => found[1]!);
+    const all = texts.join(' | ');
+    // A notice of the app comes last.
+    const shown = all.length > 900 ? `${all.slice(0, 500)} ... ${all.slice(-400)}` : all;
+    return `focused ${window}; texts: ${shown}`;
+  } catch (error) {
+    return `the screen cannot be read (${String(error).slice(0, 200)})`;
+  }
+}
+
+/** Wait for an element of the system's screen; the error says what was there instead. */
+export async function untilOnScreen<T>(what: string, find: () => T | undefined): Promise<T> {
+  try {
+    return await until(what, find);
+  } catch (error) {
+    throw new Error(`${(error as Error).message}; ${onTheScreen()}`, { cause: error });
+  }
+}
+
 /** Tap the element of the system's screen that carries this text. */
 export async function tapText(text: RegExp): Promise<void> {
-  await until(`"${text.source}" is on the screen`, () => {
+  await untilOnScreen(`"${text.source}" is on the screen`, () => {
     shell('uiautomator dump /sdcard/screen.xml');
     for (const node of shell('cat /sdcard/screen.xml').split('<node ')) {
       const shown = / text="([^"]*)"/.exec(node)?.[1] ?? '';

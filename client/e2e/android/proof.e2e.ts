@@ -40,6 +40,7 @@ import {
   swipeAway,
   tapText,
   until,
+  untilOnScreen,
 } from './device';
 import { examine } from './mp4';
 import { ADMIN, APP_ADDRESS, APP_TLS_ADDRESS, Server } from './server';
@@ -51,7 +52,7 @@ let ids: Record<string, string>;
 /** Eleven changes of track, five minutes. */
 const TWELVE = Array.from({ length: 12 }, (_, i) => `Queue ${i + 1}`);
 const QUEUE = TWELVE.slice(0, 6);
-const CALLER = '5551234';
+const CLOCK = 'com.android.deskclock';
 const sdk = Number(shell('getprop ro.build.version.sdk'));
 
 interface Logged {
@@ -249,7 +250,7 @@ const focused = () => shell('dumpsys window | grep -m1 mCurrentFocus');
 
 /** Tap a button of the system by its id. */
 async function tap(id: string): Promise<void> {
-  const [x, y] = await until(`the system shows ${id}`, () => {
+  const [x, y] = await untilOnScreen(`the system shows ${id}`, () => {
     shell('uiautomator dump /sdcard/window.xml');
     const found = new RegExp(
       `resource-id="${id}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`,
@@ -271,6 +272,15 @@ const renew = () => page.evaluate('void anthologyProof.services().session.refres
 
 /** What the app's private storage holds of this name. */
 const stored = (name: string) => shell(`cat /data/data/${PACKAGE}/shared_prefs/${name}.xml`);
+
+/** The entry of the app that holds the audio focus now: the last of the system's stack. */
+const focusOnTop = () =>
+  shell('dumpsys audio')
+    .split('Audio Focus stack entries')[1]
+    ?.split('\n\n')[0]
+    ?.split('\n')
+    .filter((line) => line.includes('pack: '))
+    .at(-1) ?? '';
 
 const screenOff = () => shell('input keyevent KEYCODE_SLEEP');
 const screenOn = () => {
@@ -585,7 +595,7 @@ describe('Android app', () => {
     shell('dumpsys deviceidle unforce');
     shell('dumpsys battery reset');
     server.slowDown(false);
-    adb('emu', 'gsm', 'cancel', CALLER);
+    shell(`am force-stop ${CLOCK}`);
     server.proxy.losing = false;
     server.proxy.renewalsLost = false;
     server.proxy.outageAtIndex = 0;
@@ -1079,17 +1089,28 @@ describe('Android app', () => {
     await quiet();
     await play(['Long FLAC']);
     await playsFrom(3);
-    // After a case in airplane mode the radio may not be registered yet: then the call is lost.
+    // A call takes the audio focus without saying for how long, and gives it back. The emulator
+    // on GitHub has no radio that could ring, so the timer of the system's clock does the same
+    // (a real call: docs/acceptance/checklist.md).
+    // Set again if nothing rings: the clock of Android 35 can crash on its first timer
+    // ("Bad notification for startForeground").
     await until(
-      'the phone rings',
+      'the clock has taken the audio focus',
       async () => {
-        if (/mCallState=1/.test(shell('dumpsys telephony.registry'))) return true;
-        adb('emu', 'gsm', 'call', CALLER);
-        await sleep(3_000);
+        shell(
+          'am start -a android.intent.action.SET_TIMER --ei android.intent.extra.alarm.LENGTH 1 ' +
+            '--ez android.intent.extra.alarm.SKIP_UI true',
+        );
+        // It rings some seconds later.
+        for (let waited = 0; waited < 10; waited += 1) {
+          await sleep(1_000);
+          if (focusOnTop().includes(`pack: ${CLOCK}`)) return true;
+        }
         return undefined;
       },
-      60_000,
+      45_000,
     );
+    expect(focusOnTop()).toContain('gain: GAIN_TRANSIENT ');
     await until('the music pauses', () => mediaSession().state !== 'PLAYING' || undefined, 20_000);
     await sleep(2_000);
     const during = (await player()).position;
@@ -1098,7 +1119,7 @@ describe('Android app', () => {
     // The wish stays: it is not the user who paused.
     expect((await player()).wanted).toBe(true);
 
-    adb('emu', 'gsm', 'cancel', CALLER);
+    shell(`am force-stop ${CLOCK}`);
     await shows('PLAYING', 'Long FLAC', 20_000);
     await playsFrom(during + 3);
   });
