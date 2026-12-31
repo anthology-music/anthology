@@ -17,7 +17,7 @@ across sessions goes here, so every agent and every maintainer sees the same sta
 
 ## Current state
 
-_Last updated: 2026-12-30_
+_Last updated: 2026-12-31_
 
 - **Milestone 1 (Foundation)** is implemented: server skeleton, sync protocol with progressive
   loading, users and devices, jobs (core and view), client foundation with sign-in, sync layer and
@@ -164,6 +164,11 @@ _Last updated: 2026-12-30_
   of its own (`android-offline`). **The maintainer still has to decide** on registering as a
   developer with Google and the final package name (`io.github.anthology_music.anthology` for
   now), both before the first release with the app.
+- **Implemented, open until archived:** `interrupted-sign-in-renewal`: a replaced refresh token
+  is accepted again until its replacement, or the access token issued with it (claim `rn`), was
+  used; clients store a renewed sign-in before using it. Decided with the maintainer: this rule
+  with its price (ADR 0015). Server tests of renewals are in `tests/test_users_renewal.py`,
+  helpers in `tests/renewal_helpers.py`.
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).
   `effective-quality-duplicate-checks` covers CD import and sources only; it waits for them.
 

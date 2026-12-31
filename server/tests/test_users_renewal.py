@@ -25,8 +25,6 @@ from tests.ws_helpers import ws_connect
 
 pytestmark = pytest.mark.usefixtures("clean_db")
 
-STOLEN = "users > Refresh token rotation > Stolen refresh token"
-
 
 async def refused(client: AsyncClient, replaced: Account, latest: Account) -> None:
     """The replaced token is taken for stolen and signs the device out."""
@@ -51,7 +49,7 @@ def confirming_writes(app: FastAPI) -> Iterator[list[str]]:
         event.remove(engine, "before_cursor_execute", record)
 
 
-@pytest.mark.scenario(STOLEN)
+@pytest.mark.scenario("users > Refresh token rotation > Stolen refresh token")
 async def test_the_replaced_token_is_refused_after_a_request_with_the_new_access_token(
     app: FastAPI, client: AsyncClient
 ) -> None:
@@ -64,7 +62,7 @@ async def test_the_replaced_token_is_refused_after_a_request_with_the_new_access
     await refused(client, before, after)
 
 
-@pytest.mark.scenario(STOLEN)
+@pytest.mark.scenario("users > Refresh token rotation > Stolen refresh token")
 async def test_the_replaced_token_is_refused_after_hello_with_the_new_access_token(
     app: FastAPI, client: AsyncClient
 ) -> None:
@@ -78,7 +76,7 @@ async def test_the_replaced_token_is_refused_after_hello_with_the_new_access_tok
     await refused(client, before, after)
 
 
-@pytest.mark.scenario(STOLEN)
+@pytest.mark.scenario("users > Refresh token rotation > Stolen refresh token")
 async def test_the_replaced_token_is_refused_after_auth_with_the_new_access_token(
     app: FastAPI, client: AsyncClient
 ) -> None:
@@ -156,7 +154,7 @@ async def test_a_locked_database_holds_no_request_up_and_a_later_one_confirms(
         await refused(client, before, after)
 
 
-@pytest.mark.scenario(STOLEN)
+@pytest.mark.scenario("users > Refresh token rotation > Stolen refresh token")
 async def test_another_process_with_an_older_entry_confirms_too(
     app: FastAPI, client: AsyncClient
 ) -> None:

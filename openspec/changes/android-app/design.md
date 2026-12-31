@@ -74,7 +74,7 @@ The app targets API 37 and declares `ACCESS_LOCAL_NETWORK`. It asks only when it
 
 - *Keeping the web view awake* (reporting its window as visible): it worked in the emulator, but overrides undocumented behavior of a component that is updated apart from Android, and keeps a renderer busy all night.
 - *Handing over several entries ahead:* their addresses live for an hour, by the rule for signed addresses; asking for them starts a transcode each; the server's queue and the plays would lag behind.
-- *The player with the tokens of the session:* the refresh token may be used once, so two parts would have to share it across the bridge, and the player would hold all rights of the user.
+- *The player with the tokens of the session:* every use replaces the refresh token, so two parts would have to share it across the bridge, and the player would hold all rights of the user.
 
 **Who does what.**
 
@@ -163,7 +163,7 @@ There is no switch between an interface that is awake and one that sleeps: the w
 
 After the renderer continues: right track and position, no audible restart, no step back on the server, no extra play, still signed in. Every format and transcode with seeking and resuming, as before.
 
-**In the background without music** (the user wants no sound here; a call or a lost network does not count) the live connection is closed after a minute, its automatic start is held back, and the timer that renews the session stops. On return the session is renewed first, then the connection opens and the subscriptions catch up by their deltas. The web view may be stopped at any moment, also between the answer to a renewal and storing the new token; the next start would then use the old one and the server would sign the device out. (Seen in pull request 1: once in ten renderers killed with access tokens that live for seconds.) The request of the renewal therefore runs in the native part `SignIn`, which stores the new token before it answers the interface, under a short wake lock. `AuthSession` stays its only caller, and callers at the same time share one request.
+**In the background without music** (the user wants no sound here; a call or a lost network does not count) the live connection is closed after a minute, its automatic start is held back, and the timer that renews the session stops. On return the session is renewed first, then the connection opens and the subscriptions catch up by their deltas. The web view may be stopped at any moment, also between the answer to a renewal and storing the new token; the next start then uses the old one. The server accepts it as long as nothing issued with the new one was used (change `interrupted-sign-in-renewal`); before that change it signed the device out. (Seen in pull request 1: once in ten renderers killed with access tokens that live for seconds.) The request of the renewal therefore runs in the native part `SignIn`, which stores the new token before it answers the interface, under a short wake lock. `AuthSession` stays its only caller, and callers at the same time share one request.
 
 ### 6. Sign-in
 
