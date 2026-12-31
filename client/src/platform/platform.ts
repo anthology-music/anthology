@@ -30,7 +30,10 @@ export type CheckOutcome =
   | 'invalid_address'
   | 'insecure_redirect'
   /** The app reached the server, its web engine did not. */
-  | 'blocked';
+  | 'blocked'
+  /** The server lies in the local network, which the system does not let the app reach yet
+   * (spec: client-apps, Access to the local network). */
+  | 'local_network';
 
 export interface ServerCheck {
   outcome: CheckOutcome;
@@ -47,6 +50,28 @@ export interface ServerControl {
   save(server: StoredServer | null): Promise<void>;
   /** Remove everything the web engine has stored or cached, e.g. covers and audio. */
   clearWebData(): Promise<void>;
+  /** The system's permission for the local network; null where there is none. */
+  readonly localNetwork: LocalNetworkAccess | null;
+}
+
+export interface LocalNetworkAccess {
+  /** The current server lies in the local network and the permission is missing. */
+  missing(): Promise<boolean>;
+  /** The app may reach the local network, wherever the server is. */
+  allowed(): Promise<boolean>;
+  /** Let the system ask; say why before. Resolves with whether it is allowed now: false also
+   * when the system does not ask any more. */
+  allow(): Promise<boolean>;
+  /** The system's settings of the app, where the permission can still be given. */
+  openSettings(): Promise<void>;
+}
+
+/** The system's Back button or gesture (spec: client-apps, Android app > Back). */
+export interface AppBack {
+  /** Call `pressed` for every Back; the system then does nothing by itself. */
+  listen(pressed: () => void): Promise<void>;
+  /** Leave the app; music that plays goes on. */
+  leave(): Promise<void>;
 }
 
 export type SaveResult = 'saved' | 'cancelled' | 'failed';
@@ -259,11 +284,26 @@ export interface Platform {
   readonly offlineFiles: OfflineFiles | null;
   /** Null: the client plays with its own `<audio>` element. */
   readonly player: AppPlayer | null;
+  /** Null: the system has no Back, or handles it itself. */
+  readonly back: AppBack | null;
+  /** False where only the system sets the volume: the interface shows no volume control. */
+  readonly volumeControl: boolean;
+  /** A phone or tablet, not a computer: texts name it so. */
+  readonly handheld: boolean;
   /** The licenses of an installed app's own components (Markdown); null for the web client. */
   readonly appLicenses: string | null;
+  /** Files of the app with the texts of those licenses, shown after the list; only where the
+   * app brings them (the Android app). */
+  readonly appLicenseFiles: readonly string[];
   readonly sessionStorage: KeyValueStorage;
   /** False if the sign-in ends when the client is closed. */
   readonly signInKept: Ref<boolean>;
+  /** Null: the interface renews the sign-in itself. Else the native part does, with the token
+   * it keeps, and has stored the new one before it answers: the interface may be ended at any
+   * moment. `status` 0: the server gave no answer. */
+  readonly renewSignIn: (() => Promise<{ status: number; body: string }>) | null;
+  /** Without music in the background the app lets its connection to the server rest. */
+  readonly suspendsInBackground: boolean;
   describeDevice(): Omit<Schemas['DeviceIn'], 'id'>;
   /** Whether saving answers when the file is there, or only hands it to someone else. */
   readonly confirmsSaving: boolean;
@@ -289,9 +329,15 @@ export const webPlatform: Platform = {
   appUpdate: null,
   offlineFiles: null,
   player: null,
+  back: null,
+  volumeControl: true,
+  handheld: false,
   appLicenses: null,
+  appLicenseFiles: [],
   sessionStorage: browserStorage,
   signInKept: ref(true),
+  renewSignIn: null,
+  suspendsInBackground: false,
   describeDevice,
   confirmsSaving: false,
   // The browser saves an attachment itself (spec: library, Context-tagged downloads).

@@ -12,6 +12,7 @@ const en: typeof de = {
     conflicts: 'Conflicts',
     settings: 'Settings',
     demo: 'Demo list',
+    more: 'More',
     main: 'Main navigation',
   },
   connection: {
@@ -51,7 +52,15 @@ const en: typeof de = {
       insecure_redirect:
         'The server redirects from HTTPS to an unencrypted address. Therefore no connection is made.',
       blocked: 'The server answers, but your system blocks the connection.',
+      local_network: 'The app is missing the permission for the local network.',
     },
+  },
+  localNetwork: {
+    why: 'Your server is in the same network as this device. To reach it, Anthology needs the permission for devices in the local network; the system asks for it next.',
+    allow: 'Allow access',
+    refused:
+      "Without this permission the app cannot reach the server. You can give it in the system's settings.",
+    settings: 'Open settings',
   },
   connect: {
     title: 'Connect the app?',
@@ -730,6 +739,7 @@ const en: typeof de = {
     selected: '{n} selected | {n} selected',
     selectAll: 'Select all',
     clearSelection: 'Clear selection',
+    actions: 'Actions for the selection',
     editTags: 'Edit tags',
     editRelease: 'Edit album',
     appliesTo: 'Changes apply to {n} track | Changes apply to {n} tracks',
@@ -945,6 +955,8 @@ const en: typeof de = {
     serverOlder: 'newer than the server – update the server',
     license: 'License',
     source: 'Source code',
+    licenseTexts: 'License texts',
+    textsUnavailable: 'The license texts of the app cannot be read.',
     thirdParty: 'Licenses of the components used',
     close: 'Close',
     loading: 'Loading …',

@@ -188,6 +188,45 @@ describe('tag editing', () => {
     expect(wrapper.find('[data-testid="edit-message"]').text()).toContain('2 Einträge geändert');
   });
 
+  it('offers the actions at the bottom of a phone in place of player and navigation', async () => {
+    const wide = window.innerWidth;
+    window.innerWidth = 390;
+    try {
+      const { wrapper } = await albumInEditMode();
+      document.body.append(wrapper.element.parentElement ?? wrapper.element);
+      window.dispatchEvent(new Event('resize'));
+      await vi.waitFor(() => expect(wrapper.find('.phone-nav').exists()).toBe(true));
+      // Only hidden: the player stops when its bar is removed.
+      const hidden = () => inBody('player-and-nav')!.style.display === 'none';
+      expect(inBody('phone-actions')).toBeNull();
+      expect(hidden()).toBe(false);
+
+      await wrapper.find('[data-testid="select-a"]').trigger('click');
+      await flushPromises();
+      expect(inBody('phone-actions')!.closest('.main-footer')).not.toBeNull();
+      expect(inBody('phone-actions')!.textContent).toContain('Tags bearbeiten');
+      expect(hidden()).toBe(true);
+
+      inBody('edit-tags')!.click();
+      await vi.waitFor(() => expect(inBody('tag-field-genres')).not.toBeNull());
+
+      inBody('clear-selection')!.click();
+      await flushPromises();
+      expect(inBody('phone-actions')).toBeNull();
+      expect(hidden()).toBe(false);
+
+      // Leaving the page with a selection brings both back, too.
+      await wrapper.find('[data-testid="select-a"]').trigger('click');
+      await flushPromises();
+      await wrapper.router.push('/works');
+      await flushPromises();
+      expect(hidden()).toBe(false);
+    } finally {
+      window.innerWidth = wide;
+      window.dispatchEvent(new Event('resize'));
+    }
+  });
+
   it('selects the whole list as a rule and reports a bulk job', async () => {
     const { wrapper, bodies } = await albumInEditMode('admin', () =>
       json({ items: 4, changed: null, change_set_id: 'set-1', job_id: 'job-1' }),

@@ -40,11 +40,13 @@ const contentSecurityPolicy = android
       .join('; ')
   : '';
 // The app shows the licenses of its own components; the server's list does not cover them.
-const licenses = desktop
-  ? appLicenses(
-      readFileSync(fileURLToPath(new URL('../THIRD_PARTY_LICENSES.md', import.meta.url)), 'utf8'),
-    )
-  : '';
+const licenses =
+  desktop || android
+    ? appLicenses(
+        readFileSync(fileURLToPath(new URL('../THIRD_PARTY_LICENSES.md', import.meta.url)), 'utf8'),
+        android ? 'android' : 'desktop',
+      )
+    : '';
 
 export default defineConfig(() => ({
   // `platform` first: `auth` creates the services, which need the server's address.

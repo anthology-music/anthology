@@ -33,7 +33,10 @@ let formats: string[] | null = null;
 export function getServices(): Services {
   if (!services) {
     const baseUrl = platform().serverBase();
-    const session = new AuthSession(platform().sessionStorage, { baseUrl });
+    const session = new AuthSession(platform().sessionStorage, {
+      baseUrl,
+      renew: platform().renewSignIn,
+    });
     const connection = new SyncConnection({
       url: webSocketUrl('/api/v1/ws'),
       tokens: session,

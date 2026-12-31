@@ -206,6 +206,18 @@ manual's page "The desktop app" describes what the user sees.
     Covers: offline > Return to the server > Connection returns while playing
     Only by hand: offline > Playing without a connection > Proxy without an exception for this computer – the native file service and the web engine decide; `tools/desktop-check/play.py` proves it with the built app in the workflow `desktop`, but cannot name scenarios
 
+### A7 Android app
+
+1. **Old web view:** on a phone or emulator whose "Android System WebView" is older than version
+   115 (an Android image without updates), start the app. It shows a page that names the web view
+   and what to update, in German on a German system. Update the web view and open the app again.
+
+   Only by hand: client-apps > Android app > Web view too old – the web view of an emulator image cannot be made older by a test
+
+2. **Real call:** on a phone, play music and have someone call. Answer, talk, hang up: the music
+   pauses and goes on. The emulator proof lets the system's clock take the audio focus as a call
+   does, because the emulator on GitHub has no radio that could ring.
+
 ## After the release
 
 With the published packages and images.

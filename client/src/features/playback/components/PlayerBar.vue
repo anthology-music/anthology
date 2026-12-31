@@ -94,9 +94,14 @@
         testid="player-zone-volume"
         @change="(change) => setZoneVolume(zone!.id, change)"
       />
-      <q-icon v-if="!zone" name="volume_up" aria-hidden="true" />
+      <q-icon
+        v-if="!zone && volumeControl"
+        name="volume_up"
+        class="player-bar__volume-icon"
+        aria-hidden="true"
+      />
       <q-slider
-        v-if="!zone"
+        v-if="!zone && volumeControl"
         :model-value="player.volume"
         :min="0"
         :max="1"
@@ -148,6 +153,7 @@ import CoverImage from '@/features/covers/components/CoverImage.vue';
 import QualityBadge from '@/features/library/components/QualityBadge.vue';
 import { formatDuration } from '@/features/library/format';
 import PlayerWorks from '@/features/works/components/PlayerWorks.vue';
+import { platform } from '@/platform/platform';
 
 import { setZoneVolume, useOutputs } from '../outputs';
 import { usePlayerStore } from '../store';
@@ -159,6 +165,8 @@ import VolumeControl from './VolumeControl.vue';
 /** The player bar of this device (spec: playback, Player controls; mockup Lokal-Hoeren). */
 const { t } = useI18n();
 const player = usePlayerStore();
+/** Where only the system sets the volume, there is no slider (spec: playback, Player controls). */
+const { volumeControl } = platform();
 const queueOpen = ref(false);
 const problem = computed(() => (player.loaded ? player.problems.get(player.loaded) : undefined));
 const outputs = useOutputs();
@@ -274,7 +282,8 @@ onBeforeUnmount(() => player.stop());
     grid-column: 1 / -1;
   }
 
-  .player-bar__volume {
+  .player-bar__volume,
+  .player-bar__volume-icon {
     display: none;
   }
 }

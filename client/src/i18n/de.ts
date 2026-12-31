@@ -10,6 +10,7 @@ export default {
     conflicts: 'Konflikte',
     settings: 'Einstellungen',
     demo: 'Demo-Liste',
+    more: 'Mehr',
     main: 'Hauptnavigation',
   },
   connection: {
@@ -50,7 +51,15 @@ export default {
       insecure_redirect:
         'Der Server leitet von HTTPS auf eine unverschlüsselte Adresse um. Deshalb wird keine Verbindung aufgebaut.',
       blocked: 'Der Server antwortet, aber dein System blockiert die Verbindung.',
+      local_network: 'Der App fehlt die Erlaubnis für das lokale Netz.',
     },
+  },
+  localNetwork: {
+    why: 'Dein Server steht im selben Netz wie dieses Gerät. Um ihn zu erreichen, braucht Anthology die Erlaubnis für Geräte im lokalen Netz; das System fragt gleich danach.',
+    allow: 'Zugriff erlauben',
+    refused:
+      'Ohne diese Erlaubnis kann die App den Server nicht erreichen. Du kannst sie in den Einstellungen des Systems geben.',
+    settings: 'Einstellungen öffnen',
   },
   connect: {
     title: 'App verbinden?',
@@ -735,6 +744,7 @@ export default {
     selected: '{n} ausgewählt | {n} ausgewählt',
     selectAll: 'Alle auswählen',
     clearSelection: 'Auswahl aufheben',
+    actions: 'Aktionen für die Auswahl',
     editTags: 'Tags bearbeiten',
     editRelease: 'Album bearbeiten',
     appliesTo: 'Änderungen gelten für {n} Titel | Änderungen gelten für {n} Titel',
@@ -953,6 +963,8 @@ export default {
     serverOlder: 'neuer als der Server – den Server aktualisieren',
     license: 'Lizenz',
     source: 'Quellcode',
+    licenseTexts: 'Lizenztexte',
+    textsUnavailable: 'Die Lizenztexte der App sind nicht lesbar.',
     thirdParty: 'Lizenzen der verwendeten Komponenten',
     close: 'Schließen',
     loading: 'Wird geladen …',

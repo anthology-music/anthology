@@ -26,4 +26,13 @@ describe('the start of the Android app', () => {
 
     expect(platform.serverBase()).toBe(SERVER.url);
   });
+
+  it('carries the licenses that the build put into the app', async () => {
+    vi.stubEnv('ANTHOLOGY_APP_LICENSES', '## 4. Android app');
+    asked.server = 1;
+
+    const platform = await androidPlatform();
+
+    expect(platform.appLicenses).toBe('## 4. Android app');
+  });
 });

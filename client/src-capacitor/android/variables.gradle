@@ -13,6 +13,7 @@ ext {
     coreSplashScreenVersion = '1.2.0'
     cordovaAndroidVersion = '15.1.0'
     media3Version = '1.11.2'
+    okhttpVersion = '4.12.0'
     junitVersion = '4.13.2'
     ktlintVersion = '1.8.0'
 }

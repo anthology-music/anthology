@@ -317,8 +317,47 @@ a.library-row:focus-visible {
 }
 
 @media (max-width: 599px) {
+  .library-header {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
   .library-header__cover {
     width: 80px;
     height: 80px;
+  }
+
+  .library-header__cover-column {
+    max-width: 112px;
+  }
+
+  /* The size is set on the element itself. */
+  .library-header__cover-button .cover {
+    width: 112px !important;
+    height: 112px !important;
+  }
+
+  .library-header__text {
+    flex: 1 1 160px;
+  }
+
+  .library-header__actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .library-section__heading {
+    flex-wrap: wrap;
+  }
+}
+
+/* A finger needs room: on a narrow touch screen no button is smaller than a touch target. */
+@media (max-width: 839px) and (pointer: coarse) {
+  .q-btn {
+    min-height: var(--touch-target);
+  }
+
+  .q-btn--round {
+    min-width: var(--touch-target);
   }
 }

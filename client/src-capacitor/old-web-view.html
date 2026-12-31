@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- Shown instead of the interface when the system's web view is too old for it (see
+     capacitor.config.json). Plain HTML and old JavaScript only. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Anthology</title>
+    <style>
+      body { margin: 0; padding: 2rem 1.5rem; background: #111; color: #eee; font: 16px/1.5 sans-serif; }
+    </style>
+  </head>
+  <body>
+    <div id="en">
+      <h1>Android System WebView is too old</h1>
+      <p>
+        Anthology needs version 115 or newer of the system's web view. Update “Android System
+        WebView” (on some devices “Chrome”) in your app store, then open Anthology again.
+      </p>
+    </div>
+    <div id="de" lang="de" hidden>
+      <h1>Android System WebView ist zu alt</h1>
+      <p>
+        Anthology braucht die WebView des Systems in Version 115 oder neuer. Aktualisiere
+        „Android System WebView“ (auf manchen Geräten „Chrome“) in deinem App-Store und öffne
+        Anthology danach erneut.
+      </p>
+    </div>
+    <script>
+      if (/^de/i.test(navigator.language || '')) {
+        document.getElementById('de').removeAttribute('hidden');
+        document.getElementById('en').setAttribute('hidden', '');
+        document.documentElement.lang = 'de';
+      }
+    </script>
+  </body>
+</html>

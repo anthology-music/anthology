@@ -2,7 +2,8 @@
   <div class="unreachable">
     <h1 class="auth-form__title">{{ t('unreachable.title') }}</h1>
     <p>{{ t('unreachable.text') }}</p>
-    <p v-if="reason" class="form-error" role="alert" data-testid="unreachable-reason">
+    <LocalNetworkNotice v-if="reason === 'local_network'" @allowed="retry" />
+    <p v-else-if="reason" class="form-error" role="alert" data-testid="unreachable-reason">
       <q-icon name="error_outline" aria-hidden="true" /> {{ t(`server.outcomes.${reason}`) }}
     </p>
     <div class="unreachable__buttons">
@@ -33,6 +34,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
+import LocalNetworkNotice from '@/features/client-apps/components/LocalNetworkNotice.vue';
 import { type CheckOutcome, platform } from '@/platform/platform';
 import { getServices } from '@/services';
 

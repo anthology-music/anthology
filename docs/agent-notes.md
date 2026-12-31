@@ -163,7 +163,10 @@ _Last updated: 2026-12-31_
   minutes without a network; no volume slider on the phone; offline content on Android is a change
   of its own (`android-offline`). **The maintainer still has to decide** on registering as a
   developer with Google and the final package name (`io.github.anthology_music.anthology` for
-  now), both before the first release with the app.
+  now), both before the first release with the app. Agreed for narrow windows, also in the browser:
+  navigation at the bottom, the actions for selected tracks in its place while editing
+  (`components/PhoneActions.vue`); a player bar of one row with a large player view comes later as
+  a project of its own.
 - **Implemented and archived:** `interrupted-sign-in-renewal`: a replaced refresh token
   is accepted again until its replacement, or the access token issued with it (claim `rn`), was
   used; clients store a renewed sign-in before using it. Decided with the maintainer: this rule
@@ -236,6 +239,8 @@ _Last updated: 2026-12-31_
   the player with it: in tests stop it only once no frame is drawn (`client/e2e/android`).
 - The Android emulator on GitHub has no mobile network, and with the screen off Android does not
   look for the Wi-Fi for minutes: after airplane mode start a search (`cmd wifi start-scan`).
+- The proof's proxy runs in the test process, and every `adb` call blocks it: it then closes idle
+  connections late and may forward requests of an app that has already been ended.
 - Bulk loads on PostgreSQL after a small load: the planner keeps sequential-scan plans for the
   foreign key checks from the small tables' statistics, so the load becomes quadratic (the
   500,000-track seed took over 16 minutes in CI). `seed_library` runs ANALYZE after its first

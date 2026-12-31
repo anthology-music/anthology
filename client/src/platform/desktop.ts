@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 
 import { offlineFiles } from './desktopOffline';
 import { type ServerRecord, desktopSessionStorage } from './desktopStorage';
+import { confirmByWebEngine } from './nativeCheck';
 import {
   type AppLink,
   type AppUpdate,
@@ -16,23 +17,6 @@ import {
   type TrayAction,
   webPlatform,
 } from './platform';
-
-/** How long the web engine may take to confirm what Rust found. */
-const CHECK_TIMEOUT_MS = 10_000;
-
-/** The web engine has to reach the server too: the interface uses it, and may judge a
- * certificate differently than Rust. */
-async function checkServer(address: string): Promise<ServerCheck> {
-  const checked = await invoke<ServerCheck>('check_server', { address });
-  if (checked.outcome !== 'ok') return checked;
-  const reached = await fetch(`${checked.url}/api/v1/health`, {
-    signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
-  }).then(
-    (response) => response.ok,
-    () => false,
-  );
-  return reached ? checked : { ...checked, outcome: 'blocked' };
-}
 
 interface SaveAnswer {
   saved: boolean;
@@ -114,8 +98,10 @@ export async function desktopPlatform(): Promise<Platform> {
   };
   const control: ServerControl = {
     ...record,
-    check: checkServer,
+    check: async (address) =>
+      confirmByWebEngine(await invoke<ServerCheck>('check_server', { address })),
     clearWebData: () => invoke('web_data_clear'),
+    localNetwork: null,
   };
   const device = await invoke<{ name: string; platform: string }>('device_info');
   const { storage, kept } = await desktopSessionStorage(record);
@@ -129,6 +115,11 @@ export async function desktopPlatform(): Promise<Platform> {
     appUpdate: appUpdate(device.platform === 'macOS'),
     offlineFiles,
     player: null,
+    back: null,
+    volumeControl: true,
+    handheld: false,
+    renewSignIn: null,
+    suspendsInBackground: false,
     appLicenses: import.meta.env.ANTHOLOGY_APP_LICENSES || null,
     sessionStorage: storage,
     signInKept: kept,
@@ -138,6 +129,8 @@ export async function desktopPlatform(): Promise<Platform> {
       platform: device.platform.slice(0, 128),
     }),
     confirmsSaving: true,
+    // Its packages carry the license texts as a file of their own (--desktop-notices).
+    appLicenseFiles: [],
     saveUrl: async (path, name, onProgress) => {
       const id = downloadId();
       const unlisten = await listen<Progress>('download-progress', ({ payload }) => {

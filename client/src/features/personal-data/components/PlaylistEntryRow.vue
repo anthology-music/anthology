@@ -110,4 +110,17 @@ function drop(event: DragEvent): void {
 .playlist-entry--target {
   box-shadow: inset 0 -2px 0 var(--color-selection-ring);
 }
+
+/* On a phone the title needs the room; entries are moved with the buttons. */
+@media (max-width: 599px) {
+  .playlist-entry {
+    gap: var(--space-1);
+  }
+
+  .playlist-entry__handle,
+  .playlist-entry .cover,
+  .playlist-entry .library-row__duration {
+    display: none;
+  }
+}
 </style>

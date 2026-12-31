@@ -2,6 +2,7 @@ import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import App from '@/App.vue';
+import { setPlatform, webPlatform } from '@/platform/platform';
 import { CLIENT_VERSION } from '@/version';
 
 import { json, tokens } from './fakeServer';
@@ -38,6 +39,8 @@ async function settings(version: string) {
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals();
+  setPlatform(webPlatform);
   document.body.innerHTML = '';
 });
 
@@ -57,6 +60,27 @@ describe('about', () => {
         document.body.querySelector('[data-testid="about-licenses-dialog"]')?.textContent,
       ).toContain('# Third-Party Licenses'),
     );
+  });
+
+  it('shows the license texts that the app brings with it', async () => {
+    const files: Record<string, string> = {
+      '/licenses/LICENSE': 'MIT License of Anthology',
+      '/licenses/THIRD_PARTY_NOTICES.txt': 'Apache License, Version 2.0',
+    };
+    const asked = fetch;
+    vi.stubGlobal('fetch', (file: string, init?: RequestInit) =>
+      file in files ? Promise.resolve(new Response(files[file])) : asked(file, init),
+    );
+    setPlatform({ ...webPlatform, appLicenses: 'vue', appLicenseFiles: Object.keys(files) });
+    const wrapper = await settings(CLIENT_VERSION);
+
+    await wrapper.find('[data-testid="about-licenses"]').trigger('click');
+
+    await vi.waitFor(() => {
+      const shown = document.body.querySelector('[data-testid="about-licenses-texts"]');
+      expect(shown?.textContent).toContain('MIT License of Anthology');
+      expect(shown?.textContent).toContain('Apache License, Version 2.0');
+    });
   });
 
   it('says when the app is older or newer than the server', async () => {

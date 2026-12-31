@@ -4,6 +4,15 @@
   "webDir": "../dist/android",
   "server": {
     "androidScheme": "http",
-    "hostname": "anthology.localhost"
+    "hostname": "anthology.localhost",
+    "errorPath": "old-web-view.html"
+  },
+  "android": {
+    "minWebViewVersion": 115
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK"
+    }
   }
 }

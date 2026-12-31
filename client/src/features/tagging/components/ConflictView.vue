@@ -47,7 +47,11 @@
       {{ t('conflicts.empty') }}
     </p>
     <div v-else class="conflicts__list">
-      <VirtualList :subscription="subscription" :label="t('conflicts.title')">
+      <VirtualList
+        :subscription="subscription"
+        :label="t('conflicts.title')"
+        :row-height="rowHeight"
+      >
         <template #default="{ row }">
           <div
             class="conflict-row"
@@ -135,7 +139,8 @@
 
 <script setup lang="ts">
 import type { ReviewItemRow, TagConflictProposal } from '@anthology/api-types';
-import { reactive, ref } from 'vue';
+import { useQuasar } from 'quasar';
+import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import VirtualList from '@/components/VirtualList.vue';
@@ -151,6 +156,9 @@ const props = defineProps<{ group: ConflictGroup | null }>();
 
 const { t } = useI18n();
 const { number } = useCounts();
+const $q = useQuasar();
+/** On a phone the decisions of a row stand below its values. */
+const rowHeight = computed(() => ($q.screen.width > 0 && $q.screen.width < 600 ? 112 : 52));
 const params: Record<string, string> = { status: 'open' };
 if (props.group) params[props.group.param] = props.group.value;
 const subscription = useSubscription('tagging.conflicts', params, [0, 100]);
@@ -283,5 +291,37 @@ async function decideGroup(): Promise<void> {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+@media (max-width: 599px) {
+  .conflict-row {
+    display: grid;
+    flex: 1;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-content: center;
+    min-width: 0;
+    padding-right: 0;
+  }
+
+  .conflict-row__check {
+    grid-row: 1 / -1;
+  }
+
+  .conflict-row > .item-list__main {
+    grid-column: 2 / -1;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .conflict-row > .item-list__main > .item-list__sub {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .conflict-row > .q-btn {
+    min-height: var(--touch-target);
+  }
 }
 </style>
