@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Refresh token rotation
-Every use of a refresh token SHALL replace it with a new one. A client may never have received the answer: as long as neither the new refresh token nor an access token issued with it has been used, the replaced one SHALL be accepted again and SHALL be answered with a further new one, and the unused refresh token SHALL become invalid. A client SHALL use a renewed sign-in only after storing it, unless its storage does not answer within a few seconds. If any other replaced refresh token is used, the system SHALL sign out that device for that user.
+Every use of a refresh token SHALL replace it with a new one. As long as neither the new one nor an access token issued with it was used, the answer may have been lost: the replaced one SHALL be accepted again and answered with a further new one, and the unused refresh token SHALL become invalid. Any other use of a replaced refresh token SHALL sign out that device for that user. A client SHALL use a renewed sign-in only after storing it, unless its storage does not answer within a few seconds.
 
 #### Scenario: Stolen refresh token
 - **WHEN** a refresh token is presented again after its replacement, or an access token issued with it, was used

@@ -164,7 +164,7 @@ _Last updated: 2026-12-31_
   of its own (`android-offline`). **The maintainer still has to decide** on registering as a
   developer with Google and the final package name (`io.github.anthology_music.anthology` for
   now), both before the first release with the app.
-- **Implemented, open until archived:** `interrupted-sign-in-renewal`: a replaced refresh token
+- **Implemented and archived:** `interrupted-sign-in-renewal`: a replaced refresh token
   is accepted again until its replacement, or the access token issued with it (claim `rn`), was
   used; clients store a renewed sign-in before using it. Decided with the maintainer: this rule
   with its price (ADR 0015). Server tests of renewals are in `tests/test_users_renewal.py`,
