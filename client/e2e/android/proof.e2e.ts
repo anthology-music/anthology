@@ -1073,13 +1073,23 @@ describe('Android app', () => {
     // A call takes the audio focus without saying for how long, and gives it back. The emulator
     // on GitHub has no radio that could ring, so the timer of the system's clock does the same
     // (a real call: docs/acceptance/checklist.md).
-    shell(
-      'am start -a android.intent.action.SET_TIMER --ei android.intent.extra.alarm.LENGTH 1 ' +
-        '--ez android.intent.extra.alarm.SKIP_UI true',
-    );
+    // Set again if nothing rings: the clock of Android 35 can crash on its first timer
+    // ("Bad notification for startForeground").
     await until(
       'the clock has taken the audio focus',
-      () => focusOnTop().includes(`pack: ${CLOCK}`) || undefined,
+      async () => {
+        shell(
+          'am start -a android.intent.action.SET_TIMER --ei android.intent.extra.alarm.LENGTH 1 ' +
+            '--ez android.intent.extra.alarm.SKIP_UI true',
+        );
+        // It rings some seconds later.
+        for (let waited = 0; waited < 10; waited += 1) {
+          await sleep(1_000);
+          if (focusOnTop().includes(`pack: ${CLOCK}`)) return true;
+        }
+        return undefined;
+      },
+      45_000,
     );
     expect(focusOnTop()).toContain('gain: GAIN_TRANSIENT ');
     await until('the music pauses', () => mediaSession().state !== 'PLAYING' || undefined, 20_000);
