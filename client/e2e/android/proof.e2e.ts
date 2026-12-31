@@ -13,7 +13,16 @@
  */
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type RunnerTestCase,
+} from 'vitest';
 
 import {
   adb,
@@ -517,6 +526,23 @@ async function seekAndResume(title: string, seconds: number): Promise<void> {
   expect((await player()).missing).toEqual([]);
 }
 
+/**
+ * "2/4" runs the second of four parts, each on an emulator of its own: the cases last as long as
+ * their music. They are dealt out in turn, so that a new one needs no list. Every part signs in
+ * first; apart from that no case needs another one.
+ */
+const [part, parts] = (() => {
+  const value = process.env.ANTHOLOGY_ANDROID_PART || '1/1';
+  const [, i, n] = (/^([1-9]\d*)\/([1-9]\d*)$/.exec(value) ?? []).map(Number);
+  if (!i || !n || i > n) throw new Error(`ANTHOLOGY_ANDROID_PART is not a part: ${value}`);
+  return [i, n];
+})();
+
+function inThisPart(task: Readonly<RunnerTestCase>): boolean {
+  const index = task.suite!.tasks.findIndex((other) => other.id === task.id);
+  return index === 0 || (index - 1) % parts === part - 1;
+}
+
 describe('Android app', () => {
   beforeAll(async () => {
     await server.start();
@@ -533,8 +559,13 @@ describe('Android app', () => {
     await attach();
   });
 
+  beforeEach(({ task, skip }) => {
+    if (!inThisPart(task)) skip(`not in part ${part}/${parts}`);
+  });
+
   // A case that failed must not take the following ones with it.
-  afterEach(async () => {
+  afterEach(async ({ task }) => {
+    if (!inThisPart(task)) return;
     await airplane(false);
     shell('dumpsys deviceidle unforce');
     shell('dumpsys battery reset');
