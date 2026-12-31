@@ -6,7 +6,7 @@ Let users take albums and playlists with them in the installed app, play them wi
 ## Requirements
 
 ### Requirement: Marking for offline use
-Users of the installed app SHALL be able to mark albums and playlists for offline use on this device and to remove the mark. Only marked content SHALL be stored, and a mark SHALL follow later changes of the album or playlist.
+Users of an app with offline content (see Installed apps only) SHALL be able to mark albums and playlists for offline use on this device and to remove the mark. Only marked content SHALL be stored, and a mark SHALL follow later changes of the album or playlist.
 
 #### Scenario: Album marked
 - **WHEN** a user marks an album for offline use
@@ -37,10 +37,14 @@ Users of the installed app SHALL be able to mark albums and playlists for offlin
 - **THEN** the app says that this needs the connection to the server
 
 ### Requirement: Installed apps only
-Offline content SHALL be offered only by installed apps that store files reliably. The web client SHALL NOT offer it, because a browser may delete it at any time.
+Offline content SHALL be offered only by installed apps that store files reliably; for now this is the desktop app. The web client SHALL NOT offer it, because a browser may delete it at any time.
 
 #### Scenario: Album in the browser
 - **WHEN** a user opens an album in the web client
+- **THEN** no action for offline use is offered
+
+#### Scenario: Album in the Android app
+- **WHEN** a user opens an album in the Android app
 - **THEN** no action for offline use is offered
 
 #### Scenario: Server without offline support
