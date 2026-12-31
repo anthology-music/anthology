@@ -179,8 +179,14 @@ async function typeSignIn(): Promise<void> {
 }
 
 async function signIn(): Promise<void> {
-  // Never decide on a page that has drawn neither form yet.
-  await appears(`${SERVER_FIELD}, input[autocomplete="username"]`);
+  // Never decide on a page that has drawn nothing yet. The sign-in outlives a restart: then no
+  // form comes.
+  const found = await until('a form or the signed-in interface', async () => {
+    if (await signedIn()) return 'signed in';
+    const form = await there(`${SERVER_FIELD}, input[autocomplete="username"]`);
+    return form ? 'form' : undefined;
+  });
+  if (found === 'signed in') return;
   if (await there(SERVER_FIELD)) {
     await enterServer(APP_ADDRESS);
     await page.click('[data-testid="server-confirm"]');
@@ -1106,7 +1112,7 @@ describe('Android app', () => {
 
     shell(`am start -n ${PACKAGE}/.MainActivity`);
     await attach();
-    if (!(await signedIn())) await signIn();
+    await signIn();
     await until('the queue is shown', async () =>
       (await page.evaluate<string | null>('anthologyProof.player().current?.title ?? null')) ===
       'Long FLAC'
