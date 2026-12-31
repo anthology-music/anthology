@@ -755,6 +755,8 @@ describe('Android app', () => {
     await quiet();
     await play(QUEUE);
     await playsFrom(2);
+    // The image of Android 35 starts with no lock screen at all.
+    shell('locksettings set-disabled false');
     screenOff();
     await sleep(2_000);
     shell('input keyevent KEYCODE_WAKEUP');
