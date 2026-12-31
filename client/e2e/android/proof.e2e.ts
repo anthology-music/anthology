@@ -1060,6 +1060,25 @@ describe('Android app', () => {
     expect(downloads()).toEqual([]);
   });
 
+  it('shows its components and the license texts that come with it', async () => {
+    await page.evaluate(`void (location.hash = '#/settings')`);
+    await page.click('[data-testid="about-licenses"]');
+    const text = (part: string) =>
+      page.evaluate<string>(
+        `document.querySelector('[data-testid="about-licenses-${part}"]')?.textContent ?? ''`,
+      );
+    await until('the texts are read', async () =>
+      (await text('texts')).includes('Apache License') ? true : undefined,
+    );
+    expect(await text('texts')).toContain('Third-party notices of the Anthology Android app');
+    expect(await text('texts')).toContain('Copyright (c) 2014-present Evan You');
+    expect(await text('app')).toContain('com.squareup.okhttp3:okhttp');
+    await until('the server lists its own', async () =>
+      (await text('server')).includes('fastapi') ? true : undefined,
+    );
+    back();
+  });
+
   // Last: the app is signed out afterwards.
   // @scenario playback > Access of the app's player > Device signed out
   it('ends the music when the device is signed out elsewhere', async () => {
