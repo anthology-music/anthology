@@ -180,6 +180,9 @@ importers:
       '@anthology/api-types':
         specifier: workspace:*
         version: link:../packages/api-types
+      '@capacitor/core':
+        specifier: ^9.2.1
+        version: 9.2.1
       '@fontsource/ubuntu':
         specifier: ^5.3.1
         version: 5.3.1
@@ -450,6 +453,9 @@ packages:
 
   '@cacheable/utils@2.5.0':
     resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
+
+  '@capacitor/core@9.2.1':
+    resolution: {integrity: sha512-yckk7ImcP0zO3Ic9bK1SMx32YN8l86Hkfd69a5jBYtwPjfjjsEWrk37vukJLw/15jrUyKkbSvEZ5IHxbXPO8+w==}
 
   '@clack/core@1.5.1':
     resolution: {integrity: sha512-iHTrHA8MtVuLl2TfZySmcKv1qO2PoyC9Z7pfSDozEuV5vtY3/wcOPKJXlqJ5Oq2Cx5DDGQGAMVx6HZfRRoVEbQ==}
@@ -3803,6 +3809,10 @@ snapshots:
     dependencies:
       hashery: 1.5.1
       keyv: 5.6.0
+
+  '@capacitor/core@9.2.1':
+    dependencies:
+      tslib: 2.8.1
 
   '@clack/core@1.5.1':
     dependencies:

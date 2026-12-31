@@ -72,6 +72,7 @@ Following MusicBrainz Picard, so files stay readable by other players and by Pic
 - `replace_all: true` removes every tag first, including fields outside the neutral set – used for the neutral base tags of managed originals (ADR 0008). Images are governed only by `images`.
 - `images`: omitted keeps the embedded images, `[]` removes them, a list replaces them. Each entry names an image file below the roots (normally a staging directory in the cache volume): `{ path, type?: "front", description?: "" }`.
 - `copy` always writes the complete tags (`replace_all`).
+- Fragmented MP4 (the server's transcodes): writing tags moves the fragments, so every entry of the index at the end of the file (`mfra`) is pointed at its fragment again, in all modes. A file without an index, or with one that is damaged already, is written and its index left as it is. If an entry cannot be corrected, the write fails with `write_failed`.
 
 ### Modes
 

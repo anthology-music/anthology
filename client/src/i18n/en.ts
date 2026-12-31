@@ -819,6 +819,7 @@ const en: typeof de = {
       shortened: 'The queue holds the first 10,000 tracks from the chosen one.',
       output_offline: 'This zone cannot be reached right now.',
       output_failed: 'Playback could not be handed over.',
+      unreachable: 'The server cannot be reached. Nothing was changed.',
     },
     outputs: {
       choose: 'Play on',

@@ -21,6 +21,9 @@ from anthology.db.types import utcnow
 # Image URLs are signed once per device or zone for this prefix (spec: covers, Sizes and
 # delivery): ``{IMAGE_PREFIX}/{image_id}/{size}``.
 IMAGE_PREFIX = "/api/v1/media/images"
+# The Android app's player signs in to this one path with a ticket signed for it (spec: playback,
+# Access of the app's player).
+PLAYER_PATH = "/api/v1/playback/progress"
 CURRENT_KEY = "media.key"
 PREVIOUS_KEY = "media.key.previous"
 
@@ -75,7 +78,7 @@ class MediaUrlSigner:
             user_id, target_id = UUID(params["u"]), UUID(params["d"])
             expires_at = datetime.fromtimestamp(int(params["exp"]), tz=UTC)
             signature = params["sig"]
-        except (KeyError, ValueError) as error:
+        except (KeyError, ValueError, OverflowError, OSError) as error:
             raise InvalidMediaUrlError("missing or malformed parameters") from error
 
         if not any(

@@ -57,6 +57,9 @@ class SkipIn(BaseModel):
     playing: bool = True
     # Where the current entry was left (it may complete a play, spec: personal-data).
     position_ms: int | None = Field(default=None, ge=0)
+    # The entry the skip starts from: if another one is current by now, nothing is changed, so
+    # that a skip may be sent again (spec: playback, Play queue).
+    from_entry_id: str | None = None
 
 
 class SkipOut(BaseModel):
@@ -109,6 +112,57 @@ class MediaUrl(BaseModel):
     # Names the delivered audio, so that an app can tell whether it has stored it (spec:
     # playback, Playback on this device); None without a URL.
     file_key: str | None = None
+
+
+class PlayerTicket(BaseModel):
+    """The access of the Android app's player, sent in ``Anthology-Player-Ticket``."""
+
+    ticket: str
+
+
+class ProgressIn(BaseModel):
+    """What the app's player says: the entry it is at (null only with ``by`` 0: what is
+    current?), whether it skips (1, -1) or reports (0), where it is, whether the user wants
+    sound, and of which entries of the answer it needs addresses."""
+
+    entry_id: str | None
+    by: Literal[-1, 0, 1]
+    position_ms: int = Field(ge=0)
+    playing: bool
+    addresses: list[Literal["current", "next"]] = Field(max_length=2)
+
+    @model_validator(mode="after")
+    def _skip_from_an_entry(self) -> "ProgressIn":
+        if self.entry_id is None and self.by != 0:
+            raise ValueError("a skip names the entry it starts from")
+        return self
+
+
+class PlayerAddress(BaseModel):
+    """A signed path below the server, valid for ``expires_in`` seconds from the answer."""
+
+    url: str
+    expires_in: int
+
+
+class PlayerEntry(BaseModel):
+    id: str
+    title: str
+    artist: str
+    album: str
+    duration_ms: int
+    image: PlayerAddress | None
+    # None if it was not asked for or the entry cannot be delivered.
+    address: PlayerAddress | None
+
+
+class ProgressOut(BaseModel):
+    current: PlayerEntry | None
+    next: PlayerEntry | None
+    position_ms: int
+    # The device controls a zone: nothing was changed, and the player ends.
+    zone: bool
+    ticket: str
 
 
 class PlayQueueEntryRow(StreamRow):

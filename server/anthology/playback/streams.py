@@ -56,7 +56,7 @@ def _data(model) -> dict[str, Any]:
     return model.model_dump(mode="json", exclude={"id", "key"})
 
 
-async def _track_rows(db: AsyncSession, track_ids: list[uuid.UUID]) -> dict[uuid.UUID, Any]:
+async def track_rows(db: AsyncSession, track_ids: list[uuid.UUID]) -> dict[uuid.UUID, Any]:
     if not track_ids:
         return {}
     result = await db.execute(
@@ -65,7 +65,7 @@ async def _track_rows(db: AsyncSession, track_ids: list[uuid.UUID]) -> dict[uuid
     return {row[0].id: row for row in result}
 
 
-def _track(result_row):
+def library_track(result_row) -> LibraryTrackRow:
     return LibraryTrackRow.model_validate(library.track_row(result_row, ()).payload())
 
 
@@ -95,7 +95,7 @@ class QueueStream:
         )
 
     async def _rows(self, db: AsyncSession, entries: list[PlayQueueEntry]) -> list[Row]:
-        tracks = await _track_rows(db, [entry.track_id for entry in entries])
+        tracks = await track_rows(db, [entry.track_id for entry in entries])
         rows = []
         for entry in entries:
             track = tracks.get(entry.track_id)
@@ -103,7 +103,7 @@ class QueueStream:
                 continue
             key = (entry.position, entry.id)
             model = PlayQueueEntryRow(
-                id=str(entry.id), key=list(key), position=entry.position, track=_track(track)
+                id=str(entry.id), key=list(key), position=entry.position, track=library_track(track)
             )
             rows.append(Row(id=model.id, key=key, data=_data(model)))
         return rows
@@ -180,7 +180,7 @@ class StateStream:
         if queue.current_entry_id is not None:
             current = await db.get(PlayQueueEntry, queue.current_entry_id, populate_existing=True)
         if current is not None:
-            track = (await _track_rows(db, [current.track_id])).get(current.track_id)
+            track = (await track_rows(db, [current.track_id])).get(current.track_id)
         count = await db.scalar(select(func.count()).where(PlayQueueEntry.queue_id == queue.id))
         following = await service.neighbour(db, queue, 1) if current is not None else None
         # The row keeps its ID when the device switches between itself and a zone.
@@ -190,7 +190,7 @@ class StateStream:
             key=[str(queue.id)],
             generation=str(queue.generation),
             current_entry_id=str(current.id) if current is not None else None,
-            current=_track(track) if track is not None else None,
+            current=library_track(track) if track is not None else None,
             next_entry_id=str(following) if following is not None else None,
             position_ms=queue.position_ms,
             playing=queue.playing,

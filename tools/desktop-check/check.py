@@ -38,7 +38,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "client" / "src-tauri" / "tauri.conf.json"
 # The server's rule (server/anthology/api/cors.py; a server test compares them).
-APP_ORIGINS = ("tauri://localhost", "http://tauri.localhost")
+APP_ORIGINS = ("tauri://localhost", "http://tauri.localhost", "http://anthology.localhost")
 EXPECTED_ORIGIN = APP_ORIGINS[1] if sys.platform == "win32" else APP_ORIGINS[0]
 PASSED, FAILED, BLOCKED = 0, 1, 3
 FOLLOW_SECONDS = 5

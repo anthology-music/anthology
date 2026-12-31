@@ -1,0 +1,131 @@
+name: android
+
+# The Android app (ADR 0028): build it, lint it, run its unit tests, and prove it in an emulator
+# against the real server (client/e2e/android), in the image of tools/android-check, as on a
+# contributor's machine.
+#
+# The image holds Google's Android SDK, whose license allows no redistribution; the maintainer
+# agreed to accepting that license here (ADR 0028). It is built in
+# the job, from Google's downloads, and leaves it in no way: never push it, upload it or a file of
+# the SDK as an artifact, or put it into a cache (caches can be read by runs of pull requests).
+# Gradle's home is not cached either: it holds files derived from the SDK.
+
+on:
+  push:
+    branches: [main]
+  # No path filter: the job `changes` decides, so that the required check always reports.
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+# GitHub-hosted standard runners only (see AGENTS.md, CI).
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.changed.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - id: changed
+        uses: ./.github/actions/changed
+        with:
+          paths: |
+            client/**
+            packages/**
+            package.json
+            pnpm-lock.yaml
+            pnpm-workspace.yaml
+            patches/**
+            docs/design/tokens.css
+            server/**
+            services/tagger/**
+            tools/android-check/**
+            .github/workflows/android.yml
+            .github/actions/**
+
+  app:
+    name: build, tests and emulator (${{ matrix.image }})
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      # The newest and the oldest system of the proof side by side: each takes about 45 minutes.
+      # Each builds the app itself: neither the image nor what is built from it is handed on.
+      matrix:
+        image: ['37.2', '35']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Gradle's wrapper is the published one
+        working-directory: client/src-capacitor/android/gradle/wrapper
+        run: |
+          version=$(sed -n 's/^distributionUrl=.*gradle-\(.*\)-all\.zip$/\1/p' gradle-wrapper.properties)
+          published=$(curl -fsSL "https://services.gradle.org/distributions/gradle-$version-wrapper.jar.sha256")
+          echo "$published  gradle-wrapper.jar" | sha256sum -c
+
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # Packages of pnpm, npm and uv only.
+      - name: Cache of the packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cache/android/pnpm-store
+            .cache/android/npm
+            .cache/android/uv
+          key: android-packages-${{ hashFiles('pnpm-lock.yaml', 'client/src-capacitor/package-lock.json', 'server/uv.lock', 'services/tagger/uv.lock') }}
+          restore-keys: android-packages-
+
+      - name: Build the image
+        run: docker build -t anthology-android -f tools/android-check/Containerfile tools/android-check
+
+      - name: Build, unit tests and Android's lint
+        run: docker run --rm -v "$PWD:/work" anthology-android /work/tools/android-check/linux.sh app
+
+      # The release build also proves that app/gradle.lockfile, which the license check reads,
+      # matches what it contains.
+      - name: ktlint and the release build
+        if: matrix.image == '37.2'
+        run: |
+          docker run --rm -v "$PWD:/work" -e GRADLE_USER_HOME=/work/.cache/android/gradle \
+            -w /work/client/src-capacitor/android anthology-android ./gradlew ktlint assembleRelease
+
+      - name: The app in an emulator
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          docker run --rm --device /dev/kvm -v "$PWD:/work" \
+            -e ANTHOLOGY_ANDROID_IMAGES="$IMAGE" \
+            anthology-android /work/tools/android-check/linux.sh proof
+
+  android-checks:
+    # The name of the required status; keep it stable.
+    name: android checks
+    needs: [changes, app]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/checks-passed
+        with:
+          needs: ${{ toJSON(needs) }}

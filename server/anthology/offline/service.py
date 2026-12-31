@@ -330,7 +330,7 @@ async def _file(
             return _unavailable(track_id, "transcode_failed")
         if not ready:
             return OfflineFile(track_id=str(track_id), status="preparing")
-    ttl = delivery.URL_TTL_SECONDS
+    ttl = deliverer.client_ttl
     url = deliverer.url(
         deliverer.path(track_id, choice), current.user_id, current.user_device_id, ttl
     )

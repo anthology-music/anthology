@@ -1,0 +1,41 @@
+# Builds and tests the Android app: JDK, Node, the Android SDK and an emulator. CI and
+# contributors use the same image, see linux.sh.
+#
+# Building this image downloads the Android SDK and accepts its licenses
+# (https://developer.android.com/studio/terms) on behalf of whoever builds it. The image stays
+# on the machine or in the CI job that built it: never push or publish it, and never commit files of the SDK.
+FROM docker.io/library/eclipse-temurin:21-jdk-noble
+
+ENV DEBIAN_FRONTEND=noninteractive
+# The libraries of the emulator, and FFmpeg for the server's generated media.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl ffmpeg python3 unzip \
+      libasound2t64 libbsd0 libdbus-1-3 libdrm2 libegl1 libgl1 libnss3 libpulse0 \
+      libx11-6 libxcb1 libxcomposite1 libxcursor1 libxdamage1 libxext6 libxfixes3 libxi6 \
+      libxkbfile1 libxrandr2 libxrender1 libxtst6 \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY --from=docker.io/library/node:24-bookworm-slim /usr/local/ /usr/local/
+RUN npm install -g pnpm@12.11.2
+# The server of the tests.
+COPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /usr/local/bin/uv
+ENV UV_PYTHON_INSTALL_DIR=/usr/local/python UV_PYTHON_DOWNLOADS=manual
+RUN uv python install 3.12
+
+ENV ANDROID_HOME=/opt/android-sdk
+ENV PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
+# Command-line tools 24.0, checked against the checksum of Google's repository index.
+RUN curl -fsSL -o /tmp/tools.zip \
+      https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip \
+ && echo '004febf4fc1c08a429c3a8bb9811ce5b48c69652  /tmp/tools.zip' | sha1sum -c - \
+ && mkdir -p $ANDROID_HOME/cmdline-tools \
+ && unzip -q /tmp/tools.zip -d /tmp/tools \
+ && mv /tmp/tools/cmdline-tools $ANDROID_HOME/cmdline-tools/latest \
+ && rm -rf /tmp/tools /tmp/tools.zip
+RUN yes | sdkmanager --licenses >/dev/null \
+ && sdkmanager 'platform-tools' 'platforms;android-37.0' 'build-tools;36.0.0'
+# Emulator images without Google's services: the newest API, and the oldest whose web view is
+# new enough for the client.
+RUN sdkmanager 'emulator' \
+      'system-images;android-37.2;default;x86_64' \
+      'system-images;android-35;default;x86_64'

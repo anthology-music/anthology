@@ -4,6 +4,7 @@ from mutagen.mp4 import MP4, MP4Cover, MP4FreeForm
 
 from tagger.errors import INVALID_IMAGE, TaggerError
 from tagger.formats import RawImage
+from tagger.formats.fragments import read_index
 from tagger.models import AudioInfo
 
 ATOMS = {
@@ -139,4 +140,8 @@ class Mp4Family:
         )
 
     def save(self, *, replace_all: bool) -> None:
+        # Writing the tags moves the fragments; their index has to follow them.
+        index = read_index(self.file.filename)
         self.file.save()
+        if index is not None:
+            index.follow(self.file.filename)

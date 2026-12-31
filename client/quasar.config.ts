@@ -20,6 +20,25 @@ function token(name: string): string {
 
 // The desktop app's build (src-tauri/, ADR 0025); everything else builds the web client.
 const desktop = process.env.ANTHOLOGY_TARGET === 'desktop';
+// The Android app's build (src-capacitor/, change android-app); `ANTHOLOGY_PROOF` adds what
+// tools/android-check drives.
+const android = process.env.ANTHOLOGY_TARGET === 'android';
+const proof = android && process.env.ANTHOLOGY_PROOF === '1';
+// The Content Security Policy of the desktop app holds for the Android app too.
+const contentSecurityPolicy = android
+  ? Object.entries(
+      (
+        JSON.parse(
+          readFileSync(
+            fileURLToPath(new URL('src-tauri/tauri.conf.json', import.meta.url)),
+            'utf8',
+          ),
+        ) as { app: { security: { csp: Record<string, string> } } }
+      ).app.security.csp,
+    )
+      .map(([directive, sources]) => `${directive} ${sources}`)
+      .join('; ')
+  : '';
 // The app shows the licenses of its own components; the server's list does not cover them.
 const licenses = desktop
   ? appLicenses(
@@ -31,6 +50,7 @@ export default defineConfig(() => ({
   // `platform` first: `auth` creates the services, which need the server's address.
   boot: ['platform', 'i18n', 'auth'],
   css: ['app.css'],
+  htmlVariables: { contentSecurityPolicy },
   extras: ['material-icons'],
   build: {
     target: { browser: ['es2022', 'firefox115', 'chrome115', 'safari16'] },
@@ -42,11 +62,17 @@ export default defineConfig(() => ({
         config.exclude?.push('./../src-tauri');
       },
     },
-    defineEnv: { ANTHOLOGY_DESKTOP: desktop, ANTHOLOGY_APP_LICENSES: licenses },
+    defineEnv: {
+      ANTHOLOGY_DESKTOP: desktop,
+      ANTHOLOGY_ANDROID: android,
+      ANTHOLOGY_PROOF: proof,
+      ANTHOLOGY_APP_LICENSES: licenses,
+    },
     // The app loads files from its bundle, where no server answers routes; its output must not
     // replace the web client's, which the server image ships.
-    vueRouterMode: desktop ? 'hash' : 'history',
+    vueRouterMode: desktop || android ? 'hash' : 'history',
     ...(desktop ? { distDir: 'dist/desktop' } : {}),
+    ...(android ? { distDir: 'dist/android' } : {}),
   },
   devServer: {
     open: false,

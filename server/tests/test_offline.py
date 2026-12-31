@@ -186,11 +186,11 @@ async def test_marks_of_deleted_albums_and_playlists_go_with_them(
         async with app.state.sessionmaker() as session, session.begin():
             release = await library_service.get_release(session, empty.id)
             await library_service.remove_release(session, release)
-        first = await _delta(ws, "m", lambda d: d["op"] == "remove")
+        # A removal may be reported twice, for the mark and for the album: wait for the row's own.
+        await _delta(ws, "m", lambda d: d["op"] == "remove" and d["id"] == rows[0]["id"])
         await client.delete(f"{API}/playlists/{listing}", headers=admin.headers)
-        second = await _delta(ws, "m", lambda d: d["op"] == "remove")
+        await _delta(ws, "m", lambda d: d["op"] == "remove" and d["id"] == rows[2]["id"])
 
-    assert [first["id"], second["id"]] == [rows[0]["id"], rows[2]["id"]]
     async with app.state.sessionmaker() as session:
         assert list(await session.scalars(select(OfflineMark.target_id))) == [kept.id]
 

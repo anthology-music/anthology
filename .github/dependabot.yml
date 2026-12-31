@@ -93,3 +93,34 @@ updates:
       # typescript-eslint does not support TypeScript 7 yet; remove this when it does.
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+
+  # The Android app (ADR 0028). Its pull requests stay red until the lock file and the checksums
+  # are written anew by hand (client/AGENTS.md, Android app).
+  - package-ecosystem: gradle
+    directory: "/client/src-capacitor/android"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "build"
+      include: scope
+    groups:
+      gradle:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # Capacitor. `@capacitor/core` of the client (the npm entry above) has to stay at this version.
+  - package-ecosystem: npm
+    directory: "/client/src-capacitor"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "build"
+      include: scope
+    groups:
+      capacitor:
+        patterns: ["*"]
+        update-types: [minor, patch]

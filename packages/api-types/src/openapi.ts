@@ -1003,6 +1003,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/playback/player-ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Player Ticket
+         * @description The first access of the Android app's player (spec: playback, Access of the app's
+         *     player).
+         */
+        post: operations["player_ticket_api_v1_playback_player_ticket_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Progress
+         * @description The one request of the Android app's player: it reports or skips, and learns the
+         *     current and the next entry of its device's queue (spec: playback, Access of the app's
+         *     player).
+         */
+        post: operations["progress_api_v1_playback_progress_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/playback/queue": {
         parameters: {
             query?: never;
@@ -1128,7 +1171,8 @@ export interface paths {
         put?: never;
         /**
          * Skip
-         * @description Next (``by`` = 1) or previous (-1) entry of the queue, from its start.
+         * @description Next (``by`` = 1) or previous (-1) entry of the queue, from its start. With
+         *     ``from_entry_id``, only if that entry is still the current one.
          */
         post: operations["skip_api_v1_playback_skip_post"];
         delete?: never;
@@ -1206,8 +1250,8 @@ export interface paths {
         put?: never;
         /**
          * Urls
-         * @description Signed URLs (valid for an hour) of what this device receives for queue entries: the
-         *     original or a transcode (spec: transcoding). Transcodes are started here, so the next
+         * @description Signed URLs (valid for an hour at most) of what this device receives for queue entries:
+         *     the original or a transcode (spec: transcoding). Transcodes are started here, so the next
          *     entry is ready before it plays (spec: Prepared next track).
          */
         post: operations["urls_api_v1_playback_urls_post"];
@@ -3541,6 +3585,39 @@ export interface components {
             /** Sort Name */
             sort_name?: string | null;
         };
+        /**
+         * PlayerAddress
+         * @description A signed path below the server, valid for ``expires_in`` seconds from the answer.
+         */
+        PlayerAddress: {
+            /** Expires In */
+            expires_in: number;
+            /** Url */
+            url: string;
+        };
+        /** PlayerEntry */
+        PlayerEntry: {
+            address: components["schemas"]["PlayerAddress"] | null;
+            /** Album */
+            album: string;
+            /** Artist */
+            artist: string;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Id */
+            id: string;
+            image: components["schemas"]["PlayerAddress"] | null;
+            /** Title */
+            title: string;
+        };
+        /**
+         * PlayerTicket
+         * @description The access of the Android app's player, sent in ``Anthology-Player-Ticket``.
+         */
+        PlayerTicket: {
+            /** Ticket */
+            ticket: string;
+        };
         /** PlaylistIn */
         PlaylistIn: {
             /** Folder Id */
@@ -3713,6 +3790,38 @@ export interface components {
             version: number;
             /** Website */
             website: string;
+        };
+        /**
+         * ProgressIn
+         * @description What the app's player says: the entry it is at (null only with ``by`` 0: what is
+         *     current?), whether it skips (1, -1) or reports (0), where it is, whether the user wants
+         *     sound, and of which entries of the answer it needs addresses.
+         */
+        ProgressIn: {
+            /** Addresses */
+            addresses: ("current" | "next")[];
+            /**
+             * By
+             * @enum {integer}
+             */
+            by: -1 | 0 | 1;
+            /** Entry Id */
+            entry_id: string | null;
+            /** Playing */
+            playing: boolean;
+            /** Position Ms */
+            position_ms: number;
+        };
+        /** ProgressOut */
+        ProgressOut: {
+            current: components["schemas"]["PlayerEntry"] | null;
+            next: components["schemas"]["PlayerEntry"] | null;
+            /** Position Ms */
+            position_ms: number;
+            /** Ticket */
+            ticket: string;
+            /** Zone */
+            zone: boolean;
         };
         /** PublisherIn */
         PublisherIn: {
@@ -4117,6 +4226,8 @@ export interface components {
              * @enum {integer}
              */
             by: 1 | -1;
+            /** From Entry Id */
+            from_entry_id?: string | null;
             /**
              * Playing
              * @default true
@@ -6192,6 +6303,61 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    player_ticket_api_v1_playback_player_ticket_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerTicket"];
+                };
+            };
+        };
+    };
+    progress_api_v1_playback_progress_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Anthology-Player-Ticket"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProgressIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgressOut"];
+                };
             };
             /** @description Validation Error */
             422: {

@@ -7,24 +7,29 @@ import os
 import uuid
 from datetime import timedelta
 from typing import Annotated
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse, StreamingResponse
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from anthology.api.deps import CurrentSession, MediaAccess
+from anthology.api.deps import CurrentSession, MediaAccess, PlayerSession
+from anthology.core.media_urls import PLAYER_PATH
 from anthology.db import get_session
 from anthology.db.types import utcnow
 from anthology.library import service as library
-from anthology.library.models import AudioFile, OriginalStatus, Track
+from anthology.library.models import OriginalStatus, Track
 from anthology.personal_data import playlists
-from anthology.playback import delivery, service
+from anthology.playback import delivery, service, streams
 from anthology.playback.media import MEDIA_TYPES
-from anthology.playback.models import PlayQueueEntry
 from anthology.playback.schemas import (
     MediaUrl,
     MoveIn,
+    PlayerAddress,
+    PlayerEntry,
+    PlayerTicket,
+    ProgressIn,
+    ProgressOut,
     SkipIn,
     SkipOut,
     StartIn,
@@ -37,13 +42,34 @@ from anthology.playback.schemas import (
 from anthology.transcoding import service as transcoding
 from anthology.transcoding.delivery import Variant
 from anthology.transcoding.models import CacheStatus
-from anthology.users import service as users
 
 router = APIRouter(tags=["playback"])
 
 Session = Annotated[AsyncSession, Depends(get_session)]
 
 CACHE_HEADERS = {"Cache-Control": "private, max-age=3600"}
+# A player without contact for longer has to be started by the interface again.
+TICKET_TTL_SECONDS = 24 * 60 * 60
+
+
+def _deliverer(request: Request) -> delivery.Deliverer:
+    state = request.app.state
+    return delivery.Deliverer(
+        request.app.url_path_for,
+        state.media_signer.sign,
+        state.transcoder,
+        state.settings.media_url_client_ttl_seconds,
+    )
+
+
+def _ticket(request: Request, session: CurrentSession) -> str:
+    # Never longer than a rotated key still verifies.
+    ttl = min(TICKET_TTL_SECONDS, request.app.state.settings.media_key_overlap_seconds)
+    return urlencode(
+        request.app.state.media_signer.sign(
+            PLAYER_PATH, session.user_id, session.user_device_id, ttl
+        )
+    )
 
 
 def _invalid(detail: str) -> HTTPException:
@@ -138,10 +164,18 @@ async def set_state(session: Session, current: CurrentSession, body: StateIn) ->
 
 @router.post("/playback/skip")
 async def skip(session: Session, current: CurrentSession, body: SkipIn) -> SkipOut:
-    """Next (``by`` = 1) or previous (-1) entry of the queue, from its start."""
+    """Next (``by`` = 1) or previous (-1) entry of the queue, from its start. With
+    ``from_entry_id``, only if that entry is still the current one."""
+    from_id = _entry_id(body.from_entry_id) if body.from_entry_id is not None else None
     queue = await _queue(session, current)
-    queue.playing = body.playing
-    entry_id = await service.skip(session, queue, body.by, position_ms=body.position_ms)
+    entry_id = await service.skip(
+        session,
+        queue,
+        body.by,
+        position_ms=body.position_ms,
+        playing=body.playing,
+        from_entry_id=from_id,
+    )
     await session.commit()
     return SkipOut(current_entry_id=str(entry_id) if entry_id is not None else None)
 
@@ -177,61 +211,121 @@ async def clear(session: Session, current: CurrentSession) -> None:
 async def urls(
     request: Request, session: Session, current: CurrentSession, body: UrlsIn
 ) -> list[MediaUrl]:
-    """Signed URLs (valid for an hour) of what this device receives for queue entries: the
-    original or a transcode (spec: transcoding). Transcodes are started here, so the next
+    """Signed URLs (valid for an hour at most) of what this device receives for queue entries:
+    the original or a transcode (spec: transcoding). Transcodes are started here, so the next
     entry is ready before it plays (spec: Prepared next track)."""
     ids = [_entry_id(value) for value in body.entry_ids]
     missing = {i: MediaUrl(entry_id=str(i), url=None, expires_at=None, format=None) for i in ids}
     queue = await service.find_queue(session, current.user_id, current.device_id)
     if queue is None:
         return list(missing.values())
-    rows = await session.execute(
-        select(PlayQueueEntry.id, Track.id, AudioFile)
-        .join(Track, Track.id == PlayQueueEntry.track_id)
-        .join(
-            AudioFile,
-            (AudioFile.recording_id == Track.recording_id)
-            & (AudioFile.original_status == OriginalStatus.ACTIVE),
-        )
-        .where(PlayQueueEntry.queue_id == queue.id, PlayQueueEntry.id.in_(ids))
+    deliverer = _deliverer(request)
+    expires_at = utcnow() + timedelta(seconds=deliverer.client_ttl)
+    found = await service.addresses(
+        session,
+        deliverer,
+        queue.id,
+        ids,
+        user_id=current.user_id,
+        user_device_id=current.user_device_id,
+        device_id=current.device_id,
     )
-    originals = {entry_id: (track_id, audio) for entry_id, track_id, audio in rows}
-    setting, reported = await users.delivery_profile(
-        session, current.user_device_id, current.device_id
-    )
-    formats = delivery.known_formats(reported)
-    deliverer = delivery.Deliverer(
-        request.app.url_path_for, request.app.state.media_signer.sign, request.app.state.transcoder
-    )
-    expires_at = utcnow() + timedelta(seconds=delivery.URL_TTL_SECONDS)
     result = []
     for entry_id in ids:
-        if entry_id not in originals:
-            result.append(missing[entry_id])
-            continue
-        track_id, audio = originals[entry_id]
-        choice = delivery.choose(audio, setting, formats)
-        try:
-            await deliverer.prepare(choice)
-        except transcoding.TranscodeFailed:
+        address = found.get(entry_id)
+        if address is None:
             result.append(missing[entry_id])
             continue
         result.append(
             MediaUrl(
                 entry_id=str(entry_id),
-                url=deliverer.url(
-                    deliverer.path(track_id, choice),
-                    current.user_id,
-                    current.user_device_id,
-                    delivery.URL_TTL_SECONDS,
-                ),
+                url=address.url,
                 expires_at=expires_at,
-                format=choice.format,
-                transcoded=choice.variant is not None,
-                file_key=choice.file_key,
+                format=address.choice.format,
+                transcoded=address.choice.variant is not None,
+                file_key=address.choice.file_key,
             )
         )
     return result
+
+
+@router.post("/playback/player-ticket")
+async def player_ticket(request: Request, current: CurrentSession) -> PlayerTicket:
+    """The first access of the Android app's player (spec: playback, Access of the app's
+    player)."""
+    return PlayerTicket(ticket=_ticket(request, current))
+
+
+@router.post(PLAYER_PATH.removeprefix("/api/v1"))
+async def progress(
+    request: Request, session: Session, player: PlayerSession, body: ProgressIn
+) -> ProgressOut:
+    """The one request of the Android app's player: it reports or skips, and learns the
+    current and the next entry of its device's queue (spec: playback, Access of the app's
+    player)."""
+    entry_id = _entry_id(body.entry_id) if body.entry_id is not None else None
+    found = await service.progress(
+        session,
+        player.user_id,
+        player.user_device_id,
+        player.device_id,
+        entry_id=entry_id,
+        by=body.by,
+        position_ms=body.position_ms,
+        playing=body.playing,
+    )
+    # Nothing is locked while the addresses are made: a transcode writes its own rows.
+    await session.commit()
+    wanted = {"current": found.current_id, "next": found.next_id}
+    ids = [value for value in wanted.values() if value is not None]
+    deliverer = _deliverer(request)
+    tracks = await service.entry_tracks(session, found.queue_id, ids) if ids else {}
+    rows = await streams.track_rows(session, list(tracks.values()))
+    asked = [wanted[name] for name in wanted if name in body.addresses and wanted[name]]
+    addresses = (
+        await service.addresses(
+            session,
+            deliverer,
+            found.queue_id,
+            asked,
+            user_id=player.user_id,
+            user_device_id=player.user_device_id,
+            device_id=player.device_id,
+        )
+        if asked
+        else {}
+    )
+
+    def entry(entry_id: int | None) -> PlayerEntry | None:
+        row = rows.get(tracks.get(entry_id))
+        if row is None:
+            return None
+        track = streams.library_track(row)
+        address = addresses.get(entry_id)
+        return PlayerEntry(
+            id=str(entry_id),
+            title=track.title,
+            artist=track.artist,
+            album=track.album,
+            duration_ms=track.duration_ms,
+            image=PlayerAddress(
+                url=deliverer.image_url(track.cover, player.user_id, player.user_device_id),
+                expires_in=deliverer.client_ttl,
+            )
+            if track.cover
+            else None,
+            address=PlayerAddress(url=address.url, expires_in=deliverer.client_ttl)
+            if address
+            else None,
+        )
+
+    return ProgressOut(
+        current=entry(found.current_id),
+        next=entry(found.next_id),
+        position_ms=found.position_ms,
+        zone=found.zone,
+        ticket=_ticket(request, player),
+    )
 
 
 @router.get("/media/transcodes/{track_id}/{variant}", name="media_transcode", response_model=None)

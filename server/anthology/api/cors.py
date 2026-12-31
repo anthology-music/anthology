@@ -10,7 +10,10 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.types import ASGIApp
 
 # The desktop app: Linux and macOS load it from tauri://, Windows from http://tauri.localhost.
-APP_ORIGINS = ("tauri://localhost", "http://tauri.localhost")
+DESKTOP_ORIGINS = ("tauri://localhost", "http://tauri.localhost")
+# The Android app: a name of its own below localhost, which many programs share.
+ANDROID_ORIGIN = "http://anthology.localhost"
+APP_ORIGINS = (*DESKTOP_ORIGINS, ANDROID_ORIGIN)
 # Every authorized request needs a preflight; browsers cap how long they keep the answer.
 PREFLIGHT_MAX_AGE = 86_400
 

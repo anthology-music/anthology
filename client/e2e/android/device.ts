@@ -1,0 +1,178 @@
+/** The emulator through adb, and its web view through the debugging port. */
+import { execFileSync } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+export const PACKAGE = 'io.github.anthology_music.anthology';
+const DEVTOOLS_PORT = 9222;
+
+export function adb(...args: string[]): string {
+  return execFileSync('adb', args, { encoding: 'utf8', timeout: 60_000 }).replaceAll('\r', '');
+}
+
+/** Android 17 asks for the local network; older systems do not know the permission. */
+export function grantLocalNetwork(): void {
+  if (Number(shell('getprop ro.build.version.sdk')) >= 37) {
+    shell(`pm grant ${PACKAGE} android.permission.ACCESS_LOCAL_NETWORK`);
+  }
+}
+
+export const shell = (command: string): string => adb('shell', command).trim();
+
+export async function until<T>(
+  what: string,
+  attempt: () => Promise<T | undefined> | T | undefined,
+  waitMs = 30_000,
+): Promise<T> {
+  const deadline = Date.now() + waitMs;
+  let last: unknown;
+  while (Date.now() < deadline) {
+    try {
+      const found = await attempt();
+      if (found !== undefined) return found;
+    } catch (error) {
+      last = error;
+    }
+    await sleep(250);
+  }
+  throw new Error(`timed out: ${what} (last: ${String(last)})`, { cause: last });
+}
+
+/** What the system's media controls show of the app: its state, title and position. */
+export function mediaSession(): { state: string; title: string; position: number } {
+  const dump = shell('dumpsys media_session');
+  const block = dump.split(/\bpackage=/).find((part) => part.startsWith(PACKAGE)) ?? '';
+  return {
+    state: /state=PlaybackState \{state=([A-Z_]+)/.exec(block)?.[1] ?? 'none',
+    title: /description=([^,\n]*)/.exec(block)?.[1] ?? '',
+    position: Number(/state=PlaybackState \{[^}]*?position=(\d+)/.exec(block)?.[1] ?? 0) / 1000,
+  };
+}
+
+/** How many frames the app has drawn, the web view's included. */
+export function framesDrawn(): string {
+  return /Total frames rendered: (\d+)/.exec(shell(`dumpsys gfxinfo ${PACKAGE}`))?.[1] ?? '';
+}
+
+export function appPid(): number | undefined {
+  try {
+    return Number(shell(`pidof ${PACKAGE}`)) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The processes of the web view's renderers, which run apart from the app. */
+export function rendererPids(): number[] {
+  return shell('ps -A -o PID,NAME')
+    .split('\n')
+    .filter((line) => line.includes('webview') && line.includes('sandboxed_process'))
+    .map((line) => Number(line.trim().split(/\s+/)[0]));
+}
+
+interface Answer {
+  id: number;
+  result?: { result?: { value?: unknown }; exceptionDetails?: { exception?: unknown } };
+  error?: { message: string };
+}
+
+/** The page of the app's web view, spoken to with the Chrome DevTools Protocol. */
+export class Page {
+  #socket: WebSocket;
+  #next = 0;
+  #waiting = new Map<number, (answer: Answer) => void>();
+
+  private constructor(socket: WebSocket) {
+    this.#socket = socket;
+    socket.addEventListener('message', (event) => {
+      const answer = JSON.parse(String(event.data)) as Answer;
+      this.#waiting.get(answer.id)?.(answer);
+      this.#waiting.delete(answer.id);
+    });
+  }
+
+  static async attach(): Promise<Page> {
+    return until('the web view answers on its debugging port', async () => {
+      const pid = appPid();
+      if (!pid) return undefined;
+      adb('forward', `tcp:${DEVTOOLS_PORT}`, `localabstract:webview_devtools_remote_${pid}`);
+      const targets = (await (await fetch(`http://127.0.0.1:${DEVTOOLS_PORT}/json`)).json()) as {
+        type: string;
+        webSocketDebuggerUrl?: string;
+      }[];
+      const url = targets.find((target) => target.type === 'page')?.webSocketDebuggerUrl;
+      if (!url) return undefined;
+      const socket = new WebSocket(url);
+      await new Promise((resolve, reject) => {
+        socket.addEventListener('open', resolve);
+        socket.addEventListener('error', reject);
+      });
+      const page = new Page(socket);
+      // The page may be on its way, or the one whose renderer was killed, which never answers:
+      // look for it anew soon, so that one try does not take the whole time.
+      try {
+        await page.send('Runtime.evaluate', { expression: 'document.readyState' }, 3_000);
+        return page;
+      } catch (error) {
+        page.close();
+        throw error;
+      }
+    });
+  }
+
+  send(
+    method: string,
+    params: Record<string, unknown> = {},
+    waitMs = 30_000,
+  ): Promise<Answer['result']> {
+    const id = ++this.#next;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`no answer to ${method}`)), waitMs);
+      this.#waiting.set(id, (answer) => {
+        clearTimeout(timer);
+        if (answer.error) reject(new Error(answer.error.message));
+        else resolve(answer.result);
+      });
+      this.#socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  async evaluate<T>(expression: string): Promise<T> {
+    const result = await this.send('Runtime.evaluate', {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (result?.exceptionDetails) {
+      throw new Error(JSON.stringify(result.exceptionDetails.exception));
+    }
+    return result?.result?.value as T;
+  }
+
+  /** Type into the first field of the selector, as a user would. */
+  async type(selector: string, text: string): Promise<void> {
+    await until(`"${selector}" is there`, async () =>
+      (await this.evaluate<boolean>(
+        `(() => { const e = document.querySelector(${JSON.stringify(selector)});
+                  e?.focus(); return !!e; })()`,
+      ))
+        ? true
+        : undefined,
+    );
+    await this.send('Input.insertText', { text });
+  }
+
+  async click(selector: string): Promise<void> {
+    await until(`"${selector}" is clicked`, async () =>
+      (await this.evaluate<boolean>(
+        `(() => { const e = document.querySelector(${JSON.stringify(selector)});
+                  e?.click(); return !!e; })()`,
+      ))
+        ? true
+        : undefined,
+    );
+  }
+
+  close(): void {
+    this.#socket.close();
+  }
+}

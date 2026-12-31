@@ -9,7 +9,7 @@ the specs it proves (change `test-traceability`).
 |---|---|---|
 | Unit | a rule or calculation without database, network or app | `server/tests`, `services/tagger/tests`, `client/test` |
 | Integration | a domain through its API or streams, a view against a faked server, a contract between services, a performance budget of the server | `server/tests`, `services/tagger/tests`, `client/test` |
-| System | a user's way through the running application; an installation | `client/e2e` (the desktop app on Linux: `client/e2e/desktop`, run by `tools/desktop-check/linux.sh`), `deploy/smoke-test.sh` |
+| System | a user's way through the running application; an installation | `client/e2e` (the desktop app on Linux: `client/e2e/desktop`, run by `tools/desktop-check/linux.sh`; the Android app: `client/e2e/android`, run by `tools/android-check/linux.sh`), `deploy/smoke-test.sh` |
 | Acceptance | the application with real devices and services | [checklist per release](acceptance/checklist.md), by a person |
 
 One level is usually enough: test a behavior where it is decided. Add a second level when the
@@ -113,6 +113,12 @@ In the workflow `desktop` macOS comes last: its jobs start only when the Linux a
 jobs have succeeded, because GitHub often has no free macOS runner. `desktop checks` is red if
 they were skipped after such a failure.
 
+The workflow `android` builds the image of `tools/android-check`, which holds Google's Android
+SDK, in its job and passes it nowhere: the SDK may not be redistributed. In it run the app's unit
+tests (Kotlin, on the JVM), Android's lint, ktlint and the tests of the installed app in
+`client/e2e/android/` in an emulator, against the real server: one job per system image (API 37.2
+and 35), side by side, because each takes about 45 minutes.
+
 Required checks for `main` (repository settings, only the maintainer can set them; without them a
 red check does not prevent a merge):
 
@@ -121,6 +127,7 @@ red check does not prevent a merge):
 - `tagger checks`
 - `client checks`
 - `desktop checks`
+- `android checks`
 - `license checks`
 - `image checks`
 - `manual checks`

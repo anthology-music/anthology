@@ -38,7 +38,10 @@ export function getServices(): Services {
       url: webSocketUrl('/api/v1/ws'),
       tokens: session,
       deviceId: () => session.state.deviceId,
-      formats: () => (formats ??= typeof Audio === 'undefined' ? null : playableFormats()),
+      // An app with a player of its own names what that one decodes.
+      formats: () =>
+        platform().player?.formats ??
+        (formats ??= typeof Audio === 'undefined' ? null : playableFormats()),
     });
     const cache = typeof indexedDB === 'undefined' ? null : new SyncCache(cacheName(baseUrl));
     const sync = new SyncClient(connection, cache, () => session.state.user?.id ?? 'anonymous');

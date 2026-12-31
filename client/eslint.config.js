@@ -6,7 +6,16 @@ import pluginVue from 'eslint-plugin-vue';
 import globals from 'globals';
 
 export default defineConfigWithVueTs(
-  { ignores: ['dist/**', '.quasar/**', 'coverage/**', 'src-tauri/target/**', 'src-tauri/gen/**'] },
+  {
+    ignores: [
+      'dist/**',
+      '.quasar/**',
+      'coverage/**',
+      'src-tauri/target/**',
+      'src-tauri/gen/**',
+      'src-capacitor/**',
+    ],
+  },
   pluginQuasar.configs.recommended(),
   js.configs.recommended,
   pluginVue.configs['flat/recommended'],
@@ -36,7 +45,14 @@ export default defineConfigWithVueTs(
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: [{ group: ['@tauri-apps/*'], message: 'Use platform() (src/platform/).' }] },
+        {
+          patterns: [
+            {
+              group: ['@tauri-apps/*', '@capacitor/*'],
+              message: 'Use platform() (src/platform/).',
+            },
+          ],
+        },
       ],
       'no-restricted-globals': [
         'error',
@@ -49,6 +65,17 @@ export default defineConfigWithVueTs(
           property: 'location',
           message: 'Use src/platform/: the server may be elsewhere.',
         })),
+      ],
+    },
+  },
+  {
+    // Of the platform's files only those of the Android app may import Capacitor.
+    files: ['src/platform/**/*.ts'],
+    ignores: ['src/platform/android*'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['@capacitor/*'], message: 'Only platform/android* uses it.' }] },
       ],
     },
   },

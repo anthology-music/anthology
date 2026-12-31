@@ -128,6 +128,7 @@ export async function desktopPlatform(): Promise<Platform> {
     appLink,
     appUpdate: appUpdate(device.platform === 'macOS'),
     offlineFiles,
+    player: null,
     appLicenses: import.meta.env.ANTHOLOGY_APP_LICENSES || null,
     sessionStorage: storage,
     signInKept: kept,

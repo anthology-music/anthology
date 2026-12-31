@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.anthology_music.anthology",
+  "appName": "Anthology",
+  "webDir": "../dist/android",
+  "server": {
+    "androidScheme": "http",
+    "hostname": "anthology.localhost"
+  }
+}

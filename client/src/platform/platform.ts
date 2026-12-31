@@ -182,6 +182,72 @@ export interface OfflineFiles {
   setOutbox(account: string, outbox: unknown): Promise<void>;
 }
 
+/** A signed address below the server's, valid for `expires_in` seconds from its answer. */
+export interface PlayerAddress {
+  url: string;
+  expires_in: number;
+}
+
+/** What the app's own player holds and does, as it last said. */
+export interface PlayerSnapshot {
+  /** The origin of the server and the account it plays for; null before `start` and after
+   * `clear`. */
+  server: string | null;
+  account: string | null;
+  /** The entry it holds; null if it holds nothing. */
+  entry: {
+    id: string;
+    title: string;
+    artist: string;
+    album: string;
+    /** As the player knows it, else the track's. */
+    durationMs: number;
+    image: PlayerAddress | null;
+  } | null;
+  /** The next entry of the server's last answer, also if it cannot be delivered. */
+  nextId: string | null;
+  positionMs: number;
+  /** The user wants sound, also while a call or a lost network silences it. */
+  wanted: boolean;
+  waiting: boolean;
+  seekable: boolean;
+  /** Entries it could not play. */
+  missing: string[];
+  /** It has an access to the server that was not refused. */
+  ticket: boolean;
+}
+
+/**
+ * A player of the app that follows the queue of this device by itself, also while the
+ * interface does not run (change android-app, decision 5). The interface is its remote
+ * control: it changes the queue at the server and then tells the player.
+ */
+export interface AppPlayer {
+  /** The formats the device decodes, by the server's names. */
+  readonly formats: string[];
+  /** Who it plays for: another server or account ends what plays, the same ones only replace
+   * the ticket. */
+  start(server: string, account: string, ticket: string): Promise<void>;
+  /** Before the interface changes what is current: resolves when nothing is unanswered, and
+   * the player then sends nothing until `sync` or `release` (ten seconds at most). Rejects
+   * without an answer of the server. */
+  hold(): Promise<void>;
+  release(): Promise<void>;
+  /** The queue was changed: ask the server and follow. `play`: and play what is current. */
+  sync(play: boolean): Promise<void>;
+  play(): Promise<void>;
+  pause(): Promise<void>;
+  seek(positionMs: number): Promise<void>;
+  next(): Promise<void>;
+  previous(): Promise<void>;
+  /** End playback, notification, addresses and ticket. */
+  clear(): Promise<void>;
+  snapshot(): Promise<PlayerSnapshot>;
+  /** Call `changed` whenever the snapshot changes; the position only while the app is
+   * visible. */
+  listen(changed: (snapshot: PlayerSnapshot) => void): Promise<void>;
+}
+
 export interface Platform {
   /** Base of the server's addresses; empty if the client was loaded from the server. */
   serverBase(): string;
@@ -191,6 +257,8 @@ export interface Platform {
   readonly appLink: AppLink | null;
   readonly appUpdate: AppUpdate | null;
   readonly offlineFiles: OfflineFiles | null;
+  /** Null: the client plays with its own `<audio>` element. */
+  readonly player: AppPlayer | null;
   /** The licenses of an installed app's own components (Markdown); null for the web client. */
   readonly appLicenses: string | null;
   readonly sessionStorage: KeyValueStorage;
@@ -220,6 +288,7 @@ export const webPlatform: Platform = {
   appLink: null,
   appUpdate: null,
   offlineFiles: null,
+  player: null,
   appLicenses: null,
   sessionStorage: browserStorage,
   signInKept: ref(true),
@@ -261,9 +330,13 @@ export function setPlatform(value: Platform): void {
 
 /** Choose the implementation once at the start, before the services are created. */
 export async function loadPlatform(): Promise<void> {
-  // A constant of the build: the web client contains no code of the desktop app.
+  // Constants of the build: the web client contains no code of the apps.
   if (import.meta.env.ANTHOLOGY_DESKTOP) {
     const { desktopPlatform } = await import('./desktop');
     current = await desktopPlatform();
+  }
+  if (import.meta.env.ANTHOLOGY_ANDROID) {
+    const { androidPlatform } = await import('./android');
+    current = await androidPlatform();
   }
 }
