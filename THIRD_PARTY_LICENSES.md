@@ -91,10 +91,10 @@ Production dependencies of the client in `pnpm-lock.yaml` (generated).
 | `@capacitor/core` | 9.2.1 | MIT | <https://capacitorjs.com> |
 | `@fontsource/ubuntu` | 5.3.1 | UFL-1.0 | <https://fontsource.org/fonts/ubuntu> |
 | `@fontsource/ubuntu-mono` | 5.3.1 | UFL-1.0 | <https://fontsource.org/fonts/ubuntu-mono> |
-| `@intlify/core-base` | 11.5.3 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/core-base#readme> |
-| `@intlify/devtools-types` | 11.5.3 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/devtools-types#readme> |
-| `@intlify/message-compiler` | 11.5.3 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/message-compiler#readme> |
-| `@intlify/shared` | 11.5.3 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/shared#readme> |
+| `@intlify/core-base` | 11.6.0 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/core-base#readme> |
+| `@intlify/devtools-types` | 11.6.0 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/devtools-types#readme> |
+| `@intlify/message-compiler` | 11.6.0 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/message-compiler#readme> |
+| `@intlify/shared` | 11.6.0 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/shared#readme> |
 | `@jridgewell/gen-mapping` | 0.3.13 | MIT | <https://github.com/jridgewell/sourcemaps/tree/main/packages/gen-mapping> |
 | `@jridgewell/remapping` | 2.3.5 | MIT | <https://github.com/jridgewell/sourcemaps/tree/main/packages/remapping> |
 | `@jridgewell/resolve-uri` | 3.1.2 | MIT | <https://github.com/jridgewell/resolve-uri#readme> |
@@ -164,7 +164,7 @@ Production dependencies of the client in `pnpm-lock.yaml` (generated).
 | `unplugin` | 3.8.0 | MIT | <https://unplugin.unjs.io> |
 | `unplugin-utils` | 0.3.2 | MIT | <https://github.com/sxzz/unplugin-utils#readme> |
 | `vue` | 3.5.48 | MIT | <https://vuejs.org/> |
-| `vue-i18n` | 11.5.3 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/vue-i18n#readme> |
+| `vue-i18n` | 11.6.0 | MIT | <https://github.com/intlify/vue-i18n/tree/master/packages/vue-i18n#readme> |
 | `vue-router` | 5.7.6 | MIT | <https://router.vuejs.org> |
 | `webpack-virtual-modules` | 0.6.2 | MIT | <https://github.com/sysgears/webpack-virtual-modules#readme> |
 <!-- generated:client:end -->
