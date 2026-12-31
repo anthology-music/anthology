@@ -468,9 +468,11 @@ describe('Android app', () => {
     adb('emu', 'gsm', 'cancel', CALLER);
     server.proxy.losing = false;
     server.proxy.outageAtIndex = 0;
+    server.proxy.cutDownload = false;
     continueRenderer();
     screenOn();
-    if (!appPid()) shell(`am start -n ${PACKAGE}/.MainActivity`);
+    // In front again, also after a case that failed in another app or in a dialog of the system.
+    if (!appPid() || inFront() !== PACKAGE) shell(`am start -n ${PACKAGE}/.MainActivity`);
     await attach();
     if (await signedIn()) {
       await bitrate('original');
