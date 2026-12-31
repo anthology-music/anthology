@@ -52,7 +52,7 @@ let ids: Record<string, string>;
 /** Eleven changes of track, five minutes. */
 const TWELVE = Array.from({ length: 12 }, (_, i) => `Queue ${i + 1}`);
 const QUEUE = TWELVE.slice(0, 6);
-const CALLER = '5551234';
+const CLOCK = 'com.android.deskclock';
 const sdk = Number(shell('getprop ro.build.version.sdk'));
 
 interface Logged {
@@ -269,6 +269,15 @@ const renew = () => page.evaluate('void anthologyProof.services().session.refres
 
 /** What the app's private storage holds of this name. */
 const stored = (name: string) => shell(`cat /data/data/${PACKAGE}/shared_prefs/${name}.xml`);
+
+/** The entry of the app that holds the audio focus now: the last of the system's stack. */
+const focusOnTop = () =>
+  shell('dumpsys audio')
+    .split('Audio Focus stack entries')[1]
+    ?.split('\n\n')[0]
+    ?.split('\n')
+    .filter((line) => line.includes('pack: '))
+    .at(-1) ?? '';
 
 const screenOff = () => shell('input keyevent KEYCODE_SLEEP');
 const screenOn = () => {
@@ -583,7 +592,7 @@ describe('Android app', () => {
     shell('dumpsys deviceidle unforce');
     shell('dumpsys battery reset');
     server.slowDown(false);
-    adb('emu', 'gsm', 'cancel', CALLER);
+    shell(`am force-stop ${CLOCK}`);
     server.proxy.losing = false;
     server.proxy.renewalsLost = false;
     server.proxy.outageAtIndex = 0;
@@ -1054,17 +1063,18 @@ describe('Android app', () => {
     await quiet();
     await play(['Long FLAC']);
     await playsFrom(3);
-    // After a case in airplane mode the radio may not be registered yet: then the call is lost.
-    await until(
-      'the phone rings',
-      async () => {
-        if (/mCallState=1/.test(shell('dumpsys telephony.registry'))) return true;
-        adb('emu', 'gsm', 'call', CALLER);
-        await sleep(3_000);
-        return undefined;
-      },
-      60_000,
+    // A call takes the audio focus without saying for how long, and gives it back. The emulator
+    // on GitHub has no radio that could ring, so the timer of the system's clock does the same
+    // (a real call: docs/acceptance/checklist.md).
+    shell(
+      'am start -a android.intent.action.SET_TIMER --ei android.intent.extra.alarm.LENGTH 1 ' +
+        '--ez android.intent.extra.alarm.SKIP_UI true',
     );
+    await until(
+      'the clock has taken the audio focus',
+      () => focusOnTop().includes(`pack: ${CLOCK}`) || undefined,
+    );
+    expect(focusOnTop()).toContain('gain: GAIN_TRANSIENT ');
     await until('the music pauses', () => mediaSession().state !== 'PLAYING' || undefined, 20_000);
     await sleep(2_000);
     const during = (await player()).position;
@@ -1073,7 +1083,7 @@ describe('Android app', () => {
     // The wish stays: it is not the user who paused.
     expect((await player()).wanted).toBe(true);
 
-    adb('emu', 'gsm', 'cancel', CALLER);
+    shell(`am force-stop ${CLOCK}`);
     await shows('PLAYING', 'Long FLAC', 20_000);
     await playsFrom(during + 3);
   });

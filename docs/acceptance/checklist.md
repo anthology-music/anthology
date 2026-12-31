@@ -214,6 +214,10 @@ manual's page "The desktop app" describes what the user sees.
 
    Only by hand: client-apps > Android app > Web view too old – the web view of an emulator image cannot be made older by a test
 
+2. **Real call:** on a phone, play music and have someone call. Answer, talk, hang up: the music
+   pauses and goes on. The emulator proof lets the system's clock take the audio focus as a call
+   does, because the emulator on GitHub has no radio that could ring.
+
 ## After the release
 
 With the published packages and images.
