@@ -2,7 +2,9 @@ name: android
 
 # The Android app (ADR 0028): build it, lint it, run its unit tests, and prove it in an emulator
 # against the real server (client/e2e/android), in the image of tools/android-check, as on a
-# contributor's machine.
+# contributor's machine. Callable: a release requires it (images.yml), and for a tag it also
+# builds the release .apk, unsigned and without anything of the proof, as the only artifact. The
+# job `sign` of images.yml signs it; the build job runs that path with a key made on the spot.
 #
 # The image holds Google's Android SDK, whose license allows no redistribution; the maintainer
 # agreed to accepting that license here (ADR 0028). It is built in
@@ -15,13 +17,14 @@ on:
     branches: [main]
   # No path filter: the job `changes` decides, so that the required check always reports.
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 # GitHub-hosted standard runners only (see AGENTS.md, CI).
 jobs:
@@ -49,6 +52,8 @@ jobs:
             server/**
             services/tagger/**
             tools/android-check/**
+            tools/release/**
+            tools/licenses/generate.py
             .github/workflows/android.yml
             .github/actions/**
 
@@ -90,11 +95,33 @@ jobs:
         run: docker run --rm -v "$PWD:/work" anthology-android /work/tools/android-check/linux.sh app
 
       # The release build also proves that app/gradle.lockfile, which the license check reads,
-      # matches what it contains.
+      # matches what it contains. The interface is built anew, without what the proof drives.
       - name: ktlint and the release build
         run: |
-          docker run --rm -v "$PWD:/work" -e GRADLE_USER_HOME=/work/.cache/android/gradle \
-            -w /work/client/src-capacitor/android anthology-android ./gradlew ktlint assembleRelease
+          docker run --rm -v "$PWD:/work" -e CI=true -e GRADLE_USER_HOME=/work/.cache/android/gradle \
+            -w /work/client anthology-android sh -ec '
+              node scripts/android-client.mjs
+              cd src-capacitor/android
+              ./gradlew ktlint assembleRelease'
+
+      # What the job `sign` of a release does with the .apk, with the tools of this runner and a
+      # key made here and thrown away with the job.
+      - name: Sign with a throwaway key and inspect
+        env:
+          ANDROID_SIGNING_PASSWORD: throwaway-of-this-run
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/throwaway.p12" -storetype PKCS12 \
+            -alias anthology -keyalg RSA -keysize 4096 -validity 2 -dname CN=Throwaway \
+            -storepass:env ANDROID_SIGNING_PASSWORD
+          fingerprint=$(keytool -exportcert -keystore "$RUNNER_TEMP/throwaway.p12" -alias anthology \
+            -storepass:env ANDROID_SIGNING_PASSWORD | sha256sum | cut -d' ' -f1)
+          version=$(jq -r .version client/package.json)
+          built=client/src-capacitor/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          signed="$RUNNER_TEMP/anthology-android-$version.apk"
+          ANDROID_SIGNING_KEYSTORE=$(base64 -w0 "$RUNNER_TEMP/throwaway.p12") \
+            python3 tools/release/apk.py sign "$built" "$signed"
+          python3 tools/release/apk.py inspect "$signed" "$version" --fingerprint "$fingerprint"
+          rm "$RUNNER_TEMP/throwaway.p12"
 
   emulator:
     name: emulator (${{ matrix.image }}, ${{ matrix.part }})
@@ -157,10 +184,57 @@ jobs:
             -e ANTHOLOGY_ANDROID_IMAGES="$IMAGE" -e ANTHOLOGY_ANDROID_PART="$PART" \
             anthology-android /work/tools/android-check/linux.sh proof
 
+  release:
+    # Tags: the .apk that images.yml signs. No cache, and nothing but the .apk leaves the job.
+    name: release apk
+    needs: changes
+    if: github.ref_type == 'tag' && needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Gradle's wrapper is the published one
+        working-directory: client/src-capacitor/android/gradle/wrapper
+        run: |
+          version=$(sed -n 's/^distributionUrl=.*gradle-\(.*\)-all\.zip$/\1/p' gradle-wrapper.properties)
+          published=$(curl -fsSL "https://services.gradle.org/distributions/gradle-$version-wrapper.jar.sha256")
+          echo "$published  gradle-wrapper.jar" | sha256sum -c
+
+      - name: Build the image, without an emulator
+        run: >-
+          docker build -t anthology-android --build-arg SYSTEM_IMAGES=
+          -f tools/android-check/Containerfile tools/android-check
+
+      - name: Build the release .apk
+        run: |
+          docker run --rm -v "$PWD:/work" -e CI=true -e GRADLE_USER_HOME=/work/.cache/android/gradle \
+            -w /work anthology-android sh -ec '
+              pnpm install --frozen-lockfile --filter "client..."
+              (cd client/src-capacitor && npm ci)
+              (cd client && node scripts/android-client.mjs)
+              (cd client/src-capacitor/android && ./gradlew assembleRelease)
+              python3 tools/licenses/generate.py --check-apk \
+                client/src-capacitor/android/app/build/outputs/apk/release/app-release-unsigned.apk'
+          mkdir "$RUNNER_TEMP/unsigned"
+          cp client/src-capacitor/android/app/build/outputs/apk/release/app-release-unsigned.apk \
+            "$RUNNER_TEMP/unsigned/anthology-android-unsigned.apk"
+
+      - name: Upload the unsigned .apk
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-unsigned-apk
+          path: ${{ runner.temp }}/unsigned/anthology-android-unsigned.apk
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
   android-checks:
     # The name of the required status; keep it stable.
     name: android checks
-    needs: [changes, build, emulator]
+    needs: [changes, build, emulator, release]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -170,3 +244,5 @@ jobs:
       - uses: ./.github/actions/checks-passed
         with:
           needs: ${{ toJSON(needs) }}
+          # Only a tag builds the release .apk.
+          skippable: ${{ github.ref_type != 'tag' && 'release' || '' }}

@@ -27,10 +27,10 @@
 
 ## 3. Pull request 3: delivery
 
-- [ ] 3.1 `android-apk` in `packages.py` and `release.py` with its media type, version code, `android.yml` called for tags, version check of the project's files, the job `sign` in the order of decision 8 with inspection, the signed file handed on to `release`; verify in `server/tests/test_release_tool.py` with a throwaway key, also a wrong fingerprint, a proof build and an unsigned file
+- [x] 3.1 `android-apk` in `packages.py` and `release.py` with its media type, version code, `android.yml` called for tags, version check of the project's files, the job `sign` in the order of decision 8 with inspection, the signed file handed on to `release`; verify in `server/tests/test_release_tool.py` with a throwaway key, also a wrong fingerprint, a proof build and an unsigned file
 - [x] 3.2 Page "Apps" and "Connect app" on Android, `intent://` link; verify with Vitest per system
 - [ ] 3.3 Plugin `Update` with its checks, and the interface with `permission` and `cancelled`; verify with unit tests for every refused package, Vitest (permission missing, granted on return, system's question declined) and in the emulator from an older to a newer version, over HTTP and HTTPS, still signed in
-- [ ] 3.4 `docs/releasing.md`: Android key, its backup and secrets, registration of the developer, package name and fingerprint with Google
+- [x] 3.4 `docs/releasing.md`: Android key, its backup and secrets, registration of the developer, package name and fingerprint with Google
 - [x] 3.5 Manual in both languages: installing with the browser's permission, connecting, local network, playback and battery settings, own certificate, update; walkthrough of "Apps"; `CHANGELOG.md`, roadmap (Google Play, Android Auto, QR code, lock screen for zones), agent notes
 - [x] 3.6 Entry A7 in `docs/acceptance/checklist.md` for a real phone: hours with the screen off, headphones, call, lock screen, swiping away, install and update, permission of the local network; "Only by hand" with reasons
 - [ ] 3.7 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests

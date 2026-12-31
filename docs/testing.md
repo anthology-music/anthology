@@ -132,7 +132,10 @@ tests (Kotlin, on the JVM), Android's lint, ktlint and the tests of the installe
 play, 45 minutes one after the other, so each system image (API 37.2 and 35) runs them in four
 parts side by side (`ANTHOLOGY_ANDROID_PART=2/4`): every part signs in, then the cases are dealt
 out in turn. A case must therefore not need another one except the sign-in, the first, and the
-case that signs the app out stays the last.
+case that signs the app out stays the last. Its job `build` also signs the release `.apk` with a
+key made on the spot and inspects it, as a release does. For a tag `images` calls the workflow,
+as it does `desktop`, and it builds the unsigned release `.apk` that the job `sign` signs
+(`docs/releasing.md`).
 
 Required checks for `main` (repository settings, only the maintainer can set them; without them a
 red check does not prevent a merge):

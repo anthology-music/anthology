@@ -77,6 +77,7 @@ async def test_the_answer_of_a_release(server, fake: FakeRelease) -> None:
         ("windows-nsis", ["install", "update"]),
         ("macos-dmg", ["install"]),
         ("macos-update", ["update"]),
+        ("android-apk", ["install", "update"]),
     ]
     assert answer["packages"][0] == {
         "id": "linux-deb",
@@ -268,6 +269,30 @@ def test_versions_sort_as_semantic_versions() -> None:
 
     assert sorted(reversed(ordered), key=apps_api.semver) == ordered
     assert apps_api.plain_origin("http://[::1]:8400/") == "http://[::1]:8400"
+
+
+@pytest.mark.parametrize(
+    ("package", "media_type"),
+    [
+        ("android-apk", "application/vnd.android.package-archive"),
+        ("linux-deb", "application/octet-stream"),
+        ("windows-nsis", "application/octet-stream"),
+    ],
+)
+async def test_the_media_type_of_a_package(
+    server, fake: FakeRelease, package: str, media_type: str
+) -> None:
+    client, admin, manual = server
+    fake.write(manual)
+    listed = (await client.get("/api/v1/apps", headers=admin.headers)).json()["packages"]
+    [url] = [entry["url"] for entry in listed if entry["id"] == package]
+
+    download = await client.get(url)
+
+    assert download.headers["content-type"] == media_type
+    assert download.headers["content-disposition"] == (
+        f'attachment; filename="{name(package, VERSION)}"'
+    )
 
 
 async def test_a_download_address_is_signed_for_the_device(server, fake: FakeRelease) -> None:
