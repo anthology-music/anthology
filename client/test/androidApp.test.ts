@@ -161,7 +161,22 @@ describe('access to the local network', () => {
     expect(android.server?.url).toBe(URL);
   });
 
-  // The other half, which addresses lie outside: LocalNetworkTest.kt.
+  it('still names the refusal after a look into the settings that changed nothing', async () => {
+    const { app, android } = await first(true);
+    android.agrees = false;
+    await click(app, 'local-network-allow');
+
+    show('hidden');
+    show('visible');
+    await flushPromises();
+
+    expect(has(app, 'local-network-refused')).toBe(true);
+    expect(has(app, 'local-network-settings')).toBe(true);
+    expect(android.log).toEqual([`check ${HOME}`, 'the system asks']);
+  });
+
+  // Which addresses lie outside the local network: LocalNetworkTest.kt.
+  // @scenario client-apps > Access to the local network > Server on the internet
   it('is not mentioned for a server that the app may reach', async () => {
     const { app, android } = await first(false);
 

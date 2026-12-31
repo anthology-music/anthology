@@ -22,6 +22,7 @@ interface ServerPlugin {
   clearWebData(): Promise<void>;
   check(options: { address: string }): Promise<ServerCheck>;
   localNetworkMissing(): Promise<{ missing: boolean }>;
+  localNetworkAllowed(): Promise<{ allowed: boolean }>;
   allowLocalNetwork(): Promise<{ allowed: boolean }>;
   openSettings(): Promise<void>;
 }
@@ -56,6 +57,7 @@ export async function androidPlatform(): Promise<Platform> {
     clearWebData: () => native.clearWebData(),
     localNetwork: {
       missing: async () => (await native.localNetworkMissing()).missing,
+      allowed: async () => (await native.localNetworkAllowed()).allowed,
       allow: async () => (await native.allowLocalNetwork()).allowed,
       openSettings: () => native.openSettings(),
     },

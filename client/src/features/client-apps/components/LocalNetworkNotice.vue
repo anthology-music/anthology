@@ -55,7 +55,8 @@ async function allow(): Promise<void> {
 
 /** Back from the system's settings, where it may have been given. */
 async function lookAgain(): Promise<void> {
-  if (refused.value && document.visibilityState === 'visible' && !(await network.missing())) {
+  // Not `missing()`: before the first choice of a server none is stored.
+  if (refused.value && document.visibilityState === 'visible' && (await network.allowed())) {
     emit('allowed');
   }
 }
