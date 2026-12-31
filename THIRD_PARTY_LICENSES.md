@@ -34,7 +34,7 @@ Production dependencies of `server/uv.lock` (generated).
 | `defusedxml` | 0.7.1 | PSF-2.0 | <https://github.com/tiran/defusedxml> |
 | `docstring_parser` | 0.18.0 | MIT | <https://github.com/rr-/docstring_parser> |
 | `et_xmlfile` | 2.0.0 | MIT | <https://foss.heptapod.net/openpyxl/et_xmlfile> |
-| `fastapi` | 0.168.3 | MIT | <https://github.com/fastapi/fastapi> |
+| `fastapi` | 0.168.4 | MIT | <https://github.com/fastapi/fastapi> |
 | `greenlet` | 3.5.6 | MIT AND PSF-2.0 | <https://greenlet.readthedocs.io> |
 | `h11` | 0.16.0 | MIT | <https://github.com/python-hyper/h11> |
 | `httpcore` | 1.0.9 | BSD-3-Clause | <https://www.encode.io/httpcore/> |
