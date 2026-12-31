@@ -89,7 +89,10 @@ export function onTheScreen(): string {
     const texts = [
       ...shell('cat /sdcard/failed.xml').matchAll(/ (?:text|content-desc)="([^"]+)"/g),
     ].map((found) => found[1]!);
-    return `focused ${window}; texts: ${texts.join(' | ').slice(0, 600)}`;
+    const all = texts.join(' | ');
+    // A notice of the app comes last.
+    const shown = all.length > 900 ? `${all.slice(0, 500)} ... ${all.slice(-400)}` : all;
+    return `focused ${window}; texts: ${shown}`;
   } catch (error) {
     return `the screen cannot be read (${String(error).slice(0, 200)})`;
   }
