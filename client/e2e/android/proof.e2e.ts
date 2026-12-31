@@ -824,7 +824,12 @@ describe('Android app', () => {
     page.close();
     swipeAway();
     await silent(10_000);
-    expect(notification().actions).toEqual([]);
+    // The notification goes when the service stops, a moment after the player is empty.
+    await until(
+      'the controls are gone',
+      () => notification().actions.length === 0 || undefined,
+      10_000,
+    );
     await until('the server knows', () => !server.playing() || undefined, 10_000);
     await sleep(5_000);
     expect(mediaSession().state).not.toBe('PLAYING');
