@@ -48,6 +48,28 @@ export function mediaSession(): { state: string; title: string; position: number
   };
 }
 
+/** What the app's notification of playback shows; empty strings and no actions without one. */
+export function notification(): { actions: string[]; cover: boolean; visibility: string } {
+  const dump = shell('dumpsys notification --noredact');
+  const block =
+    dump
+      .split('NotificationRecord(')
+      .slice(1)
+      .find((part) => part.includes(`pkg=${PACKAGE}`)) ?? '';
+  return {
+    actions: [...block.matchAll(/\[\d+\] "([^"]*)" ->/g)].map((found) => found[1]!),
+    cover: /android\.largeIcon=Icon/.test(block),
+    visibility: /vis=([A-Z]+)/.exec(block)?.[1] ?? '',
+  };
+}
+
+/** The app's task, taken from the recent apps: what swiping it away does. */
+export function swipeAway(): void {
+  const task = new RegExp(`taskId=(\\d+): ${PACKAGE}/`).exec(shell('am stack list'))?.[1];
+  if (!task) throw new Error('the app has no task');
+  shell(`am stack remove ${task}`);
+}
+
 /** How many frames the app has drawn, the web view's included. */
 export function framesDrawn(): string {
   return /Total frames rendered: (\d+)/.exec(shell(`dumpsys gfxinfo ${PACKAGE}`))?.[1] ?? '';

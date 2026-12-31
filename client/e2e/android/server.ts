@@ -8,6 +8,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -26,6 +27,7 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const PORT = 8490;
 const SERVER_PORT = 8491;
 const TAGGER_PORT = 8410;
+const RAUMFELD_PORT = 8431;
 export const ADMIN = { name: 'Lukas', username: 'lukas', password: 'correct horse battery' };
 /** As the emulator reaches this machine. */
 export const APP_ADDRESS = `10.0.2.2:${PORT}`;
@@ -133,6 +135,9 @@ function generate(folder: string): void {
   }
 }
 
+/** SQLite keeps IDs without dashes. */
+const uuid = (id: string) => id.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+
 /** Its own process group, so that stopping it also stops what `uv run` started. */
 function start(args: string[], cwd: string, env: NodeJS.ProcessEnv): ChildProcess {
   return spawn('uv', ['run', '--frozen', '--no-sync', ...args], {
@@ -165,6 +170,7 @@ export class Server {
   private readonly data = join(this.folder, 'server');
   private server: ChildProcess | undefined;
   private tagger: ChildProcess | undefined;
+  private speakers: ChildProcess | undefined;
   private token = '';
   private env: NodeJS.ProcessEnv = {};
   readonly proxy = new Proxy(SERVER_PORT);
@@ -211,6 +217,18 @@ exec ffmpeg "$@"
         ANTHOLOGY_TAGGER_JOURNAL_DIR: join(this.data, 'cache', 'tag-journal'),
       },
     );
+    // A Raumfeld host with one zone, without any speaker (tools/fake-raumfeld).
+    this.speakers = start(
+      [
+        'anthology-fake-raumfeld',
+        '--port',
+        String(RAUMFELD_PORT),
+        '--setup',
+        join(ROOT, 'client/e2e/raumfeld.json'),
+      ],
+      join(ROOT, 'server'),
+      this.environment(venvs, ffmpeg),
+    );
     this.server = start(
       // With the access log: it shows which ranges the player asks for.
       [
@@ -248,6 +266,8 @@ exec ffmpeg "$@"
       // Never reach the real MusicBrainz or search the network for speakers.
       ANTHOLOGY_MUSICBRAINZ_PUBLIC_URL: 'http://127.0.0.1:9',
       ANTHOLOGY_OUTPUT_DISCOVERY: 'false',
+      ANTHOLOGY_RAUMFELD_HOSTS: `127.0.0.1:${RAUMFELD_PORT}`,
+      ANTHOLOGY_OUTPUT_MEDIA_URL: loopback,
     };
   }
 
@@ -255,6 +275,7 @@ exec ffmpeg "$@"
     this.proxy.close();
     await stop(this.server);
     await stop(this.tagger);
+    await stop(this.speakers);
     rmSync(this.folder, { recursive: true, force: true });
   }
 
@@ -299,6 +320,35 @@ exec ffmpeg "$@"
       () => (Object.keys(this.tracks()).length === TRACKS.length ? true : undefined),
       120_000,
     );
+    await this.covers();
+  }
+
+  /** A generated cover for the albums of the queue, for the lock screen. */
+  private async covers(): Promise<void> {
+    const file = join(this.folder, 'cover.png');
+    execFileSync('ffmpeg', [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc=size=600x600',
+      '-frames:v',
+      '1',
+      file,
+    ]);
+    const releases = this.query<{ id: string }>(
+      "select id from releases where title like 'Queue %'",
+    );
+    for (const { id } of releases) {
+      const answer = await fetch(`${loopback}/api/v1/releases/${uuid(id)}/cover`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'image/png' },
+        body: readFileSync(file),
+      });
+      if (!answer.ok) throw new Error(`cover: ${answer.status}`);
+    }
   }
 
   private change(what: 'entry' | 'track', key: string): void {
@@ -388,12 +438,15 @@ exec ffmpeg "$@"
     const rows = this.query<{ id: string; title: string }>(
       'select t.id as id, r.title as title from tracks t join recordings r on r.id = t.recording_id',
     );
-    return Object.fromEntries(
-      rows.map(({ id, title }) => [
-        title,
-        id.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5'),
-      ]),
-    );
+    return Object.fromEntries(rows.map(({ id, title }) => [title, uuid(id)]));
+  }
+
+  /** Whether the queue of a speaker zone says it plays; undefined without such a queue. */
+  zonePlaying(): boolean | undefined {
+    const found = this.query<{ playing: number }>(
+      'select playing from play_queues where output_zone_id is not null',
+    )[0];
+    return found && Boolean(found.playing);
   }
 
   /** The titles of the plays that the server counted, in their order. */

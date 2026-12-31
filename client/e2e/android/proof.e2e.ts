@@ -21,10 +21,12 @@ import {
   framesDrawn,
   grantLocalNetwork,
   mediaSession,
+  notification,
   Page,
   PACKAGE,
   rendererPids,
   shell,
+  swipeAway,
   until,
 } from './device';
 import { examine } from './mp4';
@@ -37,6 +39,7 @@ let ids: Record<string, string>;
 /** Eleven changes of track, five minutes. */
 const TWELVE = Array.from({ length: 12 }, (_, i) => `Queue ${i + 1}`);
 const QUEUE = TWELVE.slice(0, 6);
+const CALLER = '5551234';
 const sdk = Number(shell('getprop ro.build.version.sdk'));
 
 interface Logged {
@@ -453,13 +456,20 @@ describe('Android app', () => {
     shell('dumpsys deviceidle unforce');
     shell('dumpsys battery reset');
     server.slowDown(false);
+    adb('emu', 'gsm', 'cancel', CALLER);
     server.proxy.losing = false;
     server.proxy.outageAtIndex = 0;
     continueRenderer();
     screenOn();
     if (!appPid()) shell(`am start -n ${PACKAGE}/.MainActivity`);
     await attach();
-    if (await signedIn()) await bitrate('original');
+    if (await signedIn()) {
+      await bitrate('original');
+      // A case that controlled the speakers hands playback back.
+      await page.evaluate(
+        'Promise.resolve(anthologyProof.player().outputZone && anthologyProof.player().selectOutput(null)).then(() => true)',
+      );
+    }
   });
 
   afterAll(async () => {
@@ -727,6 +737,111 @@ describe('Android app', () => {
     expect(loads).toHaveLength(1);
     expect(loads[0]!.at).toBeGreaterThan(killedAt);
     askedSince(since);
+  });
+
+  // @scenario client-apps > Playback in the background > Lock screen
+  it('shows title, artist, cover and the controls on the lock screen', async () => {
+    await quiet();
+    await play(QUEUE);
+    await playsFrom(2);
+    screenOff();
+    await sleep(2_000);
+    shell('input keyevent KEYCODE_WAKEUP');
+    // The lock screen is up: not dismissed.
+    expect(shell('dumpsys window')).toMatch(/mDreamingLockscreen=true|KeyguardShowing=true/i);
+
+    expect(mediaSession()).toMatchObject({ state: 'PLAYING', title: 'Queue 1' });
+    expect(shell('dumpsys media_session')).toContain('description=Queue 1, Proof');
+    await until('the cover is shown', () => notification().cover || undefined);
+    const shown = notification();
+    expect(shown.visibility).toBe('PUBLIC');
+    expect(shown.actions.join()).toMatch(/previous.*pause.*next/i);
+    screenOn();
+  });
+
+  // @scenario client-apps > Playback in the background > Call
+  it('pauses for a call and goes on after it', async () => {
+    await quiet();
+    await play(['Long FLAC']);
+    await playsFrom(3);
+    adb('emu', 'gsm', 'call', CALLER);
+    await until('the music pauses', () => mediaSession().state !== 'PLAYING' || undefined, 20_000);
+    await sleep(2_000);
+    const during = (await player()).position;
+    await sleep(5_000);
+    expect((await player()).position).toBeCloseTo(during, 0);
+    // The wish stays: it is not the user who paused.
+    expect((await player()).wanted).toBe(true);
+
+    adb('emu', 'gsm', 'cancel', CALLER);
+    await shows('PLAYING', 'Long FLAC', 20_000);
+    await playsFrom(during + 3);
+  });
+
+  // @scenario client-apps > Playback in the background > Headphones unplugged
+  it('pauses when the headphones go, and stays paused', async () => {
+    await quiet();
+    await play(['Long FLAC']);
+    await playsFrom(3);
+    // What the system sends when headphones are unplugged or disconnected; only root may.
+    shell('am broadcast -a android.media.AUDIO_BECOMING_NOISY');
+    await shows('PAUSED', 'Long FLAC');
+    const paused = (await player()).position;
+    await sleep(8_000);
+    expect(mediaSession().state).toBe('PAUSED');
+    expect((await player()).position).toBeCloseTo(paused, 0);
+    expect((await player()).wanted).toBe(false);
+  });
+
+  // @scenario client-apps > Playback in the background > App swiped away
+  it('stops when the app is swiped away, and offers to go on where it was', async () => {
+    await quiet();
+    await play(['Long FLAC']);
+    await playsFrom(12);
+    page.close();
+    swipeAway();
+    await silent(10_000);
+    expect(notification().actions).toEqual([]);
+    await until('the server knows', () => !server.playing() || undefined, 10_000);
+    await sleep(5_000);
+    expect(mediaSession().state).not.toBe('PLAYING');
+
+    shell(`am start -n ${PACKAGE}/.MainActivity`);
+    await attach();
+    if (!(await signedIn())) await signIn();
+    await until('the queue is shown', async () =>
+      (await page.evaluate<string | null>('anthologyProof.player().current?.title ?? null')) ===
+      'Long FLAC'
+        ? true
+        : undefined,
+    );
+    const shown = await page.evaluate<{ playing: boolean; position: number }>(
+      '({ playing: anthologyProof.player().playing, position: anthologyProof.player().positionMs / 1000 })',
+    );
+    expect(shown.playing).toBe(false);
+    expect(shown.position).toBeGreaterThan(10);
+    await store('play()');
+    await playsFrom(shown.position + 2);
+  });
+
+  // @scenario client-apps > Playback in the background > Zone controlled from the phone
+  it('plays nothing itself while it controls a zone, which plays on', async () => {
+    await quiet();
+    await play(QUEUE);
+    await playsFrom(2);
+    await page.click('[data-testid="output-picker"]');
+    await page.click('[data-testid="output-zone-Wohnzimmer"]');
+
+    await until('the zone plays', () => server.zonePlaying() || undefined);
+    await silent(10_000);
+    await until('no notification', () => notification().actions.length === 0 || undefined, 10_000);
+    shell('input keyevent KEYCODE_HOME');
+    await sleep(10_000);
+    expect(['PLAYING', 'BUFFERING']).not.toContain(mediaSession().state);
+    expect(server.zonePlaying()).toBe(true);
+    shell(`am start -n ${PACKAGE}/.MainActivity`);
+    await attach();
+    await store('pause()');
   });
 
   // Last: the app is signed out afterwards.
