@@ -1,6 +1,6 @@
 # Die Desktop-App
 
-Anthology gibt es auch als App für Linux, Windows und macOS. Sie hat dieselbe Oberfläche wie im Browser und verbindet sich mit deinem eigenen Server. Die Musik läuft weiter, wenn du ihr Fenster schließt, und über ein Symbol im Infobereich (Tray) steuerst du sie. Außerdem kannst du [offline hören](./offline).
+Anthology gibt es auch als App für Linux, Windows und macOS. Sie hat dieselbe Oberfläche wie im Browser und verbindet sich mit deinem eigenen Server. Die Musik läuft weiter, wenn du ihr Fenster schließt, und über ein Symbol im Infobereich (Tray) steuerst du sie. Außerdem kannst du [offline hören](./offline). Für Smartphones und Tablets gibt es die [Android-App](./android-app).
 
 ::: info
 Noch bietet keine Version die App an: Ihre Pakete kommen mit der nächsten Version. Bis dahin gibt es nichts herunterzuladen.
@@ -14,7 +14,7 @@ Am einfachsten geht es über deinen eigenen Server: Öffne Anthology im Browser 
 
 <Screenshot name="apps" alt="Der Bereich Apps in den Einstellungen mit dem Paket für diesen Computer an erster Stelle" />
 
-- Das Paket für deinen Computer steht oben, in genau der Version deines Servers. Unter Linux wählst du zuerst deine Distribution. Wird dein System nicht erkannt, stehen alle Pakete gleichrangig da. Für Android gibt es noch keine App und für iPhone und iPad keine: Nutze Anthology dort im Browser.
+- Das Paket für deinen Computer steht oben, in genau der Version deines Servers. Unter Linux wählst du zuerst deine Distribution. Wird dein System nicht erkannt, stehen alle Pakete gleichrangig da. Auch das Paket **Android** steht in der Liste; es ist für [Smartphones und Tablets](./android-app). Für iPhone und iPad gibt es keine App: Nutze Anthology dort im Browser.
 - Der Server holt ein Paket erst, wenn jemand danach fragt: Wähle **Vom Server holen**, warte, bis der Fortschritt fertig ist, und wähle dann **Herunterladen**.
 - Der Server prüft jede Datei gegen die vom Anthology-Projekt signierte Liste, bevor er sie anbietet. Prüfsummen musst du also nicht selbst vergleichen.
 - Spricht der Server nur HTTP, warnt dein Browser vielleicht vor dem Download oder hält ihn zurück. Behalte die Datei nur, wenn es dein eigener Server in deinem eigenen Netz ist.

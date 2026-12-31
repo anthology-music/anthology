@@ -208,15 +208,51 @@ manual's page "The desktop app" describes what the user sees.
 
 ### A7 Android app
 
+On a real phone, with the `.apk` the release workflow signed for the release commit or a
+candidate, and a server of the same version. Name the Android version and the manufacturer in the
+result. The manual's page "The Android app" describes what the user sees; note where the system's
+wording differs from it.
+
 1. **Old web view:** on a phone or emulator whose "Android System WebView" is older than version
    115 (an Android image without updates), start the app. It shows a page that names the web view
    and what to update, in German on a German system. Update the web view and open the app again.
 
    Only by hand: client-apps > Android app > Web view too old – the web view of an emulator image cannot be made older by a test
 
-2. **Real call:** on a phone, play music and have someone call. Answer, talk, hang up: the music
-   pauses and goes on. The emulator proof lets the system's clock take the audio focus as a call
-   does, because the emulator on GitHub has no radio that could ring.
+2. **Install:** in the phone's browser open **Settings › Apps** of the server, download the `.apk`
+   and open it. Allow the browser to install apps when the system asks, and note the warnings it
+   shows. The app starts and is found in the launcher with its icon.
+3. **Connect from the browser:** with the app installed, choose "Connect app" in the browser of
+   the same phone, once with the app closed and once running. The app opens, shows the server's
+   full address and asks; "Cancel" contacts nothing, confirming signs you in. Without the app,
+   note what the browser does and that the text below the button still helps.
+
+   Only by hand: client-apps > Connecting the app from the browser > App on the same phone – that a browser hands the link to Anthology and to no other app is up to the browser and Android; no test runs a browser beside the app
+
+4. **Local network** (Android 17 or newer): with the server at home, the app explains the
+   permission, the system asks, and it connects. Refuse it once and follow "Open settings".
+5. **Hours with the screen off:** start a long album or playlist, lock the phone and leave it for
+   several hours, on battery and with the system's battery saving as it comes. Every track
+   plays, the server's history holds the plays. Note whether the manufacturer's battery rules end
+   the app, and whether the setting the manual names helps.
+6. **Lock screen and headphones:** title, artist and cover show on the lock screen; pause, next and
+   previous work there and with the buttons of wired and Bluetooth headphones. Unplugging or
+   disconnecting pauses the music, and it does not go on over the loudspeaker.
+7. **Real call:** play music and have someone call. Answer, talk, hang up: the music pauses and
+   goes on. The emulator proof lets the system's clock take the audio focus as a call does,
+   because the emulator on GitHub has no radio that could ring.
+8. **Swiping away:** remove the app from the recent apps while music plays: the music and the
+   notification end; the next start shows the queue paused and goes on with "play".
+9. **From Wi-Fi to mobile data:** on a phone with a mobile plan and a server it reaches from
+   outside, play an album at home and leave the house, or switch Wi-Fi off, with the screen off.
+   The music goes on over mobile data without the user doing anything, and the following tracks
+   play.
+
+   Only by hand: playback > Playback on this device > From Wi-Fi to mobile data – the emulator on GitHub has no mobile network
+
+10. **Update:** with an installed app that is older than the server (two candidates), agree to the
+    update, allow the app to install apps, and answer the system's question; also decline once. The
+    new version is installed, you stay signed in, and **Settings › About Anthology** shows it.
 
 ## After the release
 

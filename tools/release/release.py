@@ -1,20 +1,22 @@
 """Release helpers (change first-release; docs/releasing.md). Standard library only.
 
 - ``check <tag>``: the tag (``v0.1.0``) must equal the version of the server, the client, the API
-  types, the workspace and the desktop app (``Cargo.toml``, ``Cargo.lock``), and the desktop app
-  must be able to trust the release (change app-delivery): server and app carry the same public
-  key, the updater is not weakened and no release package has the feature ``proof``; exits 1
+  types, the workspace, the desktop app (``Cargo.toml``, ``Cargo.lock``) and the Android project,
+  and the apps must be able to trust the release (change app-delivery): server and desktop app
+  carry the same public key, the updater is not weakened, no release package is built for the
+  proof (the Cargo feature, the Gradle property and ``--proof``), Android can number the version
+  and the fingerprint of the Android certificate is there (change android-app); exits 1
   otherwise.
 - ``notes <version>``: the release notes, i.e. the version's section of ``CHANGELOG.md`` and, for a
   pre-release, the notice.
 - ``prerelease <version>``: prints ``true`` or ``false`` (below 1.0.0 or with a suffix).
-- ``collect <version> <folder> <desktop>``: the packages of the desktop app found below
-  ``desktop`` (built by the workflow ``desktop``) into ``folder`` under their release names, as
-  ``sign.py`` expects them.
-- ``package <version> <folder> <desktop> <signed>``: everything the release page offers, into
-  ``folder``: the installation packages for Compose and Quadlet with the image tags pinned to the
-  version, the packages of the desktop app, the signed list of them (``packages.json`` and its
-  signature, taken from ``signed``) and ``SHA256SUMS`` of all of them.
+- ``collect <version> <folder> <desktop> <android>``: the packages of the apps found below
+  ``desktop`` (built by the workflow ``desktop``) and ``android`` (the ``.apk`` that ``apk.py``
+  signed) into ``folder`` under their release names, as ``sign.py`` expects them.
+- ``package <version> <folder> <desktop> <android> <signed>``: everything the release page
+  offers, into ``folder``: the installation packages for Compose and Quadlet with the image tags
+  pinned to the version, the packages of the apps, the signed list of them (``packages.json`` and
+  its signature, taken from ``signed``) and ``SHA256SUMS`` of all of them.
 """
 
 import ast
@@ -42,17 +44,22 @@ VERSION_FILES = {
         for package in tomllib.loads(text)["package"]
         if package["name"] == "anthology"
     ),
+    "client/src-capacitor/package.json": lambda text: json.loads(text)["version"],
+    "client/src-capacitor/package-lock.json": lambda text: json.loads(text)["version"],
 }
+ANDROID_PACKAGE = "io.github.anthology_music.anthology"
+# The artifact of android.yml that the job `sign` signs; its job builds what users get.
+ANDROID_ARTIFACT = "android-unsigned-apk"
 
 
 @dataclass(frozen=True)
 class Package:
-    """One package of the desktop app."""
+    """One package of an app."""
 
     id: str
     # "install" (a user gets the app with it), "update" (the app replaces itself with it).
     purposes: tuple[str, ...]
-    # How the workflow ``desktop`` names it, and what the release page calls it.
+    # How the files the release takes it from are named, and what the release page calls it.
     built: str
     release: str
 
@@ -76,6 +83,7 @@ PACKAGES = (
         "*.app.tar.gz",
         "anthology-desktop-{version}-macos-universal.app.tar.gz",
     ),
+    Package("android-apk", ("install", "update"), "*.apk", "anthology-android-{version}.apk"),
 )
 # The signed list of the packages (spec: client-apps, Signed packages).
 PACKAGE_LIST = "packages.json"
@@ -128,15 +136,19 @@ def public_key(value: str) -> tuple[bytes, bytes]:
     return data[2:10], data[10:]
 
 
-def release_key(root: Path = ROOT) -> str:
-    """``RELEASE_KEY`` of the server, read without running its code."""
-    path = root / "server/anthology/client_apps/release_key.py"
+def constant(path: Path, name: str) -> str:
+    """The string ``name`` that a module annotates, read without running its code."""
     for node in ast.parse(path.read_text(encoding="utf-8")).body:
-        if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", None) == "RELEASE_KEY":
+        if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", None) == name:
             value = ast.literal_eval(node.value)
             if isinstance(value, str):
                 return value
-    raise ValueError(f"{path} has no RELEASE_KEY")
+    raise ValueError(f"{path} has no {name}")
+
+
+def release_key(root: Path = ROOT) -> str:
+    """``RELEASE_KEY`` of the server, read without running its code."""
+    return constant(root / "server/anthology/client_apps/release_key.py", "RELEASE_KEY")
 
 
 # What the updater of the app may be configured with; any other switch that is set is refused,
@@ -150,6 +162,15 @@ PROOF_FEATURE = re.compile(
     r"""(?:"[^"\n]*\bproof\b|'[^'\n]*\bproof\b|[\w,/-]*(?<![\w-])proof(?![\w.-]))"""
     r'|"features"\s*:\s*\[[^\]]*"proof"',
     re.IGNORECASE,
+)
+# A proof build of the Android app: the Gradle property in any spelling, the interface built with
+# `--proof`, and the script of the checks, which does both.
+ANDROID_PROOF = re.compile(
+    r"""-P[ ]*["']?proof(?![\w-])"""
+    r"""|--project-prop[ =]+["']?proof(?![\w-])"""
+    r"""|ORG_GRADLE_PROJECT_proof|org\.gradle\.project\.proof|ANTHOLOGY_PROOF"""
+    r"""|(?<![\w-])--proof(?![\w-])"""
+    r"""|android-check/linux\.sh"""
 )
 
 
@@ -190,6 +211,52 @@ def check_updater(root: Path = ROOT) -> list[str]:
     return problems + check_release_builds(root)
 
 
+def version_code(version: str) -> int:
+    """``versionCode`` of a version, as ``app/build.gradle`` computes it; raises ``ValueError``.
+
+    major·10⁶ + minor·10⁴ + patch·100 + n, n = 99 for a release and 1 to 98 for rc.1 to rc.98:
+    Android only installs a higher number over a lower one."""
+    match = re.fullmatch(r"([0-9]+)\.([0-9]+)\.([0-9]+)(?:-rc\.([1-9][0-9]?))?", version)
+    if match is None:
+        raise ValueError(f"{version} is no version of the app (1.2.3 or 1.2.3-rc.1)")
+    major, minor, patch = (int(part) for part in match.group(1, 2, 3))
+    candidate = int(match.group(4) or 99)
+    if minor > 98 or patch > 98 or (match.group(4) and candidate > 98):
+        raise ValueError(f"{version} has a part above 98")
+    return major * 1_000_000 + minor * 10_000 + patch * 100 + candidate
+
+
+def certificate_fingerprint(value: str) -> str:
+    """The SHA-256 of a certificate as 64 lower-case hex digits, from ``keytool``'s form with
+    colons or without them; raises ``ValueError``."""
+    if not value:
+        raise ValueError("empty (docs/releasing.md, The Android key)")
+    if re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}", value):
+        value = value.replace(":", "")
+    if not re.fullmatch(r"[0-9A-Fa-f]{64}", value):
+        raise ValueError("not the SHA-256 fingerprint of a certificate")
+    return value.lower()
+
+
+def android_certificate(root: Path = ROOT) -> str:
+    """``ANDROID_CERTIFICATE`` of ``android_key.py``, read without running its code."""
+    return constant(root / "tools/release/android_key.py", "ANDROID_CERTIFICATE")
+
+
+def check_android(version: str, root: Path = ROOT) -> list[str]:
+    """Why the Android app of this tree could not be released as ``version``."""
+    problems = []
+    try:
+        version_code(version)
+    except ValueError as error:
+        problems.append(f"Android: {error}")
+    try:
+        certificate_fingerprint(android_certificate(root))
+    except ValueError as error:
+        problems.append(f"android_key.py: the certificate's fingerprint is {error}")
+    return problems
+
+
 def jobs(workflow: str) -> dict[str, str]:
     """The text of every job of a workflow, without its comments."""
     text = "".join(
@@ -200,8 +267,8 @@ def jobs(workflow: str) -> dict[str, str]:
 
 
 def check_release_builds(root: Path = ROOT) -> list[str]:
-    """No job whose packages a release takes may build with the feature ``proof``, and nor may
-    the script that builds the Linux packages."""
+    """No job whose packages a release takes may build for the proof, and nor may the script
+    that builds the Linux packages."""
     workflow = (root / ".github/workflows/desktop.yml").read_text(encoding="utf-8")
     scripts = {
         f"desktop.yml, job {name}": text
@@ -214,7 +281,29 @@ def check_release_builds(root: Path = ROOT) -> list[str]:
         f"{where} builds release packages with the feature proof"
         for where, text in scripts.items()
         if PROOF_FEATURE.search(text.replace("\\\n", " "))
+    ] + check_android_builds(root)
+
+
+def check_android_builds(root: Path = ROOT) -> list[str]:
+    """The same for the ``.apk``: the job of ``android.yml`` whose artifact is signed, and the
+    Gradle properties of the project."""
+    workflow = (root / ".github/workflows/android.yml").read_text(encoding="utf-8")
+    building = {
+        name: text
+        for name, text in jobs(workflow).items()
+        if re.search(rf"^ +name: {ANDROID_ARTIFACT}$", text, re.M)
+    }
+    if not building:
+        return [f"android.yml has no job with the artifact {ANDROID_ARTIFACT}"]
+    problems = [
+        f"android.yml, job {name} builds the release .apk for the proof"
+        for name, text in building.items()
+        if ANDROID_PROOF.search(text.replace("\\\n", " "))
     ]
+    properties = root / "client/src-capacitor/android/gradle.properties"
+    if re.search(r"(?m)^\s*proof\b", properties.read_text(encoding="utf-8")):
+        problems.append("gradle.properties sets the Gradle property proof")
+    return problems
 
 
 def check(tag: str, root: Path = ROOT) -> list[str]:
@@ -222,11 +311,15 @@ def check(tag: str, root: Path = ROOT) -> list[str]:
     if not re.fullmatch(r"v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?", tag):
         return [f"{tag} is not a version tag (v1.2.3 or v1.2.3-rc.1)"]
     wanted = tag[1:]
-    return [
-        f"{name} says {version}, the tag {tag}"
-        for name, version in versions(root).items()
-        if version != wanted
-    ] + check_updater(root)
+    return (
+        [
+            f"{name} says {version}, the tag {tag}"
+            for name, version in versions(root).items()
+            if version != wanted
+        ]
+        + check_updater(root)
+        + check_android(wanted, root)
+    )
 
 
 def prerelease(version: str) -> bool:
@@ -276,14 +369,18 @@ def package(version: str, folder: Path, root: Path = ROOT) -> list[Path]:
     return built
 
 
-def desktop_packages(version: str, source: Path, folder: Path) -> list[Path]:
-    """Copy the one package of each kind below ``source`` to ``folder``; a missing one, a second
-    one or one of another version stops the release."""
+def app_packages(version: str, desktop: Path, android: Path, folder: Path) -> list[Path]:
+    """Copy the one package of each kind to ``folder``: the ``.apk`` from below ``android``, the
+    others from below ``desktop``. A missing one, a second one, one of another version or an
+    unsigned ``.apk`` stops the release."""
     version = version.removeprefix("v")
     folder.mkdir(parents=True, exist_ok=True)
     copied = []
     for package in PACKAGES:
+        source = android if package.id == "android-apk" else desktop
         found = sorted(source.rglob(package.built))
+        if any("unsigned" in path.name for path in found):
+            raise SystemExit(f"an unsigned package is never released: {found[0].name}")
         if len(found) != 1 or version not in found[0].name:
             names = ", ".join(path.name for path in found) or "none"
             raise SystemExit(
@@ -348,11 +445,11 @@ def checksums(files: list[Path], folder: Path) -> Path:
 
 
 def assets(
-    version: str, folder: Path, desktop: Path, signed: Path, root: Path = ROOT
+    version: str, folder: Path, desktop: Path, android: Path, signed: Path, root: Path = ROOT
 ) -> list[Path]:
     """Every file the release page offers."""
     files = package(version, folder, root)
-    files += desktop_packages(version, desktop, folder)
+    files += app_packages(version, desktop, android, folder)
     files += signed_list(version.removeprefix("v"), signed, folder)
     return [*files, checksums(files, folder)]
 
@@ -370,12 +467,13 @@ def main(argv: list[str]) -> int:
         case ["prerelease", version]:
             print("true" if prerelease(version) else "false")
             return 0
-        case ["collect", version, folder, desktop]:
-            for file in desktop_packages(version, Path(desktop), Path(folder)):
+        case ["collect", version, folder, desktop, android]:
+            for file in app_packages(version, Path(desktop), Path(android), Path(folder)):
                 print(file)
             return 0
-        case ["package", version, folder, desktop, signed]:
-            for file in assets(version, Path(folder), Path(desktop), Path(signed)):
+        case ["package", version, folder, desktop, android, signed]:
+            paths = (Path(folder), Path(desktop), Path(android), Path(signed))
+            for file in assets(version, *paths):
                 print(file)
             return 0
     print(__doc__, file=sys.stderr)

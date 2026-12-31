@@ -3,7 +3,12 @@
 import pytest
 
 from anthology_traceability.check import read_state
-from anthology_traceability.references import read_checklist, read_python, read_typescript
+from anthology_traceability.references import (
+    read_checklist,
+    read_kotlin,
+    read_python,
+    read_typescript,
+)
 from anthology_traceability.specs import parse_spec
 from conftest import spec
 
@@ -339,3 +344,104 @@ def test_tests_of_tools_are_not_read(repository):
     repository.python("demo > Login > Unknown", path="tools/fake/tests/test_fake.py")
     repository.gaps(KEY)
     assert repository.problems() == []
+
+
+# Kotlin
+
+
+def kotlin(source: str):
+    return read_kotlin(source, "client/src-capacitor/android/app/src/test/java/XTest.kt", "client")
+
+
+def test_comments_above_jvm_tests():
+    found = kotlin(
+        "class XTest {\n"
+        "    // @scenario a > b > one\n"
+        "    // @scenario a > b > two\n"
+        "    @Test\n"
+        "    fun `does both`() {\n"
+        "    }\n"
+        "\n"
+        "    // @scenario a > b > three\n"
+        "    @Test(expected = IllegalStateException::class)\n"
+        "    fun throws() = Unit\n"
+        "\n"
+        '    @Suppress("unused")\n'
+        "    // @scenario a > b > four\n"
+        "    @org.junit.Test // slow\n"
+        "    internal fun last() {}\n"
+        "\n"
+        "    // @scenario a > b > five\n"
+        "    @Test fun `on one line`() {}\n"
+        "}\n"
+    )
+    assert keys(found) == [f"a > b > {n}" for n in ("one", "two", "three", "four", "five")]
+    assert found[0][0].test == "does both"
+    assert not found[1]
+
+
+@pytest.mark.parametrize(
+    "following",
+    [
+        "private val x = 1\n",
+        "class XTest {\n",
+        "fun helper() {}\n",
+        "@Before\nfun setUp() {}\n",
+        "\n@Test\nfun x() {}\n",
+        "/* @Test fun x() {} */\n",
+        "// @Test\n@Test\nfun x() {}\n",
+        "@Test\n\nfun x() {}\n",
+        "",
+    ],
+)
+def test_a_comment_that_is_not_followed_by_a_jvm_test(following):
+    found = kotlin(f"// @scenario a > b > c\n{following}")
+    assert not found[0]
+    assert messages(found) == ["@scenario comment is not followed by a test"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "// @scenario a > b > c\n@Ignore\n@Test\nfun x() {}\n",
+        '// @scenario a > b > c\n@Test\n@Ignore("later (flaky)")\nfun x() {}\n',
+        "@org.junit.Ignore\n// @scenario a > b > c\n@Test\nfun x() {}\n",
+        "// @scenario a > b > c\n@Test @Ignore fun x() {}\n",
+    ],
+)
+def test_references_on_ignored_jvm_tests(body):
+    found = kotlin(body)
+    assert not found[0]
+    assert messages(found) == ["@scenario on a test that never runs (@Ignore)"]
+
+
+def test_an_ignored_class_in_a_file_with_references():
+    found = kotlin("@Ignore\nclass XTest {\n// @scenario a > b > c\n@Test\nfun x() {}\n}\n")
+    assert messages(found) == ["ignored class in a file with @scenario references"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["/* @scenario a > b > c */", "val x = 1 // @scenario a > b > c", "//@scenario a > b > c"],
+)
+def test_a_reference_written_otherwise_in_kotlin(line):
+    found = kotlin(f"{line}\n")
+    assert not found[0]
+    assert messages(found) == ['write a reference on a line of its own as "// @scenario …"']
+
+
+def test_a_raw_string_is_no_comment():
+    found = kotlin('val x = """\n// @scenario a > b > c\n"""\n')
+    assert found == ([], [])
+
+
+def test_jvm_tests_are_read_from_the_app_s_test_folder(repository):
+    repository.spec(spec(("Login", {"Ok": "x"})))
+    repository.write(
+        "client/src-capacitor/android/app/src/test/java/a/XTest.kt",
+        "// @scenario demo > Login > Ok\n@Test\nfun x() {}\n// @scenario demo > Login > Nope\n"
+        "@Test\nfun y() {}\n",
+    )
+    repository.gaps()
+    problems = repository.problems()
+    assert len(problems) == 1 and "unknown scenario: demo > Login > Nope" in problems[0]

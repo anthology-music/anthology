@@ -155,18 +155,23 @@ _Last updated: 2026-12-31_
 - **Offline content in the desktop app** (change `offline-sync`, ADR 0027): server, native file
   store and interface, archived. The client feature is `client/src/features/offline/`; the player
   talks to it through `features/playback/offlineSupport.ts`. Its check by hand is step 13 of A6.
-- **Android app** (change `android-app`, ADR 0028), in three pull requests: 1 the proof of the
-  playback in the background (Capacitor project, Media3 player that follows the queue itself,
-  `tools/android-check`, workflow `android`), 2 the app, 3 its delivery. Archive the change with
-  the third. Agreed with the maintainer: distribution through the own server and GitHub first,
-  Google Play later; swiping the app away stops the music; it goes on by itself after up to ten
-  minutes without a network; no volume slider on the phone; offline content on Android is a change
-  of its own (`android-offline`). **The maintainer still has to decide** on registering as a
-  developer with Google and the final package name (`io.github.anthology_music.anthology` for
-  now), both before the first release with the app. Agreed for narrow windows, also in the browser:
-  navigation at the bottom, the actions for selected tracks in its place while editing
-  (`components/PhoneActions.vue`); a player bar of one row with a large player view comes later as
-  a project of its own.
+- **Android app** (change `android-app`, archived; ADR 0028): a Capacitor project with Kotlin
+  plugins and a Media3 player that follows the queue itself, checked in an emulator
+  (`tools/android-check`, workflow `android`); signed `.apk` with every release
+  (`tools/release/apk.py`), page "Apps" and an update from the user's server. Agreed with the
+  maintainer: distribution through the own server and GitHub first, Google Play later; swiping the
+  app away stops the music; it goes on by itself after up to ten minutes without a network; no
+  volume slider on the phone; offline content on Android is a change of its own (`android-offline`).
+  Agreed for narrow windows, also in the browser: navigation at the bottom, the actions for selected
+  tracks in its place while editing (`components/PhoneActions.vue`); a player bar of one row with a
+  large player view comes later as a project of its own.
+  **What the maintainer still has to do** (`docs/releasing.md`): create the Android key and back it
+  up, put it and its password into the environment `release`, and give the fingerprint to
+  `tools/release`; until then every tag stops, as it does without the release key. Also to decide,
+  both before the first release with the app: registering as a developer with Google (needed for
+  installations from 2027 on) and the final package name (`io.github.anthology_music.anthology` for
+  now; it also stands in `features/client-apps/connect.ts`). Its check by hand on a real phone is in
+  `docs/acceptance/checklist.md`, A7.
 - **Implemented and archived:** `interrupted-sign-in-renewal`: a replaced refresh token
   is accepted again until its replacement, or the access token issued with it (claim `rn`), was
   used; clients store a renewed sign-in before using it. Decided with the maintainer: this rule

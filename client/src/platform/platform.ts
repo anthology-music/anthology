@@ -121,21 +121,29 @@ export interface AppLink {
 
 /**
  * Updating an installed app from its server. Failures reject with `{ code }`, one of
- * `not_installable`, `update_failed`, `update_refused` and `unavailable`.
+ * `not_installable`, `update_failed`, `update_refused` and `unavailable`; `install` also with
+ * `cancelled` if the user declines the system's question, which is no failure.
  */
 export interface AppUpdate {
   state(): Promise<{
     /** The ID of the package that replaces this app. */
     package: string | null;
-    blocked: 'linux' | 'insecure' | 'not_installed' | null;
+    /** `permission`: the system does not let the app install, until the user allows it. */
+    blocked: 'linux' | 'insecure' | 'not_installed' | 'permission' | null;
   }>;
   /** Download and verify the server's version; null if there is nothing newer. */
   download(
     token: string,
     progress: (received: number, total: number | null) => void,
   ): Promise<{ version: string } | null>;
-  /** Ends the app and starts the new version. */
+  /** Installs the download, which ends the app; desktop apps start the new version. */
   install(): Promise<void>;
+  /** Open the system's setting that allows the app to install; only where `permission` can
+   * block. */
+  readonly allowInstalls?: () => Promise<void>;
+  /** The system asks the user before it installs (Android): the app neither announces anything
+   * nor stops the music before. */
+  readonly systemAsks?: boolean;
   /** The system asks for access to the stored sign-in after an update (macOS). */
   readonly asksForSignIn: boolean;
 }

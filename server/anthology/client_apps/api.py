@@ -164,7 +164,7 @@ async def media_download_app(request: Request, _grant: MediaAccess, package: str
     return FileResponse(
         offer.path,
         filename=offer.entry.name,
-        media_type="application/octet-stream",
+        media_type=packages.media_type(package),
         headers={"Cache-Control": "private, no-store"},
     )
 

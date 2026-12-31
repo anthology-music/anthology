@@ -20,6 +20,7 @@ class MainActivity : BridgeActivity() {
         registerPlugin(SavePlugin::class.java)
         registerPlugin(BackPlugin::class.java)
         registerPlugin(NavigationPlugin::class.java)
+        registerPlugin(UpdatePlugin::class.java)
         // Not after a recreation, which carries the same intent again.
         if (savedInstanceState == null) LinkPlugin.receive(intent)
         // The system may end the web view's process to free memory. The player keeps playing;

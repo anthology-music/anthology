@@ -145,7 +145,7 @@ Anthology identifies music with MusicBrainz (at most one request per second, cac
 
 ## The apps
 
-The server offers signed-in users the packages of the desktop app in its own version and can update installed apps (spec `client-apps`, ADR 0026). This works for releases only: images tagged `edge` have no packages. Every file is checked against a list signed with the project's key before it is offered.
+The server offers signed-in users the packages of the desktop app and of the Android app in its own version and can update installed apps (spec `client-apps`, ADR 0026). This works for releases only: images tagged `edge` have no packages. Every file is checked against a list signed with the project's key before it is offered.
 
 **Fetching (default).** When a user asks for a package, the server downloads it from the project's release on GitHub over HTTPS and keeps it in the cache volume. The request reveals the requested version and nothing else. Set `ANTHOLOGY_APPS_DOWNLOAD=false` to switch this off. A proxy is taken from `HTTPS_PROXY`.
 

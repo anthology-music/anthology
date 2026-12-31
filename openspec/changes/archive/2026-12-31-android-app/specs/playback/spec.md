@@ -30,7 +30,7 @@ The Android app's player SHALL follow the queue of its device with an access of 
 ## MODIFIED Requirements
 
 ### Requirement: Playback on this device
-The client SHALL play tracks on the device it runs on, fetching the audio over HTTP with range requests from signed URLs (see sync-protocol, Signed media URLs). An app that has stored exactly the file it would receive SHALL play it from the device instead (see offline). The device SHALL receive the original or a transcode as the transcoding spec decides for its bitrate setting and its playable formats. An address that has expired SHALL be renewed without the user noticing. A lost network SHALL NOT mark a track as missing: the client SHALL keep entry and position. The Android app SHALL go on by itself when the network returns within ten minutes.
+The client SHALL play tracks on its device over HTTP with range requests from signed URLs (see sync-protocol), as the original or a transcode (see transcoding). An app that has stored exactly the file it would receive SHALL play that instead (see offline). An expired address SHALL be renewed without the user noticing. A lost network SHALL NOT mark a track as missing: entry and position SHALL be kept, and the Android app SHALL go on by itself when the network returns within ten minutes.
 
 #### Scenario: Playing an album in the browser
 - **WHEN** a user presses "Play" on an album in the browser
@@ -92,7 +92,7 @@ The client SHALL show the current track with title, artist and album, previous, 
 - **THEN** the track starts again from the beginning
 
 ### Requirement: Play queue
-The system SHALL keep one play queue per user and device on the server with its entries in order, the current entry, the position within it and whether it plays; the queue SHALL be available as a subscription that follows every change, and SHALL hold at most 10,000 entries. A skip or a report that names the entry it starts from SHALL change nothing if that entry is no longer the current one. Only an app that plays without a connection SHALL keep a queue of its own, which replaces the one on the server when the connection returns (see offline).
+The system SHALL keep one play queue per user and device on the server: at most 10,000 entries in order, the current one, the position in it and whether it plays, available as a subscription that follows every change. A skip or report that names an entry which is no longer the current one SHALL change nothing. Only an app that plays without a connection SHALL keep a queue of its own, which replaces the server's when the connection returns (see offline).
 
 #### Scenario: Queue follows changes
 - **WHEN** the user adds a track to the queue

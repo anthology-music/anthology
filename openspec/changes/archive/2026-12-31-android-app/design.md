@@ -191,7 +191,7 @@ Device type `mobile`, name from the system's model name.
 - **Inspected** are the certificate's fingerprint (a constant in `tools/release`), package name, `versionName`, `versionCode`, that it is not debuggable and carries no marker of the proof build. `check_release_builds` learns the Gradle property as well.
 - `sign` hands the signed `.apk` on; `release` takes that one and never the unsigned file. `sign`, `publish` and `release` all need the result of `android`.
 - The server sends it as `application/vnd.android.package-archive`, or some browsers save a file that nobody can open.
-- Until the maintainer has created key, secrets and fingerprint, no version can be released. Pull request 3 is merged only after that.
+- Until the maintainer has created key, secrets and fingerprint, no version can be released: the check of the version stops every tag. Pull request 3 can be merged before that.
 - Proofs and pull requests use a key made on the spot.
 - **Developer verification:** `docs/releasing.md` describes the registration of package name and fingerprint. It needs the maintainer's identity and is no condition for the first release, but for installations from 2027 on.
 
@@ -204,7 +204,8 @@ Device type `mobile`, name from the system's model name.
 - The app needs the user's permission to install apps ("unknown apps"); if it is missing, the app explains it and opens the setting. The first installation from the browser needs the same for the browser; the manual shows both.
 - Android ends the app for the installation, but only after the user has agreed to the system's question. The position is stored before the question, and the music stops only with the installation. If the user declines there, the update ends with the code `cancelled`, which is no failure.
 - `update_state.blocked` gets the value `permission`. It does not hide the update: `UpdateControls` keeps its button, which explains the permission and opens the setting. The state is asked again when the app returns to the foreground.
-- The user opens the new version, from the system's "Open" or as always.
+- Newer systems open the new version by themselves (seen on Android 17); otherwise the user opens it, from the system's "Open" or as always.
+- Leaving the app while the system asks removes its question without an answer: the update then ends as `cancelled`.
 
 ### 10. The page "Apps"
 

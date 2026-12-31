@@ -16,15 +16,12 @@ function systemOf(agent: string): System | '' {
             : '';
 }
 
-/**
- * The system the packages of the apps are chosen for; null if it is not recognised, as for an
- * iPad that calls itself a Mac.
- */
+/** The system the packages of the apps are chosen for; null if it is not recognised. */
 export function detectSystem(): System | null {
   const agent = globalThis.navigator?.userAgent ?? '';
   const system = systemOf(agent);
-  // No Mac has a touch screen.
-  if (system === 'macOS' && (globalThis.navigator?.maxTouchPoints ?? 0) > 1) return null;
+  // No Mac has a touch screen: this is an iPad that calls itself a Mac.
+  if (system === 'macOS' && (globalThis.navigator?.maxTouchPoints ?? 0) > 1) return 'iOS';
   return system || null;
 }
 

@@ -87,6 +87,8 @@ const en: typeof de = {
       opened: 'The app should open now and ask whether to connect.',
       nothing:
         'Nothing opens? Then install the app from this page first. You can also start it yourself, enter this address and sign in with your password:',
+      nothingAndroid:
+        'Nothing opens, or you land in the Play Store? Then the app is not installed yet; it is not in the Play Store, so install it from this page first. You can also start it yourself, enter this address and sign in with your password:',
       copy: 'Copy address',
       copied: 'Copied',
       copyFailed: 'Copying did not work. Select the address and copy it yourself.',
@@ -118,6 +120,8 @@ const en: typeof de = {
       downloading: 'Downloading the new version …',
       installing:
         'Music on this computer stops now. Anthology installs the new version and starts again.',
+      confirming:
+        'Confirm the installation. The music stops only when it starts. If Anthology does not open by itself afterwards, open it again.',
     },
     state: {
       current: 'This app ({app}) fits your server ({server}). There is nothing to update.',
@@ -133,6 +137,12 @@ const en: typeof de = {
     insecure:
       'The connection is not encrypted, so the app installs nothing itself. Download the package, quit Anthology and install it over the old version.',
     manual: 'Steps in the manual',
+    permission: {
+      title: 'Allow installing',
+      text: 'So that Anthology can update itself, your device has to allow the app to install apps. Allow it in the setting that opens now, then come back.',
+      open: 'Open setting',
+      cancel: 'Cancel',
+    },
     files: {
       'linux-deb': 'Package for Debian, Ubuntu',
       'linux-rpm': 'Package for Fedora, openSUSE',
@@ -150,6 +160,7 @@ const en: typeof de = {
       update_failed: 'The new version could not be downloaded or installed.',
       update_refused: 'The new version did not pass the check and will not be installed.',
       not_installable: 'This app cannot update itself here.',
+      unavailable: 'The app does not know which server it is connected to.',
       failed: 'Please try again.',
     },
   },
@@ -964,11 +975,14 @@ const en: typeof de = {
   },
   apps: {
     title: 'Apps',
-    intro: 'Anthology also comes as an app for your computer, in the version of your server.',
+    intro:
+      'Anthology also comes as an app for your computer and for Android phones and tablets, in the version of your server.',
     forYou: 'For this computer',
+    forDevice: 'For this device',
     others: 'Other packages',
     all: 'All packages',
-    android: 'There is no app for Android yet. You can use Anthology here in the browser.',
+    androidNextStep:
+      'After the download, open the file. If Android asks, allow your browser to install apps.',
     ios: 'There is no app for iPhone and iPad. Anthology runs here in the browser.',
     linuxQuestion: 'Which Linux do you use?',
     linuxTypes: { 'linux-deb': 'Debian, Ubuntu', 'linux-rpm': 'Fedora, openSUSE' },
@@ -977,6 +991,7 @@ const en: typeof de = {
       'linux-rpm': 'Linux (Fedora, openSUSE)',
       'windows-nsis': 'Windows',
       'macos-dmg': 'macOS',
+      'android-apk': 'Android',
     },
     download: 'Download',
     downloadPackage: 'Download the package for {name}',
@@ -1016,7 +1031,7 @@ const en: typeof de = {
     },
     authority: {
       title: "The operator's certificate",
-      text: 'Whoever runs this server has a certificate authority of their own. If you add its certificate to your computer, browser and app trust the server. The manual explains how under "The desktop app".',
+      text: 'Whoever runs this server has a certificate authority of their own. If you add its certificate to your computer or phone, browser and app trust the server. The manual explains how under "The desktop app" and "The Android app".',
       name: 'Name',
       validUntil: 'Valid until',
       fingerprint: 'Fingerprint (SHA-256)',

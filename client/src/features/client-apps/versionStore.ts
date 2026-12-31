@@ -57,6 +57,15 @@ export const useVersionStore = defineStore('versions', () => {
     ability.value = found ?? null;
   }
 
+  /** What the app can do may have changed: the user was in the system's settings. */
+  async function recheckAbility(): Promise<void> {
+    if (!ability.value) return;
+    const found = await platform()
+      .appUpdate?.state()
+      .catch(() => null);
+    if (found) ability.value = found;
+  }
+
   /** Ask when the sync connection opens, when the server refuses the protocol, and daily. */
   function bind(): void {
     if (bound || !platform().choosesServer) return;
@@ -71,6 +80,11 @@ export const useVersionStore = defineStore('versions', () => {
       if (session.signedIn) void check();
     }, CHECK_INTERVAL_MS);
     if (connection.state === 'live' || connection.state === 'outdated') void check();
+    if (platform().appUpdate?.allowInstalls) {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') void recheckAbility();
+      });
+    }
   }
 
   function dismiss(): void {
@@ -81,5 +95,17 @@ export const useVersionStore = defineStore('versions', () => {
     postponed.value = true;
   }
 
-  return { server, features, release, ability, older, notice, check, bind, dismiss, postpone };
+  return {
+    server,
+    features,
+    release,
+    ability,
+    older,
+    notice,
+    check,
+    recheckAbility,
+    bind,
+    dismiss,
+    postpone,
+  };
 });

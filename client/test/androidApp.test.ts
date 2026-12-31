@@ -10,6 +10,9 @@ import { resolve } from 'node:path';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { useOfflineState } from '@/features/offline/state';
+import { type OfflineFiles, platform, setPlatform } from '@/platform/platform';
+
 import { fakeAndroid } from './fakeAndroid';
 import {
   bridge,
@@ -222,5 +225,54 @@ describe('access to the local network', () => {
     expect(has(app, 'local-network')).toBe(true);
     await click(app, 'local-network-allow');
     expect(has(app, 'local-network')).toBe(false);
+  });
+});
+
+describe('an album', () => {
+  const album = {
+    id: 'polarnacht',
+    key: [],
+    title: 'Polarnacht',
+    album_artist: 'Nordlicht',
+    album_artist_id: 'nordlicht',
+    year: 2024,
+    edition: null,
+    disc_count: 1,
+    track_count: 1,
+  };
+  const toggle = 'offline-toggle-polarnacht';
+
+  // @scenario offline > Installed apps only > Album in the Android app
+  it('offers no action for offline use', async () => {
+    const net = network(serving());
+    const app = await start(signedInApp());
+    const socket = net.sockets.at(-1)!;
+    socket.open();
+    await flushPromises();
+    socket.receive(welcome());
+    // As if the server had said that it knows offline content.
+    useOfflineState().available = true;
+    const subscriptions = () =>
+      socket.sent.filter((m) => m.type === 'subscribe' && m.data.stream === 'library.release');
+    async function open(): Promise<void> {
+      const before = subscriptions().length;
+      await app.router.push('/local/releases/polarnacht');
+      await vi.waitFor(() => expect(subscriptions().length).toBeGreaterThan(before));
+      const { sub } = subscriptions().at(-1) as { sub: string };
+      socket.receive({ type: 'snapshot_meta', sub, seq: 1, data: { total: 1, counters: {} } });
+      socket.receive({ type: 'chunk', sub, data: { chunk: 0, start: 0, rows: [album] } });
+      await vi.waitFor(() => expect(app.wrapper.text()).toContain('Polarnacht'));
+    }
+
+    await open();
+    expect(platform().offlineFiles).toBeNull();
+    expect(has(app, toggle)).toBe(false);
+
+    // The counter-check: with files of its own, the same page offers it.
+    setPlatform({ ...platform(), offlineFiles: {} as OfflineFiles });
+    await app.router.push('/settings');
+    await flushPromises();
+    await open();
+    expect(has(app, toggle)).toBe(true);
   });
 });

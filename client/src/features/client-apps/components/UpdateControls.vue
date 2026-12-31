@@ -10,7 +10,7 @@
         :label="t('update.progress')"
       />
       <q-linear-progress
-        v-else-if="updates.step.name !== 'installing'"
+        v-else-if="!['installing', 'confirming'].includes(updates.step.name)"
         class="update__bar"
         indeterminate
         :aria-label="t('update.progress')"
@@ -56,7 +56,7 @@
           text-color="dark"
           :label="t(updates.step.name === 'failed' ? 'update.retry' : 'update.install')"
           data-testid="update-install"
-          @click="updates.install()"
+          @click="update()"
         />
         <!-- Without packages, or if the app cannot say what it can do. -->
         <a
@@ -71,11 +71,37 @@
         <slot />
       </div>
     </template>
+
+    <!-- Explained first: the system's setting opens only after it. -->
+    <q-dialog v-model="explaining">
+      <q-card data-testid="update-permission">
+        <q-card-section class="update__permission">
+          <h2 class="update__title">{{ t('update.permission.title') }}</h2>
+          <p>{{ t('update.permission.text') }}</p>
+          <a :href="manual" target="_blank" rel="noopener noreferrer" data-testid="update-manual">
+            {{ t('update.manual') }}
+          </a>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn v-close-popup flat no-caps :label="t('update.permission.cancel')" />
+          <q-btn
+            v-close-popup
+            unelevated
+            no-caps
+            color="primary"
+            text-color="dark"
+            :label="t('update.permission.open')"
+            data-testid="update-allow"
+            @click="allowInstalls()"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ProgressBar from '@/features/jobs/components/ProgressBar.vue';
@@ -94,9 +120,18 @@ const versions = useVersionStore();
 const updates = useUpdateStore();
 const blocked = computed(() => versions.ability?.blocked ?? null);
 const asksForSignIn = platform().appUpdate?.asksForSignIn ?? false;
-const manual = computed(
-  () => `${MANUAL}${locale.value === 'de' ? 'de/' : ''}guide/desktop-app#update`,
-);
+const allowInstalls = () => platform().appUpdate?.allowInstalls?.();
+/** The page about the app of this device. */
+const page = platform().handheld ? 'android-app' : 'desktop-app';
+const manual = computed(() => `${MANUAL}${locale.value === 'de' ? 'de/' : ''}guide/${page}#update`);
+const explaining = ref(false);
+
+async function update(): Promise<void> {
+  // The permission may have been given or withdrawn meanwhile.
+  await versions.recheckAbility();
+  if (versions.ability?.blocked === 'permission') explaining.value = true;
+  else await updates.install();
+}
 </script>
 
 <style scoped>
@@ -120,6 +155,18 @@ const manual = computed(
 .update__bar {
   flex: 1;
   min-width: 160px;
+}
+
+.update__permission {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.update__title {
+  margin: 0;
+  font-size: 1.1rem;
+  line-height: 1.4;
 }
 
 .update__failed {

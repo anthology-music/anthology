@@ -1,6 +1,6 @@
 # The desktop app
 
-Anthology also comes as an app for Linux, Windows and macOS. It has the same interface as in the browser and connects to your own server. Music plays on when you close its window, a tray icon lets you control it, and you can [listen offline](./offline).
+Anthology also comes as an app for Linux, Windows and macOS. It has the same interface as in the browser and connects to your own server. Music plays on when you close its window, a tray icon lets you control it, and you can [listen offline](./offline). For phones and tablets there is the [Android app](./android-app).
 
 ::: info
 No release offers the app yet: its packages come with the next release. Until then there is nothing to download.
@@ -14,7 +14,7 @@ The easiest way is your own server: open Anthology in the browser on the compute
 
 <Screenshot name="apps" alt="The section Apps in the settings with the package for this computer first" />
 
-- The package for your computer is at the top, in exactly the version of your server. On Linux, first choose your distribution. If your system is not recognised, all packages are listed side by side. There is no app for Android yet, and none for iPhone and iPad: use Anthology in the browser there.
+- The package for your computer is at the top, in exactly the version of your server. On Linux, first choose your distribution. If your system is not recognised, all packages are listed side by side. The package **Android** is in the list too; it is for [phones and tablets](./android-app). There is no app for iPhone and iPad: use Anthology in the browser there.
 - The server gets a package only when someone asks for it: choose **Get from the server**, wait for the progress to finish, then choose **Download**.
 - The server checks every file against the list signed by the Anthology project before it offers it, so you do not have to compare checksums yourself.
 - If the server speaks plain HTTP, your browser may warn about the download or hold it back. Choose to keep the file only if this is your own server in your own network.

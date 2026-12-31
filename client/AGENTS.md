@@ -80,6 +80,20 @@ API types come from `@anthology/api-types` (REST: `paths`/`components` from Open
   `not_installable`, `update_failed`, `update_refused`, `unavailable`. The update offer, its
   progress and the way out before installing are in `updateStore.ts`; it asks `GET /apps`
   repeatedly instead of subscribing, so that it also works after a refused protocol.
+- Android's update (change `android-app`, decision 9) is the plugin `Update`
+  (`platform/androidUpdate.ts`, `UpdatePlugin.kt`) behind the same `platform().appUpdate`:
+  `state` returns `{package: 'android-apk', blocked}` (`blocked`: `permission` while the system
+  does not let the app install, else `null`), asked again when the app returns to the foreground;
+  `allowInstalls` opens that setting. `download({token})` asks the stored server as the desktop
+  app does and returns `{version}` of a file that passed the checks (same package, same
+  certificates, the announced version, a higher version code) or `{}`, with the event `progress`
+  `{received, total}`. `install` hands the file to the system, which asks the user: it answers
+  only if nothing is installed, with `cancelled` when the user declines. Failure codes otherwise
+  as above (`unavailable`: no server chosen). The interface neither announces anything nor stops
+  the music there (`systemAsks`): it has the player report the position before the question.
+  In the emulator the cases of an update install what `tools/android-check/linux.sh` builds into
+  `.cache/android/update/`, offered by a server that is a release for them
+  (`tools/android-check/proof_release.py`, a key made on the spot).
 - Offline content (change `offline-sync`, ADR 0027) is native; the interface reaches it only
   through `platform().offlineFiles` (`null` in the web client). The native part keeps one folder
   per server and names files by file key or image ID. Commands: `offline_address` (the address of

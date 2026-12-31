@@ -1,4 +1,4 @@
-"""Sign the packages of the desktop app and check the result (change app-delivery, ADR 0026).
+"""Sign the packages of the apps and check the result (change app-delivery, ADR 0026).
 
     python3 tools/release/sign.py <version> <folder> [--public-key <base64>] [--tauri <command>]
                                   [--only <package id>]...
