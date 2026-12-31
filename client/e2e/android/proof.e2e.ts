@@ -282,6 +282,28 @@ const focusOnTop = () =>
     .filter((line) => line.includes('pack: '))
     .at(-1) ?? '';
 
+/** Let a timer of the system's clock ring: it takes the audio focus until it is ended. */
+async function ringClock(): Promise<void> {
+  // Set again if nothing rings: the clock of Android 35 can crash on its first timer
+  // ("Bad notification for startForeground").
+  await until(
+    'the clock has taken the audio focus',
+    async () => {
+      shell(
+        'am start -a android.intent.action.SET_TIMER --ei android.intent.extra.alarm.LENGTH 1 ' +
+          '--ez android.intent.extra.alarm.SKIP_UI true',
+      );
+      // It rings some seconds later.
+      for (let waited = 0; waited < 10; waited += 1) {
+        await sleep(1_000);
+        if (focusOnTop().includes(`pack: ${CLOCK}`)) return true;
+      }
+      return undefined;
+    },
+    45_000,
+  );
+}
+
 const screenOff = () => shell('input keyevent KEYCODE_SLEEP');
 const screenOn = () => {
   shell('input keyevent KEYCODE_WAKEUP');
@@ -1092,24 +1114,7 @@ describe('Android app', () => {
     // A call takes the audio focus without saying for how long, and gives it back. The emulator
     // on GitHub has no radio that could ring, so the timer of the system's clock does the same
     // (a real call: docs/acceptance/checklist.md).
-    // Set again if nothing rings: the clock of Android 35 can crash on its first timer
-    // ("Bad notification for startForeground").
-    await until(
-      'the clock has taken the audio focus',
-      async () => {
-        shell(
-          'am start -a android.intent.action.SET_TIMER --ei android.intent.extra.alarm.LENGTH 1 ' +
-            '--ez android.intent.extra.alarm.SKIP_UI true',
-        );
-        // It rings some seconds later.
-        for (let waited = 0; waited < 10; waited += 1) {
-          await sleep(1_000);
-          if (focusOnTop().includes(`pack: ${CLOCK}`)) return true;
-        }
-        return undefined;
-      },
-      45_000,
-    );
+    await ringClock();
     expect(focusOnTop()).toContain('gain: GAIN_TRANSIENT ');
     await until('the music pauses', () => mediaSession().state !== 'PLAYING' || undefined, 20_000);
     await sleep(2_000);
@@ -1117,6 +1122,30 @@ describe('Android app', () => {
     await sleep(5_000);
     expect((await player()).position).toBeCloseTo(during, 0);
     // The wish stays: it is not the user who paused.
+    expect((await player()).wanted).toBe(true);
+
+    shell(`am force-stop ${CLOCK}`);
+    await shows('PLAYING', 'Long FLAC', 20_000);
+    await playsFrom(during + 3);
+  });
+
+  // @scenario client-apps > Playback in the background > Call
+  it('stays silent through a call when the network comes back during it', async () => {
+    await quiet();
+    await play(['Long FLAC', 'Queue 1']);
+    await playsFrom(3);
+    await airplane(true);
+    await ringClock();
+    await until('the music pauses', () => mediaSession().state !== 'PLAYING' || undefined, 20_000);
+    const during = (await player()).position;
+    // Longer than the address of the track is valid: the app asks for a new one when it can.
+    await sleep(75_000);
+    await airplane(false);
+    await sleep(15_000);
+    // Neither sound, nor the audio focus taken back from the other app, nor the wish given up.
+    expect(focusOnTop()).toContain(`pack: ${CLOCK}`);
+    expect(mediaSession().state).not.toBe('PLAYING');
+    expect((await player()).position).toBeCloseTo(during, 0);
     expect((await player()).wanted).toBe(true);
 
     shell(`am force-stop ${CLOCK}`);
