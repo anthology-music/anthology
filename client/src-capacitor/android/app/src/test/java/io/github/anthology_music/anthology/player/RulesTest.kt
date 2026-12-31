@@ -24,6 +24,15 @@ class RulesTest {
     }
 
     @Test
+    fun `gives a load up only for another reason than the network while it has the audio focus`() {
+        assertTrue(retries(Failure.NETWORK, false))
+        assertFalse(retries(Failure.EXPIRED, false))
+        assertFalse(retries(Failure.SOURCE, false))
+        assertTrue(retries(Failure.EXPIRED, true))
+        assertTrue(retries(Failure.SOURCE, true))
+    }
+
+    @Test
     fun `admits the app itself and the system's controllers only`() {
         val own = "io.github.anthology_music.anthology"
         assertTrue(admits(own, own, false))

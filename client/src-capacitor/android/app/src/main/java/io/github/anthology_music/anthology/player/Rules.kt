@@ -14,6 +14,12 @@ fun failureOf(status: Int?, transport: Boolean): Failure = when {
     else -> Failure.SOURCE
 }
 
+/**
+ * Whether the media player tries a failed load again. While the audio focus is lent away it does so
+ * after every failure: stopping at one would give the focus up, so that it never comes back.
+ */
+fun retries(failure: Failure, interrupted: Boolean): Boolean = failure == Failure.NETWORK || interrupted
+
 /** What the system is told the player does, where that differs from the media player. */
 enum class Shown { AS_IS, LOADING, PAUSED }
 

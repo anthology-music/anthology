@@ -35,6 +35,10 @@ private class FakeEngine : Engine {
         calls.add("play")
     }
 
+    override fun resume() {
+        calls.add("resume")
+    }
+
     override fun pause() {
         calls.add("pause")
     }
@@ -705,7 +709,23 @@ class PlayerCoreTest {
         assertEquals(CURRENT, request().addresses)
         assertEquals(emptyList<String>(), engine.calls)
         answer(entry("1"), entry("2"))
-        assertEquals(listOf("renew 1 /audio/1", "play", "prepare 2"), engine.calls)
+        assertEquals(listOf("renew 1 /audio/1", "resume", "prepare 2"), engine.calls)
+    }
+
+    @Test
+    fun `plays on with a new address after a call without asking to play`() {
+        core.sync(true)
+        answer(entry("1", expiresIn = 100_000), entry("2"))
+        core.onSounding(true)
+        core.onInterrupted(true)
+        core.onSounding(false)
+        engine.calls.clear()
+        // Asked for ahead of its end, and answered only after it: the network was gone.
+        time.pass(100_000)
+        while (source.open > 0) answer(entry("1"), entry("2"))
+        assertTrue("resume" in engine.calls)
+        assertFalse(engine.calls.any { it == "play" || it.startsWith("load") })
+        assertTrue(core.wanted)
     }
 
     // --- without a network or a ticket --------------------------------------------------------

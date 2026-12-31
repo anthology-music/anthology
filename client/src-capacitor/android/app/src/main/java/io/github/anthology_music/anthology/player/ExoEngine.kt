@@ -62,6 +62,10 @@ class ExoEngine(private val context: Context, private val server: () -> String?)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "anthology:waiting-for-sound")
         .apply { setReferenceCounted(false) }
 
+    /** The audio focus is lent to a call or another app's sound and comes back by itself. */
+    @Volatile
+    private var interrupted = false
+
     /** Newer addresses of items, by the one each was added with. */
     private val renewed = ConcurrentHashMap<String, String>()
 
@@ -92,7 +96,7 @@ class ExoEngine(private val context: Context, private val server: () -> String?)
             .setFragmentedMp4ExtractorFlags(FragmentedMp4Extractor.FLAG_READ_MFRA_FOR_SEEK_MAP)
         val retry = object : DefaultLoadErrorHandlingPolicy() {
             override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
-                if (classify(loadErrorInfo.exception) == Failure.NETWORK) {
+                if (retries(classify(loadErrorInfo.exception), interrupted)) {
                     minOf(loadErrorInfo.errorCount * RETRY_STEP_MS, RETRY_MAX_MS)
                 } else {
                     C.TIME_UNSET
@@ -165,9 +169,8 @@ class ExoEngine(private val context: Context, private val server: () -> String?)
         }
 
         override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
-            core.onInterrupted(
-                playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS,
-            )
+            interrupted = playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
+            core.onInterrupted(interrupted)
         }
 
         override fun onPositionDiscontinuity(
@@ -259,7 +262,8 @@ class ExoEngine(private val context: Context, private val server: () -> String?)
         // An unfinished file starts at its beginning only.
         if (positionMs > 0) streams.requireFinished(item.url)
         player.setMediaItem(mediaItem(item), positionMs)
-        player.playWhenReady = play
+        // Saying again what it already does would ask for the audio focus, also during a call.
+        if (player.playWhenReady != play) player.playWhenReady = play
         player.prepare()
         showCover(item)
     }
@@ -284,6 +288,12 @@ class ExoEngine(private val context: Context, private val server: () -> String?)
     override fun play() {
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
         player.play()
+    }
+
+    override fun resume() {
+        // Stopped by the address that had ended; a player that means to play takes it up from there.
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        if (!player.playWhenReady) player.play()
     }
 
     override fun pause() {

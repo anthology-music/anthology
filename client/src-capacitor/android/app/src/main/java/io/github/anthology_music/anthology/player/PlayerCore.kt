@@ -45,6 +45,12 @@ interface Engine {
 
     fun play()
 
+    /**
+     * Play on with an address that replaces one that had ended. Unlike [play], which the user asked
+     * for, it never asks for the audio focus while that is only lent away.
+     */
+    fun resume()
+
     fun pause()
 
     fun seekTo(positionMs: Long)
@@ -731,7 +737,7 @@ class PlayerCore(
                 engine.load(item, engine.positionMs, wanted)
             } else {
                 engine.renew(item)
-                if (due && wanted) engine.play()
+                if (due && wanted) engine.resume()
             }
         } else if (Which.CURRENT in request.addresses && expired(held)) {
             unplayable(held, engine.positionMs)

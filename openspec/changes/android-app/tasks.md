@@ -17,7 +17,7 @@
 
 ## 2. Pull request 2: app
 
-- [ ] 2.1 The whole `platform/android.ts` and the parts shared with `desktop.ts`; plugins `Server` and `SignIn` (Keystore, no backup); verify with the table of cases shared with Rust (the workflow `desktop` has to run too), unit tests and Vitest, also with a lost key and a Keystore that refuses; in the emulator over HTTP and over HTTPS with an authority installed by the user
+- [x] 2.1 The whole `platform/android.ts` and the parts shared with `desktop.ts`; plugins `Server` and `SignIn` (Keystore, no backup); verify with the table of cases shared with Rust (the workflow `desktop` has to run too), unit tests and Vitest, also with a lost key and a Keystore that refuses; in the emulator over HTTP and over HTTPS with an authority installed by the user
 - [x] 2.2 Permission for the local network with explanation, refusal, withdrawal and coming home; verify with unit tests for routes and address ranges, Vitest per scenario, and in the emulator on API 37
 - [x] 2.3 Going to the background and back: live connection, the renewal of the session as a request of the native part, which stores the token before it answers; verify with Vitest and in the emulator, also when the process ends during a renewal
 - [x] 2.4 Notification, lock screen and headphones, audio focus, unplugging, swiping the app away, zone; verify with unit tests of the service and in the emulator through the media session
