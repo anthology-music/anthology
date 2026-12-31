@@ -37,6 +37,8 @@ class SignInCore(
     private val sealer: Sealer,
     private val store: SealedStore,
     private val background: Executor,
+    /** Why a renewal got no answer, for the log. */
+    private val failed: (Throwable) -> Unit = {},
     private val send: (String) -> Renewal?,
 ) {
     private var token: String? = null
@@ -75,7 +77,7 @@ class SignInCore(
         val renewal = CompletableFuture<Renewal?>()
         running = renewal
         background.execute {
-            val answer = runCatching { send(used) }.getOrNull()
+            val answer = runCatching { send(used) }.onFailure(failed).getOrNull()
             synchronized(this) {
                 if (answer?.status == 200 && asked == generation) newToken(answer.body)?.let(::keep)
                 running = null
