@@ -116,6 +116,7 @@ export async function desktopPlatform(): Promise<Platform> {
     ...record,
     check: checkServer,
     clearWebData: () => invoke('web_data_clear'),
+    localNetwork: null,
   };
   const device = await invoke<{ name: string; platform: string }>('device_info');
   const { storage, kept } = await desktopSessionStorage(record);
@@ -129,6 +130,9 @@ export async function desktopPlatform(): Promise<Platform> {
     appUpdate: appUpdate(device.platform === 'macOS'),
     offlineFiles,
     player: null,
+    back: null,
+    volumeControl: true,
+    handheld: false,
     appLicenses: import.meta.env.ANTHOLOGY_APP_LICENSES || null,
     sessionStorage: storage,
     signInKept: kept,

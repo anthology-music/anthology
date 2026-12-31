@@ -1,7 +1,10 @@
 /** The Android app (change android-app): what Capacitor and the app's own plugins do. */
 import { registerPlugin } from '@capacitor/core';
 
+import { androidBack } from './androidBack';
+import { androidLink } from './androidLink';
 import { androidPlayer, type PlayerPlugin } from './androidPlayer';
+import { androidSaving } from './androidSave';
 import { nativeSessionStorage, type ServerRecord } from './nativeStorage';
 import {
   type Platform,
@@ -73,6 +76,8 @@ export async function androidPlatform(): Promise<Platform> {
     ...record,
     check: checkServer,
     clearWebData: () => native.clearWebData(),
+    // Task 2.2.
+    localNetwork: null,
   };
   const device = await native.deviceInfo();
   // The bridge is asynchronous and `hello` is not: read once.
@@ -99,6 +104,11 @@ export async function androidPlatform(): Promise<Platform> {
     choosesServer: true,
     server: control,
     player: appPlayer,
+    appLink: androidLink,
+    back: androidBack,
+    volumeControl: false,
+    handheld: true,
+    appLicenses: import.meta.env.ANTHOLOGY_APP_LICENSES || null,
     sessionStorage: storage,
     signInKept: kept,
     describeDevice: () => ({
@@ -107,9 +117,7 @@ export async function androidPlatform(): Promise<Platform> {
       platform: device.platform.slice(0, 128),
     }),
     confirmsSaving: true,
-    // Saving through the system's dialog follows with pull request 2.
-    saveUrl: () => Promise.resolve('failed'),
-    saveBlob: () => Promise.resolve('failed'),
+    ...androidSaving,
     // Without the route: a fresh start decides where to go.
     reload: () => {
       history.replaceState(null, '', location.pathname);
