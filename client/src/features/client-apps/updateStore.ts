@@ -28,6 +28,8 @@ export type UpdateStep =
   /** The app is downloading it, to install it or to save it as a file. */
   | { name: 'downloading'; received: number; total: number | null }
   | { name: 'installing' }
+  /** The system asks the user; the app ends if the user agrees. */
+  | { name: 'confirming' }
   /** The package was saved: installing it is the user's step. */
   | { name: 'saved' }
   /** `reason` is a key below `update.reasons`, or of `apps.reasons` if the server named it. */
@@ -45,10 +47,12 @@ export const useUpdateStore = defineStore('appUpdate', () => {
   const versions = useVersionStore();
   const step = ref<UpdateStep>({ name: 'idle' });
   const busy = computed(() => !['idle', 'saved', 'failed'].includes(step.value.name));
-  /** The app installs the update itself; otherwise it offers the package as a file. */
-  const installs = computed(() =>
-    Boolean(versions.ability?.package && versions.ability.blocked === null),
-  );
+  /** The app installs the update itself, perhaps after the user allows it (`permission`);
+   * otherwise it offers the package as a file. */
+  const installs = computed(() => {
+    const ability = versions.ability;
+    return Boolean(ability?.package && [null, 'permission'].includes(ability.blocked));
+  });
   /** The packages a user may save where the app installs nothing itself. */
   const files = computed<string[]>(() => {
     const ability = versions.ability;
@@ -134,7 +138,45 @@ export const useUpdateStore = defineStore('appUpdate', () => {
     }
   }
 
-  /** "Update": download, say that the music stops, take the way out and install. */
+  /** Where the system asks, the music plays on until it installs: only the position is stored
+   * before the question, for the case that the user agrees. */
+  async function storePosition(): Promise<void> {
+    const player = platform().player;
+    if (player) {
+      // Without an answer of the server there is nothing more to do.
+      await player.hold().catch(() => undefined);
+      await player.release().catch(() => undefined);
+    }
+    await getServices().session.settled();
+  }
+
+  /** Desktop: say that the music stops, take the way out and install. */
+  async function installAndRestart(): Promise<void> {
+    step.value = { name: 'installing' };
+    await new Promise((resolve) => setTimeout(resolve, ANNOUNCE_MS));
+    const player = usePlayerStore();
+    await finishUp();
+    try {
+      await platform().appUpdate!.install();
+    } catch (error) {
+      // The app stays: it takes up playback again, paused.
+      player.start();
+      throw error;
+    }
+  }
+
+  async function installWhenAsked(): Promise<void> {
+    step.value = { name: 'confirming' };
+    await storePosition();
+    try {
+      await platform().appUpdate!.install();
+    } catch (error) {
+      if (code(error) !== 'cancelled') throw error;
+      step.value = { name: 'idle' };
+    }
+  }
+
+  /** "Update": download and install. */
   function install(): Promise<void> {
     return run(async () => {
       const id = versions.ability?.package;
@@ -143,17 +185,8 @@ export const useUpdateStore = defineStore('appUpdate', () => {
         void versions.check();
         throw new Failed('nothing_newer');
       }
-      step.value = { name: 'installing' };
-      await new Promise((resolve) => setTimeout(resolve, ANNOUNCE_MS));
-      const player = usePlayerStore();
-      await finishUp();
-      try {
-        await platform().appUpdate!.install();
-      } catch (error) {
-        // The app stays: it takes up playback again, paused.
-        player.start();
-        throw error;
-      }
+      if (platform().appUpdate!.systemAsks) await installWhenAsked();
+      else await installAndRestart();
     });
   }
 
@@ -182,6 +215,7 @@ export const useUpdateStore = defineStore('appUpdate', () => {
       'update_failed',
       'update_refused',
       'not_installable',
+      'unavailable',
     ];
     return `update.reasons.${own.includes(reason) ? reason : 'failed'}`;
   }

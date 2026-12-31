@@ -118,6 +118,8 @@ const en: typeof de = {
       downloading: 'Downloading the new version …',
       installing:
         'Music on this computer stops now. Anthology installs the new version and starts again.',
+      confirming:
+        'Confirm the installation. The music stops only when it starts. Then open Anthology again.',
     },
     state: {
       current: 'This app ({app}) fits your server ({server}). There is nothing to update.',
@@ -133,6 +135,12 @@ const en: typeof de = {
     insecure:
       'The connection is not encrypted, so the app installs nothing itself. Download the package, quit Anthology and install it over the old version.',
     manual: 'Steps in the manual',
+    permission: {
+      title: 'Allow installing',
+      text: 'So that Anthology can update itself, your device has to allow the app to install apps. Allow it in the setting that opens now, then come back.',
+      open: 'Open setting',
+      cancel: 'Cancel',
+    },
     files: {
       'linux-deb': 'Package for Debian, Ubuntu',
       'linux-rpm': 'Package for Fedora, openSUSE',
@@ -150,6 +158,7 @@ const en: typeof de = {
       update_failed: 'The new version could not be downloaded or installed.',
       update_refused: 'The new version did not pass the check and will not be installed.',
       not_installable: 'This app cannot update itself here.',
+      unavailable: 'The app does not know which server it is connected to.',
       failed: 'Please try again.',
     },
   },

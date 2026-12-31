@@ -15,6 +15,8 @@
 # Parts, as arguments (default: app proof):
 #   app    build the proof build of the app, its unit tests and Android's lint
 #   apk    only the proof build
+# Both also build what the cases of an update install, into .cache/android/update: the app with
+# the next version and an .apk of another package, signed with the same debug key.
 #   proof  boot an emulator, install the app and run client/e2e/android (needs /dev/kvm and the
 #          proof build)
 # ANTHOLOGY_ANDROID_IMAGES names the system images of the proof (default "37.2"; the
@@ -57,14 +59,40 @@ interface() {
   (cd client && node scripts/android-client.mjs --proof)
 }
 
+# A second version of the proof build for the update, from the same interface.
+update_builds() {
+  update="$cache/update"
+  rm -rf "$update"
+  mkdir -p "$update"
+  version=$(node -p "const [a, b] = require('/work/client/package.json').version.split('.'); \`\${a}.\${Number(b) + 1}.0\`")
+  (cd client/src-capacitor/android && ./gradlew -Pproof -PappVersion="$version" assembleDebug)
+  cp "$apk_file" "$update/newer.apk"
+  echo "$version" >"$update/version"
+  # Another package with the same key, which the app has to refuse for its name.
+  cat >"$update/other.xml" <<XML
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="${package}.other">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="37" />
+    <application android:hasCode="false" />
+</manifest>
+XML
+  tools=$ANDROID_HOME/build-tools/36.0.0
+  "$tools/aapt2" link -o "$update/other-package.apk" --manifest "$update/other.xml" \
+    -I "$ANDROID_HOME/platforms/android-37.0/android.jar" \
+    --version-code 99000000 --version-name "$version"
+  "$tools/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android \
+    "$update/other-package.apk"
+}
+
 app() {
   interface
+  update_builds
   (cd client/src-capacitor/android && ./gradlew -Pproof testDebugUnitTest lintDebug assembleDebug)
   python3 tools/licenses/generate.py --check-apk "$apk_file"
 }
 
 apk() {
   interface
+  update_builds
   (cd client/src-capacitor/android && ./gradlew -Pproof assembleDebug)
 }
 

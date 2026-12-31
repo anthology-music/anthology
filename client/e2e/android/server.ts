@@ -172,6 +172,11 @@ export class Server {
   readonly slow = join(this.folder, 'slow-transcodes');
   private readonly data = join(this.folder, 'server');
   private server: ChildProcess | undefined;
+  private venvs = '';
+  private ffmpeg = '';
+  private tls: Promise<{ certificate: string; storeName: string }> | undefined;
+  /** The version the server is a release of; null: it is none, as usual. */
+  released: string | null = null;
   private tagger: ChildProcess | undefined;
   private speakers: ChildProcess | undefined;
   private token = '';
@@ -193,6 +198,8 @@ exec ffmpeg "$@"
     );
     chmodSync(ffmpeg, 0o755);
     const venvs = process.env.ANTHOLOGY_E2E_VENVS ?? join(ROOT, '.cache/android');
+    this.venvs = venvs;
+    this.ffmpeg = ffmpeg;
     this.env = this.environment(venvs, ffmpeg);
     execFileSync('uv', ['run', '--frozen', '--no-sync', 'alembic', 'upgrade', 'head'], {
       cwd: join(ROOT, 'server'),
@@ -232,27 +239,65 @@ exec ffmpeg "$@"
       join(ROOT, 'server'),
       this.environment(venvs, ffmpeg),
     );
+    await this.startServer();
+    await this.seed();
+    await this.proxy.listen(PORT);
+  }
+
+  private async startServer(release?: { version: string; publicKey: string }): Promise<void> {
+    const factory = release
+      ? ['proof_release:create_app', '--app-dir', join(ROOT, 'tools/android-check')]
+      : ['anthology.api.app:create_app'];
     this.server = start(
       // With the access log: it shows which ranges the player asks for.
-      [
-        'uvicorn',
-        'anthology.api.app:create_app',
-        '--factory',
-        '--host',
-        '127.0.0.1',
-        '--port',
-        String(SERVER_PORT),
-      ],
+      ['uvicorn', ...factory, '--factory', '--host', '127.0.0.1', '--port', String(SERVER_PORT)],
       join(ROOT, 'server'),
-      this.environment(venvs, ffmpeg),
+      {
+        ...this.environment(this.venvs, this.ffmpeg),
+        ...(release && {
+          ANTHOLOGY_BUILD_VERSION: `v${release.version}`,
+          // Never ask GitHub: the packages lie in the operator's folder.
+          ANTHOLOGY_APPS_DOWNLOAD: 'false',
+          ANTHOLOGY_PROOF_PUBLIC_KEY: release.publicKey,
+        }),
+      },
     );
     await until(
       'the server is ready',
       async () => ((await fetch(`${loopback}/api/v1/ready`)).ok ? true : undefined),
       120_000,
     );
-    await this.seed();
-    await this.proxy.listen(PORT);
+  }
+
+  /** Put `apk` into the operator's folder as the package of the release `version`. */
+  private publish(version: string, apk: string): string {
+    return execFileSync(
+      'uv',
+      [
+        'run',
+        '--frozen',
+        '--no-sync',
+        'python',
+        join(ROOT, 'tools/android-check/proof_release.py'),
+        'publish',
+        join(this.data, 'apps'),
+        version,
+        apk,
+        join(this.folder, 'release-key'),
+      ],
+      { cwd: join(ROOT, 'server'), env: this.env, encoding: 'utf8' },
+    ).trim();
+  }
+
+  /**
+   * Restart the server as the release `version` that offers `apk`; without arguments as the
+   * server of the other cases again, which is no release.
+   */
+  async release(version?: string, apk?: string): Promise<void> {
+    const publicKey = version ? this.publish(version, apk!) : '';
+    await stop(this.server);
+    await this.startServer(version ? { version, publicKey } : undefined);
+    this.released = version ?? null;
   }
 
   private environment(venvs: string, ffmpeg: string): NodeJS.ProcessEnv {
@@ -278,7 +323,11 @@ exec ffmpeg "$@"
    * Serve HTTPS too, with an authority and a certificate made now, and return the authority's
    * certificate and the name Android's store of authorities wants for it.
    */
-  async serveTls(): Promise<{ certificate: string; storeName: string }> {
+  serveTls(): Promise<{ certificate: string; storeName: string }> {
+    return (this.tls ??= this.startTls());
+  }
+
+  private async startTls(): Promise<{ certificate: string; storeName: string }> {
     const file = (name: string) => join(this.folder, name);
     const openssl = (...args: string[]) => execFileSync('openssl', args, { encoding: 'utf8' });
     const key = ['-newkey', 'rsa:2048', '-nodes'];
@@ -523,6 +572,13 @@ exec ffmpeg "$@"
       'select playing from play_queues order by updated_at desc',
     )[0];
     return Boolean(found?.playing);
+  }
+
+  /** The position that the queue of the device that plays has. */
+  positionMs(): number {
+    return this.query<{ position: number }>(
+      'select position_ms as position from play_queues order by updated_at desc',
+    )[0]!.position;
   }
 
   /** The title of the current entry of the queue of the device that plays. */

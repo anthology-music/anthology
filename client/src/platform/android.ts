@@ -6,6 +6,7 @@ import { androidLink } from './androidLink';
 import { androidPlayer, type PlayerPlugin } from './androidPlayer';
 import { androidSaving } from './androidSave';
 import { confirmByWebEngine } from './nativeCheck';
+import { androidUpdate, type UpdatePlugin } from './androidUpdate';
 import { nativeSessionStorage, type ServerRecord } from './nativeStorage';
 import {
   type Platform,
@@ -39,6 +40,7 @@ export async function androidPlatform(): Promise<Platform> {
   const native = registerPlugin<ServerPlugin>('Server');
   const signIn = registerPlugin<SignInPlugin>('SignIn');
   const player = registerPlugin<PlayerPlugin>('Player');
+  const update = registerPlugin<UpdatePlugin>('Update');
 
   // Capacitor hands a call on before it has noted which document asked, so after a reload the
   // answer to the first call can go to the document before. Nothing may wait for that one.
@@ -87,6 +89,7 @@ export async function androidPlatform(): Promise<Platform> {
     server: control,
     player: appPlayer,
     appLink: androidLink,
+    appUpdate: androidUpdate(update),
     back: androidBack,
     volumeControl: false,
     handheld: true,

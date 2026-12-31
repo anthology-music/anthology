@@ -117,6 +117,8 @@ export default {
       downloading: 'Die neue Version wird heruntergeladen …',
       installing:
         'Die Musik auf diesem Computer hört jetzt auf. Anthology installiert die neue Version und startet neu.',
+      confirming:
+        'Bestätige die Installation. Die Musik hört erst mit der Installation auf. Danach öffnest du Anthology wieder.',
     },
     state: {
       current:
@@ -133,6 +135,12 @@ export default {
     insecure:
       'Die Verbindung ist nicht verschlüsselt, deshalb installiert die App nichts selbst. Lade das Paket herunter, beende Anthology und installiere es über die alte Version.',
     manual: 'Anleitung im Handbuch',
+    permission: {
+      title: 'Installation erlauben',
+      text: 'Damit sich Anthology selbst aktualisieren kann, muss dein Gerät der App erlauben, Apps zu installieren. Erlaube das in der Einstellung, die sich gleich öffnet, und kehre dann zurück.',
+      open: 'Einstellung öffnen',
+      cancel: 'Abbrechen',
+    },
     files: {
       'linux-deb': 'Paket für Debian, Ubuntu',
       'linux-rpm': 'Paket für Fedora, openSUSE',
@@ -151,6 +159,7 @@ export default {
       update_refused:
         'Die neue Version hat die Prüfung nicht bestanden und wird nicht installiert.',
       not_installable: 'Diese App kann sich hier nicht selbst aktualisieren.',
+      unavailable: 'Die App weiß nicht, mit welchem Server sie verbunden ist.',
       failed: 'Bitte versuche es noch einmal.',
     },
   },

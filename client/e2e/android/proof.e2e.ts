@@ -11,8 +11,13 @@
  * The server of the proof gives addresses and access tokens a minute of life; the proof build
  * of the app waits two minutes instead of ten without sound.
  */
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 
 import {
   afterAll,
@@ -45,6 +50,13 @@ import {
 import { examine } from './mp4';
 import { ADMIN, APP_ADDRESS, APP_TLS_ADDRESS, Server } from './server';
 
+/** The app and what tools/android-check builds for the cases of an update. */
+const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+const APP_APK = join(
+  ROOT,
+  'client/src-capacitor/android/app/build/outputs/apk/debug/app-debug.apk',
+);
+const UPDATES = join(ROOT, '.cache/android/update');
 const server = new Server();
 let page: Page;
 let ids: Record<string, string>;
@@ -242,6 +254,91 @@ async function freshApp({ grant = true } = {}): Promise<void> {
 async function restartApp(): Promise<void> {
   await stopApp();
   await startApp();
+  await untilSignedIn();
+}
+
+const AUTHORITIES = '/data/misc/user/0/cacerts-added';
+
+/** As Android keeps an authority that the user installed; the app must not run meanwhile. */
+function installAuthority({ certificate, storeName }: { certificate: string; storeName: string }) {
+  shell(`mkdir -p ${AUTHORITIES}`);
+  adb('push', certificate, `${AUTHORITIES}/${storeName}`);
+  shell(`chown -R system:system ${AUTHORITIES} && chmod 755 ${AUTHORITIES}`);
+  shell(`chmod 644 ${AUTHORITIES}/${storeName} && restorecon -R ${AUTHORITIES}`);
+}
+
+const removeAuthority = ({ storeName }: { storeName: string }) =>
+  shell(`rm -f ${AUTHORITIES}/${storeName}`);
+
+const installedVersion = () => /versionName=(\S+)/.exec(shell(`dumpsys package ${PACKAGE}`))?.[1];
+
+/** The system's switch "Install unknown apps" of the app. */
+const allowInstalls = (allowed: boolean) =>
+  shell(`appops set ${PACKAGE} REQUEST_INSTALL_PACKAGES ${allowed ? 'allow' : 'default'}`);
+
+/** The version that tools/android-check has built next to the app under test. */
+const newer = () => readFileSync(join(UPDATES, 'version'), 'utf8').trim();
+
+/** An .apk that the server offers: the next version, or one that the app has to refuse. */
+function offered(which: 'newer' | 'other-package' | 'installed' | 'foreign-key'): string {
+  if (which === 'installed') return APP_APK;
+  if (which !== 'foreign-key') return join(UPDATES, `${which}.apk`);
+  // Signed anew with a key made on the spot.
+  const folder = mkdtempSync(join(tmpdir(), 'anthology-foreign-'));
+  const apk = join(folder, 'foreign.apk');
+  const key = join(folder, 'foreign.jks');
+  execFileSync('keytool', [
+    ...['-genkeypair', '-keystore', key, '-storepass', 'throwaway', '-alias', 'foreign'],
+    ...['-keyalg', 'RSA', '-keysize', '2048', '-validity', '2', '-dname', 'CN=Throwaway'],
+  ]);
+  execFileSync(join(process.env.ANDROID_HOME!, 'build-tools/36.0.0/apksigner'), [
+    ...['sign', '--ks', key, '--ks-pass', 'pass:throwaway', '--out', apk],
+    join(UPDATES, 'newer.apk'),
+  ]);
+  return apk;
+}
+
+/** Put the app under test back after a case that updated it, and the server with it. */
+async function endUpdate(): Promise<void> {
+  allowInstalls(false);
+  if (server.released) await server.release();
+  const version = JSON.parse(readFileSync(join(ROOT, 'client/package.json'), 'utf8')).version;
+  if (installedVersion() !== version) {
+    page?.close();
+    adb('install', '-r', '-d', APP_APK);
+  }
+}
+
+/** The buttons of the system's question whether to update the app. */
+const questionShown = () =>
+  until(
+    'the system asks about the update',
+    () => (focused().includes('packageinstaller') ? true : undefined),
+    60_000,
+  );
+
+const updateFailed = () =>
+  page.evaluate<string>(`document.querySelector('.update__failed')?.textContent ?? ''`);
+
+/** Agree to the system's question, and wait until the new version is there and runs. */
+async function agreeAndRestart(version: string): Promise<void> {
+  page.close();
+  await tapText(/^update$/i);
+  await until(
+    `version ${version} is installed`,
+    () => (installedVersion() === version ? true : undefined),
+    120_000,
+  );
+  // The installation has ended the app. Newer systems open it again by themselves, which
+  // destroys an activity started meanwhile; on the others the user opens it.
+  const reopened = await until(
+    'the system opens the app again',
+    () => (inFront() === PACKAGE ? true : undefined),
+    10_000,
+  ).catch(() => false);
+  console.log(`after the installation the system ${reopened ? 'opened' : 'did not open'} the app`);
+  if (reopened) await attach();
+  else await startApp();
   await untilSignedIn();
 }
 
@@ -622,6 +719,7 @@ describe('Android app', () => {
     server.proxy.renewalsLost = false;
     server.proxy.outageAtIndex = 0;
     server.proxy.cutDownload = false;
+    await endUpdate();
     continueRenderer();
     screenOn();
     // In front again, also after a case that failed in another app or in a dialog of the system.
@@ -1049,19 +1147,14 @@ describe('Android app', () => {
 
   // @scenario client-apps > Android app > Own authority on Android
   it('connects over HTTPS once the authority of the operator is installed', async () => {
-    const { certificate, storeName } = await server.serveTls();
-    const store = '/data/misc/user/0/cacerts-added';
+    const authority = await server.serveTls();
     try {
       await freshApp();
       await enterServer(APP_TLS_ADDRESS);
       await appears('[data-testid="server-problem"]');
 
-      // As Android keeps an authority that the user installed.
       await stopApp();
-      shell(`mkdir -p ${store}`);
-      adb('push', certificate, `${store}/${storeName}`);
-      shell(`chown -R system:system ${store} && chmod 755 ${store}`);
-      shell(`chmod 644 ${store}/${storeName} && restorecon -R ${store}`);
+      installAuthority(authority);
       await startApp();
       await appears(SERVER_FIELD);
       await enterServer(APP_TLS_ADDRESS);
@@ -1078,10 +1171,144 @@ describe('Android app', () => {
       expect(stored('server')).toContain('https:');
       expect(stored('server')).toContain(APP_TLS_ADDRESS);
     } finally {
-      shell(`rm -f ${store}/${storeName}`);
+      removeAuthority(authority);
       await freshApp();
       await signIn();
     }
+  });
+
+  // @scenario client-apps > Updating the app from the server > Update on Android
+  it('updates itself from the server over plain HTTP, and stays signed in', async () => {
+    await signIn();
+    await quiet();
+    await server.release(newer(), offered('newer'));
+    allowInstalls(true);
+    await restartApp();
+    await play(['Long FLAC']);
+    await playsFrom(3);
+
+    expect(server.positionMs()).toBeLessThan(2_000);
+    await page.click('[data-testid="update-install"]');
+    await questionShown();
+    // The position was stored before the question, and the music stops only with the
+    // installation.
+    expect(server.positionMs()).toBeGreaterThan(2_000);
+    expect(mediaSession().state).toBe('PLAYING');
+    await agreeAndRestart(newer());
+
+    expect(stored('server')).toContain(APP_ADDRESS);
+    await until('the queue is shown', () =>
+      snapshot().then((now) => (now.entry === null ? true : undefined)),
+    );
+    expect(server.queueAt()).toBe('Long FLAC');
+  });
+
+  // @scenario client-apps > Updating the app from the server > Update on Android
+  it('updates itself from the server over HTTPS, and stays signed in', async () => {
+    const authority = await server.serveTls();
+    try {
+      await freshApp();
+      await stopApp();
+      installAuthority(authority);
+      await startApp();
+      await appears(SERVER_FIELD);
+      await enterServer(APP_TLS_ADDRESS);
+      await appears(PASSWORD_FIELD);
+      await typeSignIn();
+      await server.release(newer(), offered('newer'));
+      allowInstalls(true);
+      await restartApp();
+
+      await page.click('[data-testid="update-install"]');
+      await questionShown();
+      await agreeAndRestart(newer());
+
+      expect(stored('server')).toContain(APP_TLS_ADDRESS);
+    } finally {
+      removeAuthority(authority);
+      await endUpdate();
+      await freshApp();
+      await signIn();
+    }
+  });
+
+  // @scenario client-apps > Updating the app from the server > Foreign or older package on Android
+  // @scenario client-apps > Signed packages > Update that is not signed by the project
+  // @scenario client-apps > Signed packages > Older package under a newer version number
+  it('installs nothing of a foreign key, another package, another version or an older one', async () => {
+    await signIn();
+    const version = installedVersion();
+    const announced = newer();
+    const later = announced.replace(/^(\d+)\.(\d+)\..*$/, (_, a, b) => `${a}.${Number(b) + 1}.0`);
+    allowInstalls(true);
+    for (const [name, apk, says] of [
+      ['another key', offered('foreign-key'), announced],
+      ['another package', offered('other-package'), announced],
+      ['another version than announced', offered('newer'), later],
+      ['an older version', offered('installed'), announced],
+    ] as const) {
+      await server.release(says, apk);
+      await restartApp();
+      await page.click('[data-testid="update-install"]');
+      await until(
+        `${name} is refused`,
+        async () =>
+          /Prüfung nicht bestanden|failed the check/.test(await updateFailed()) || undefined,
+        60_000,
+      ).catch(async (error: unknown) => {
+        console.log(`${name}: ${await updateFailed()}`);
+        throw error;
+      });
+      // Nothing was shown to the system, nothing is installed, nothing is kept.
+      expect(focused(), name).toContain(PACKAGE);
+      expect(installedVersion(), name).toBe(version);
+      expect(shell(`ls /data/data/${PACKAGE}/cache/update 2>/dev/null || true`), name).toBe('');
+    }
+  });
+
+  // @scenario client-apps > Updating the app from the server > Not allowed to install apps
+  it('explains the permission to install, opens the setting and goes on after it', async () => {
+    await signIn();
+    const version = installedVersion();
+    await quiet();
+    await server.release(newer(), offered('newer'));
+    await restartApp();
+    await play(['Long FLAC']);
+    await playsFrom(3);
+
+    await page.click('[data-testid="update-install"]');
+    await appears('[data-testid="update-permission"]');
+    expect(focused()).toContain(PACKAGE);
+    await page.click('[data-testid="update-allow"]');
+    await until('the settings open', () => focused().includes('com.android.settings') || undefined);
+    // A switch up to Android 16, then a choice.
+    await tapText(/^(allow from this source|always allow)$/i);
+    shell('input keyevent KEYCODE_BACK');
+    await until('the app is in front', () => inFront() === PACKAGE || undefined);
+    await attach();
+
+    await page.click('[data-testid="update-install"]');
+    await questionShown();
+    // Declined: no failure, and the music plays on.
+    await tapText(/^cancel$/i);
+    await until('the app is in front', () => inFront() === PACKAGE || undefined);
+    await appears('[data-testid="update-install"]');
+    await sleep(2_000);
+    expect(await updateFailed()).toBe('');
+    expect(await there('[data-testid="update-progress"]')).toBe(false);
+    expect(installedVersion()).toBe(version);
+    expect(mediaSession().state).toBe('PLAYING');
+
+    // Left with Home and opened again: the system drops its question without an answer.
+    await page.click('[data-testid="update-install"]');
+    await questionShown();
+    shell('input keyevent KEYCODE_HOME');
+    await until('the question is gone', () => inFront() !== PACKAGE || undefined);
+    shell(`am start -n ${PACKAGE}/.MainActivity`);
+    await until('the app is in front', () => inFront() === PACKAGE || undefined);
+    await appears('[data-testid="update-install"]');
+    expect(await updateFailed()).toBe('');
+    expect(installedVersion()).toBe(version);
   });
 
   // @scenario client-apps > Playback in the background > Lock screen
