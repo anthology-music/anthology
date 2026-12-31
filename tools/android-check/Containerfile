@@ -35,7 +35,10 @@ RUN curl -fsSL -o /tmp/tools.zip \
 RUN yes | sdkmanager --licenses >/dev/null \
  && sdkmanager 'platform-tools' 'platforms;android-37.0' 'build-tools;36.0.0'
 # Emulator images without Google's services: the newest API, and the oldest whose web view is
-# new enough for the client.
-RUN sdkmanager 'emulator' \
-      'system-images;android-37.2;default;x86_64' \
-      'system-images;android-35;default;x86_64'
+# new enough for the client. `--build-arg SYSTEM_IMAGES=35` leaves the others out, an empty value
+# also the emulator.
+ARG SYSTEM_IMAGES="37.2 35"
+RUN if [ -n "$SYSTEM_IMAGES" ]; then \
+      sdkmanager 'emulator' \
+        $(for image in $SYSTEM_IMAGES; do echo "system-images;android-$image;default;x86_64"; done); \
+    fi
