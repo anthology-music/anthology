@@ -256,13 +256,26 @@ async def refresh(
 
     reused = False
     async with session.begin():
-        user_device = await session.get(UserDevice, parsed_id, with_for_update=True)
+        # A write that changes nothing takes the row before it is read, so that two renewals
+        # follow each other: SQLite ignores ``FOR UPDATE`` and only locks for writes.
+        await session.execute(
+            update(UserDevice).where(UserDevice.id == parsed_id).values(renewal=UserDevice.renewal)
+        )
+        user_device = await session.get(UserDevice, parsed_id)
         if user_device is None or user_device.revoked_at is not None or not secret:
             raise InvalidRefreshTokenError
         user = await session.get(User, user_device.user_id)
         if user is None or not user.active:
             raise InvalidRefreshTokenError
-        if refresh_secret_matches(secret, user_device.refresh_token_hash):
+        current = refresh_secret_matches(secret, user_device.refresh_token_hash)
+        replaced = user_device.previous_refresh_token_hash
+        if current or (replaced is not None and refresh_secret_matches(secret, replaced)):
+            # The replaced token comes again if the answer with its replacement got lost; it
+            # stays accepted, and the unused replacement becomes invalid (spec: Refresh token
+            # rotation).
+            if current:
+                user_device.previous_refresh_token_hash = user_device.refresh_token_hash
+            user_device.renewal += 1
             new_token = _new_refresh_token(user_device)
             now = utcnow()
             user_device.last_used_at = now
@@ -271,10 +284,12 @@ async def refresh(
             )
             response = _token_response(tokens, user, user_device, new_token)
         else:
-            # A replaced refresh token was used again: treat it as stolen (spec: Refresh
-            # token rotation). The revocation is committed before the request is rejected.
+            # Any other replaced refresh token: treat it as stolen. The revocation is committed
+            # before the request is rejected.
             await _revoke(session, user_device, cache)
             reused = True
+    # After the commit: dropped before it, the old state could be cached again.
+    cache.invalidate_user_device(parsed_id)
     if reused:
         raise InvalidRefreshTokenError
     return response
@@ -400,8 +415,11 @@ async def _sign_in_on_device(
     for other in others:
         await _revoke(session, other, cache)
 
+    # Locked, so that no renewal of the old sign-in comes between reading and writing the row.
     user_device = await session.scalar(
-        select(UserDevice).where(UserDevice.device_id == device.id, UserDevice.user_id == user.id)
+        select(UserDevice)
+        .where(UserDevice.device_id == device.id, UserDevice.user_id == user.id)
+        .with_for_update()
     )
     if user_device is None:
         user_device = UserDevice(id=uuid.uuid4(), user_id=user.id, device_id=device.id)
@@ -411,6 +429,7 @@ async def _sign_in_on_device(
         session.add(UserDeviceSettings(user_device_id=user_device.id))
     else:
         refresh_token = _new_refresh_token(user_device)
+        user_device.previous_refresh_token_hash = None
         user_device.revoked_at = None
         if cache:
             cache.invalidate_user_device(user_device.id)
@@ -432,6 +451,7 @@ async def _revoke(
     session: AsyncSession, user_device: UserDevice, cache: SessionCache | None
 ) -> None:
     user_device.revoked_at = utcnow()
+    user_device.previous_refresh_token_hash = None
     # Written first: on both databases, a code of this device that is being created is now
     # either there to be deleted or refused.
     await session.flush()
