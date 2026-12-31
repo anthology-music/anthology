@@ -744,6 +744,7 @@ export default {
     selected: '{n} ausgewählt | {n} ausgewählt',
     selectAll: 'Alle auswählen',
     clearSelection: 'Auswahl aufheben',
+    actions: 'Aktionen für die Auswahl',
     editTags: 'Tags bearbeiten',
     editRelease: 'Album bearbeiten',
     appliesTo: 'Änderungen gelten für {n} Titel | Änderungen gelten für {n} Titel',
