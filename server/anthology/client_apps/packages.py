@@ -27,6 +27,7 @@ PACKAGES: dict[str, tuple[str, ...]] = {
     "windows-nsis": ("install", "update"),
     "macos-dmg": ("install",),
     "macos-update": ("update",),
+    "android-apk": ("install", "update"),
 }
 LIST_NAME = "packages.json"
 SIGNATURE_NAME = f"{LIST_NAME}.sig"

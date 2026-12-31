@@ -48,6 +48,25 @@ androidComponents {
 // -Pproof: the build that the checks drive (tools/android-check); a release never has it.
 def proof = project.hasProperty('proof')
 
+// The version of the client; -PappVersion=0.2.0 names another one, for the checks of an update.
+def appVersion = project.findProperty('appVersion') ?:
+        new groovy.json.JsonSlurper().parse(rootProject.file('../../package.json')).version
+
+// major·10⁶ + minor·10⁴ + patch·100 + n, n = 99 for a release and 1 to 98 for rc.1 to rc.98: Android
+// only installs a higher number over a lower one. The same as version_code in tools/release.
+def versionCodeOf = { String version ->
+    def match = version =~ /^(\d+)\.(\d+)\.(\d+)(?:-rc\.([1-9]\d?))?$/
+    if (!match.matches()) {
+        throw new GradleException("$version is no version of the app (1.2.3 or 1.2.3-rc.1)")
+    }
+    def (major, minor, patch) = [match.group(1), match.group(2), match.group(3)]*.toInteger()
+    def candidate = match.group(4) ? match.group(4).toInteger() : 99
+    if (minor > 98 || patch > 98 || (match.group(4) && candidate > 98)) {
+        throw new GradleException("$version has a part above 98")
+    }
+    return major * 1000000 + minor * 10000 + patch * 100 + candidate
+}
+
 android {
     namespace = 'io.github.anthology_music.anthology'
     compileSdk = rootProject.ext.compileSdkVersion
@@ -56,8 +75,8 @@ android {
         applicationId 'io.github.anthology_music.anthology'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName '0.1.1'
+        versionCode versionCodeOf(appVersion)
+        versionName appVersion
         buildConfigField 'boolean', 'PROOF', "$proof"
     }
     buildFeatures {

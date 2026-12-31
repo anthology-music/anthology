@@ -76,6 +76,7 @@ PACKAGES = (
         "*.app.tar.gz",
         "anthology-desktop-{version}-macos-universal.app.tar.gz",
     ),
+    Package("android-apk", ("install", "update"), "*.apk", "anthology-android-{version}.apk"),
 )
 # The signed list of the packages (spec: client-apps, Signed packages).
 PACKAGE_LIST = "packages.json"
