@@ -590,12 +590,23 @@ class PlayerCoreTest {
         assertFalse(core.wanted)
     }
 
+    // @scenario playback > Access of the app's player > Zone chosen
     @Test
     fun `ends when the device controls a zone`() {
         playing()
-        core.sync(false)
+        // The player still reports; the answer says that the device controls a zone.
+        time.pass(PlayerCore.REPORT_MS)
+        assertEquals(0, request().by)
         answer(null, zone = true)
         assertNull(core.currentId)
+        assertEquals(listOf("stop"), engine.calls)
+        assertNull(engine.loaded)
+        assertNull(engine.prepared)
+        assertFalse(core.wanted)
+        assertFalse(engine.awake)
+        source.requests.clear()
+        time.pass(HOUR)
+        assertEquals(emptyList<Progress>(), source.requests)
     }
 
     @Test
@@ -792,6 +803,68 @@ class PlayerCoreTest {
         core.onEnded()
         assertFalse(core.wanted)
         assertEquals(1, source.requests.size)
+    }
+
+    // @scenario playback > Access of the app's player > A day without the server
+    @Test
+    fun `loads nothing after a day without the server until the app brings a new ticket`() {
+        playing()
+        core.pause()
+        core.onSounding(false)
+        answer(entry("1"), entry("2"))
+        // No contact for more than a day.
+        time.pass(25 * HOUR)
+        source.requests.clear()
+        engine.calls.clear()
+
+        // "Play" on the lock screen: the server refuses the ticket, which has ended.
+        core.play()
+        source.reply(Reply.Refused)
+        assertFalse(core.snapshot().ticket)
+        core.play()
+        time.pass(HOUR)
+        assertEquals(1, source.requests.size)
+        assertFalse(engine.calls.any { it.startsWith("load") || it.startsWith("renew") || it.startsWith("reload") })
+        assertFalse("play" in engine.calls || "resume" in engine.calls)
+
+        core.start(OWNER, "new")
+        assertTrue(core.snapshot().ticket)
+    }
+
+    @Test
+    fun `does not start by itself when the app is opened soon after a refused play`() {
+        playing()
+        core.pause()
+        core.onSounding(false)
+        answer(entry("1"), entry("2"))
+        time.pass(25 * HOUR)
+        core.play()
+        source.reply(Reply.Refused)
+        assertFalse(core.wanted)
+        core.play()
+        assertFalse(core.wanted)
+
+        // The user opens the app, which brings a ticket and asks what is current.
+        engine.calls.clear()
+        core.start(OWNER, "new")
+        core.sync(false)
+        while (source.open > 0) answer(entry("1"), entry("2"))
+        assertFalse(core.wanted)
+        assertFalse(engine.calls.any { it == "play" || it == "resume" })
+
+        core.play()
+        assertTrue(core.wanted)
+        assertTrue("play" in engine.calls)
+    }
+
+    @Test
+    fun `keeps the wish through a call when the ticket is refused during it`() {
+        playing()
+        core.onInterrupted(true)
+        core.onSounding(false)
+        core.sync(false)
+        source.reply(Reply.Refused)
+        assertTrue(core.wanted)
     }
 
     @Test

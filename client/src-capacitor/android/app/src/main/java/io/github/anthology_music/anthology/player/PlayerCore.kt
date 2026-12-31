@@ -280,6 +280,8 @@ class PlayerCore(
             wanted = true
         } else {
             if (wanted && sounding) return
+            // Only the interface can help, and its new ticket does not start the music.
+            if (!ticket && spent(held)) return
             wanted = true
             when {
                 held.id in missing -> {
@@ -867,8 +869,9 @@ class PlayerCore(
         endWaitingActions()
         prepare(null)
         holdWaiter?.let { held(it) }
-        // Nothing to play on with.
-        if (current == null) stopWanting()
+        // Nothing to play on with: the wish must not come true with the next ticket.
+        val held = current
+        if (held == null || (!sounding && !interrupted && spent(held))) stopWanting()
     }
 
     private fun stopWanting() {
@@ -879,6 +882,9 @@ class PlayerCore(
     // --- addresses ----------------------------------------------------------------------------
 
     private fun expired(held: Held) = held.url != null && scheduler.now() >= held.expiresAt
+
+    /** Nothing more can be loaded for it without a new address. */
+    private fun spent(held: Held) = held.url == null || expired(held) || held.id in missing
 
     private fun currentEndsAt(): Long {
         val held = current ?: return scheduler.now()
