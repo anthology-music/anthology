@@ -12,11 +12,12 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * The request that renews the sign-in. A refresh token works once, and a server that sees it
- * twice signs the device out. So it is sent at most once: another address of the server is
- * tried only while no connection could be opened. And each renewal opens a connection of its
- * own: one that was kept may have been closed by the server, or destroyed by the system while
- * the app was in the background, and the request that finds that out cannot be repeated.
+ * The request that renews the sign-in. Every use of a refresh token replaces it, and a request
+ * repeated by itself could replace the pair that the first one brought. So it is sent at most
+ * once: another address of the server is tried only while no connection could be opened. And
+ * each renewal opens a connection of its own: one that was kept may have been closed by the
+ * server, or destroyed by the system while the app was in the background, and the request that
+ * finds that out cannot be repeated.
  */
 class RenewalRequest(dns: Dns = Dns.SYSTEM) {
     private val client = OkHttpClient.Builder()

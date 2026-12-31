@@ -27,9 +27,9 @@ data class StoredSignIn(val value: String?, val available: Boolean)
 /**
  * The refresh token of the app (spec: client-apps, Safe storage of the sign-in) and its renewal
  * (design of change android-app, decision 6). A renewal stores the new token before anyone
- * hears of it, so that an interface that is ended meanwhile does not leave the used one behind;
- * the server would take that one for stolen and sign the device out. One renewal runs at a
- * time, and reading waits for it.
+ * hears of it, so that an interface that is ended meanwhile does not leave the replaced one
+ * behind: once anything of the new sign-in was used, the server would take that one for stolen
+ * and sign the device out. One renewal runs at a time, and reading waits for it.
  *
  * `send` asks the server with a token; null or a failure: no answer.
  */

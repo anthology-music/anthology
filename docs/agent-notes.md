@@ -17,7 +17,7 @@ across sessions goes here, so every agent and every maintainer sees the same sta
 
 ## Current state
 
-_Last updated: 2026-12-30_
+_Last updated: 2026-12-31_
 
 - **Milestone 1 (Foundation)** is implemented: server skeleton, sync protocol with progressive
   loading, users and devices, jobs (core and view), client foundation with sign-in, sync layer and
@@ -167,9 +167,11 @@ _Last updated: 2026-12-30_
   navigation at the bottom, the actions for selected tracks in its place while editing
   (`components/PhoneActions.vue`); a player bar of one row with a large player view comes later as
   a project of its own.
-- **Interrupted renewal of the sign-in** (change `interrupted-sign-in-renewal`): the server accepts
-  a replaced refresh token until its replacement is used; closes the last gap of the Android app's
-  sign-in (its design, decision 5).
+- **Implemented and archived:** `interrupted-sign-in-renewal`: a replaced refresh token
+  is accepted again until its replacement, or the access token issued with it (claim `rn`), was
+  used; clients store a renewed sign-in before using it. Decided with the maintainer: this rule
+  with its price (ADR 0015). Server tests of renewals are in `tests/test_users_renewal.py`,
+  helpers in `tests/renewal_helpers.py`.
 - **Next:** see `docs/roadmap.md` (milestone 3: apps and offline storage; milestone 4).
   `effective-quality-duplicate-checks` covers CD import and sources only; it waits for them.
 

@@ -1,10 +1,18 @@
 """Setup, sign-in, tokens, devices and settings (spec: users)."""
 
 import asyncio
+from datetime import timedelta
 
 import pytest
+from fastapi import FastAPI
 from httpx import AsyncClient
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from anthology.core.security import hash_refresh_secret
+from anthology.db.types import utcnow
+from anthology.users.models import User, UserDevice
+from tests.renewal_helpers import renew, renewed, row, signed_out
 from tests.users_helpers import PASSWORD, create_user, device, login, setup_admin
 
 pytestmark = pytest.mark.usefixtures("clean_db")
@@ -87,21 +95,170 @@ async def test_refresh_rotates_the_refresh_token(client: AsyncClient) -> None:
     assert (await client.get("/api/v1/me", headers=headers)).status_code == 200
 
 
-async def test_reused_refresh_token_signs_the_device_out(client: AsyncClient) -> None:
+@pytest.mark.scenario("users > Refresh token rotation > Stolen refresh token")
+async def test_a_replaced_token_is_refused_once_its_replacement_was_used(
+    client: AsyncClient,
+) -> None:
     admin = await setup_admin(client)
-    rotated = (
-        await client.post("/api/v1/auth/refresh", json={"refresh_token": admin.refresh_token})
-    ).json()
+    first = await renewed(client, admin.refresh_token)
+    second = await renewed(client, first.refresh_token)
 
-    reuse = await client.post("/api/v1/auth/refresh", json={"refresh_token": admin.refresh_token})
+    assert (await renew(client, admin.refresh_token)).status_code == 401
 
-    assert reuse.status_code == 401
-    headers = {"Authorization": f"Bearer {rotated['access_token']}"}
-    assert (await client.get("/api/v1/me", headers=headers)).status_code == 401
-    retry = await client.post(
-        "/api/v1/auth/refresh", json={"refresh_token": rotated["refresh_token"]}
+    await signed_out(client, first, second)
+
+
+@pytest.mark.scenario("users > Refresh token rotation > Answer lost")
+async def test_the_replaced_token_is_accepted_again_and_again_also_hours_later(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    admin = await setup_admin(client)
+    lost = [await renewed(client, admin.refresh_token) for _ in range(2)]
+    # Hours pass without a network: there is no time limit.
+    hours_ago = utcnow() - timedelta(hours=6)
+    async with app.state.sessionmaker() as session, session.begin():
+        await session.execute(
+            update(UserDevice).values(signed_in_at=hours_ago, last_used_at=hours_ago)
+        )
+
+    received = await renewed(client, admin.refresh_token)
+
+    assert len({token.refresh_token for token in [admin, *lost, received]}) == 4
+    assert (await client.get("/api/v1/me", headers=received.headers)).status_code == 200
+    await renewed(client, received.refresh_token)
+
+
+@pytest.mark.scenario("users > Refresh token rotation > Stolen token used before the answer")
+async def test_the_unused_replacement_signs_the_device_out_after_the_replaced_token_was_used(
+    client: AsyncClient,
+) -> None:
+    device_has = await setup_admin(client)
+    thief_saw = device_has.refresh_token
+    replacement = await renewed(client, device_has.refresh_token)
+    thief = await renewed(client, thief_saw)
+
+    assert (await renew(client, replacement.refresh_token)).status_code == 401
+
+    await signed_out(client, replacement, thief)
+
+
+async def test_only_the_latest_replacement_of_a_repeated_token_is_valid(
+    client: AsyncClient,
+) -> None:
+    admin = await setup_admin(client)
+    first = await renewed(client, admin.refresh_token)
+    await renewed(client, admin.refresh_token)
+    third = await renewed(client, admin.refresh_token)
+
+    assert (await renew(client, first.refresh_token)).status_code == 401
+
+    await signed_out(client, third)
+
+
+# The application closed before it stored the answer: it never used anything of it, because a
+# client stores first (client test of the same scenario), and starts with the token it had.
+@pytest.mark.scenario(
+    "users > Refresh token rotation > App ends while the new sign-in is being stored"
+)
+async def test_the_token_kept_by_an_app_that_ended_while_storing_still_signs_in(
+    client: AsyncClient,
+) -> None:
+    kept = await setup_admin(client)
+    await renewed(client, kept.refresh_token)
+
+    at_next_start = await renewed(client, kept.refresh_token)
+
+    assert (await client.get("/api/v1/me", headers=at_next_start.headers)).status_code == 200
+    await renewed(client, at_next_start.refresh_token)
+
+
+async def test_two_renewals_at_the_same_moment_follow_each_other(
+    app: FastAPI, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    admin = await setup_admin(client)
+    read_user = AsyncSession.get
+
+    async def slow(self, entity, *args, **kwargs):
+        """Stay between reading the row and writing it, so that the renewals overlap."""
+        if entity is User:
+            await asyncio.sleep(0.2)
+        return await read_user(self, entity, *args, **kwargs)
+
+    monkeypatch.setattr(AsyncSession, "get", slow)
+    answers = await asyncio.gather(
+        renew(client, admin.refresh_token), renew(client, admin.refresh_token)
     )
-    assert retry.status_code == 401
+    monkeypatch.undo()
+
+    assert [answer.status_code for answer in answers] == [200, 200]
+    stored = await row(app, admin.refresh_token)
+    hashes = [
+        hash_refresh_secret(answer.json()["refresh_token"].partition(".")[2]) for answer in answers
+    ]
+    assert stored.renewal == 2
+    assert hashes.count(stored.refresh_token_hash) == 1
+    assert stored.previous_refresh_token_hash == hash_refresh_secret(
+        admin.refresh_token.partition(".")[2]
+    )
+
+
+async def test_the_replaced_token_is_refused_after_a_new_sign_in(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    admin = await setup_admin(client)
+    await renewed(client, admin.refresh_token)
+
+    again = await login(client, "admin", device_id=admin.device_id)
+
+    assert (await row(app, again.refresh_token)).previous_refresh_token_hash is None
+    assert (await renew(client, admin.refresh_token)).status_code == 401
+
+
+async def test_the_replaced_token_is_refused_after_a_sign_in_by_code(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    admin = await setup_admin(client)
+    await renewed(client, admin.refresh_token)
+    code = (await client.post("/api/v1/auth/codes", headers=admin.headers)).json()["code"]
+
+    response = await client.post(
+        "/api/v1/auth/codes/redeem",
+        json={"code": code, "device": device(device_id=admin.device_id)},
+    )
+
+    assert response.status_code == 200, response.text
+    assert (await row(app, admin.refresh_token)).previous_refresh_token_hash is None
+    assert (await renew(client, admin.refresh_token)).status_code == 401
+
+
+async def test_the_replaced_token_is_refused_after_a_sign_out(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    admin = await setup_admin(client)
+    await renewed(client, admin.refresh_token)
+
+    assert (await client.post("/api/v1/auth/logout", headers=admin.headers)).status_code == 204
+
+    assert (await row(app, admin.refresh_token)).previous_refresh_token_hash is None
+    assert (await renew(client, admin.refresh_token)).status_code == 401
+
+
+async def test_the_replaced_token_is_refused_after_a_password_change(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    admin = await setup_admin(client)
+    phone = await login(client, "admin", name="Phone")
+    await renewed(client, phone.refresh_token)
+
+    response = await client.patch(
+        "/api/v1/me",
+        headers=admin.headers,
+        json={"current_password": PASSWORD, "new_password": "a new password"},
+    )
+
+    assert response.status_code == 200
+    assert (await row(app, phone.refresh_token)).previous_refresh_token_hash is None
+    assert (await renew(client, phone.refresh_token)).status_code == 401
 
 
 @pytest.mark.parametrize("token", ["", "garbage", "not-a-uuid.secret"])

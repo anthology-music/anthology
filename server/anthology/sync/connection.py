@@ -157,7 +157,7 @@ class Connection:
         except InvalidTokenError:
             self.error("invalid_token")
             return
-        info = await self._session_cache.get(claims.user_device_id)
+        info = await self._session_cache.authenticate(claims)
         if info is None or claims.user_device_id != self.info.user_device_id:
             self.error("invalid_token")
             return

@@ -53,8 +53,8 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
     except InvalidTokenError:
         await websocket.close(code=CLOSE_TOKEN_EXPIRED, reason="invalid token")
         return
-    info = await state.session_cache.get(claims.user_device_id)
-    if info is None or info.user_id != claims.user_id:
+    info = await state.session_cache.authenticate(claims)
+    if info is None:
         await websocket.close(code=CLOSE_TOKEN_EXPIRED, reason="session revoked")
         return
 

@@ -947,6 +947,25 @@ describe('Android app', () => {
     await untilSignedIn();
   });
 
+  // The answer is lost: the app comes back with the token that the server has replaced.
+  // @scenario users > Refresh token rotation > Answer lost
+  it('keeps the sign-in when the app ends before it gets the answer to a renewal', async () => {
+    const from = server.proxy.renewals.length;
+    const held = server.proxy.holdRenewal('after');
+    await renew();
+    await held.reached;
+    const before = stored('sign-in');
+    page.close();
+    forceStop();
+    held.release();
+    expect(stored('sign-in')).toBe(before);
+    await startApp();
+    await untilSignedIn();
+    const renewals = server.proxy.renewals.slice(from);
+    expect(renewals.length).toBeGreaterThanOrEqual(2);
+    expect(renewals.filter((renewal) => renewal.status !== 200)).toEqual([]);
+  });
+
   it('keeps the sign-in when the app ends before the interface hears of a renewal', async () => {
     const held = server.proxy.holdRenewal('after');
     await renew();

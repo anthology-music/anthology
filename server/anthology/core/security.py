@@ -93,10 +93,17 @@ class AccessClaims:
     user_id: UUID
     user_device_id: UUID
     expires_at: datetime
+    # The renewal the token came with (claim ``rn``); None for a token without it.
+    renewal: int | None = None
 
 
 def create_access_token(
-    key: bytes, user_id: UUID, user_device_id: UUID, role: str, ttl_seconds: int
+    key: bytes,
+    user_id: UUID,
+    user_device_id: UUID,
+    role: str,
+    ttl_seconds: int,
+    renewal: int | None = None,
 ) -> tuple[str, datetime]:
     now = utcnow()
     expires_at = now + timedelta(seconds=ttl_seconds)
@@ -108,6 +115,8 @@ def create_access_token(
         "iat": now,
         "exp": expires_at,
     }
+    if renewal is not None:
+        payload["rn"] = renewal
     return jwt.encode(payload, key, algorithm=TOKEN_ALGORITHM), expires_at
 
 
@@ -124,6 +133,7 @@ def decode_access_token(key: bytes, token: str) -> AccessClaims:
             user_id=UUID(payload["sub"]),
             user_device_id=UUID(payload["ud"]),
             expires_at=datetime.fromtimestamp(payload["exp"], tz=utcnow().tzinfo),
+            renewal=None if payload.get("rn") is None else int(payload["rn"]),
         )
-    except (jwt.PyJWTError, ValueError, KeyError) as error:
+    except (jwt.PyJWTError, ValueError, TypeError, KeyError) as error:
         raise InvalidTokenError(str(error)) from error

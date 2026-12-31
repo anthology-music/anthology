@@ -59,7 +59,7 @@ visible activity nor a foreground service.
   times that of the renderer. But it only happens to work: how the web view decides that a page is
   hidden is not documented, and it is updated apart from Android.
 - **Several entries handed over ahead:** their signed addresses live for an hour.
-- **The player with the session's tokens:** a refresh token may be used once, so two parts would
+- **The player with the session's tokens:** every use of a refresh token replaces it, so two parts would
   share it across the bridge, and the player would hold all rights of the user.
 
 ## What is proven

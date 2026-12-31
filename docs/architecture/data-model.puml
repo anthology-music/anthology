@@ -810,6 +810,8 @@ package "Users & Devices" {
   class UserDevice {
     +id : UUID
     +refreshTokenHash : String
+    +previousRefreshTokenHash : String [0..1]
+    +renewal : Integer
     +signedInAt : DateTime
     +lastUsedAt : DateTime [0..1]
     +revokedAt : DateTime [0..1]

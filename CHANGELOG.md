@@ -50,6 +50,7 @@ All notable changes to Anthology are listed here. The format follows
 
 ### Fixed
 
+- **Signed out after a lost answer:** a device whose network drops, or whose app ends, just while the sign-in is being renewed now stays signed in instead of being taken for a thief.
 - **Transcodes with tags:** players can seek in them again; the copies made before are written anew. Update the server and the tagger together.
 - A lost connection while you listen no longer marks tracks as missing and runs through the queue: the player keeps your place, and "play" goes on. After a long pause the track goes on as well.
 - **History:** a track that cannot be played on the device and is passed over no longer counts as played.
