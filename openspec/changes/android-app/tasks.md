@@ -33,4 +33,4 @@
 - [x] 3.4 `docs/releasing.md`: Android key, its backup and secrets, registration of the developer, package name and fingerprint with Google
 - [x] 3.5 Manual in both languages: installing with the browser's permission, connecting, local network, playback and battery settings, own certificate, update; walkthrough of "Apps"; `CHANGELOG.md`, roadmap (Google Play, Android Auto, QR code, lock screen for zones), agent notes
 - [x] 3.6 Entry A7 in `docs/acceptance/checklist.md` for a real phone: hours with the screen off, headphones, call, lock screen, swiping away, install and update, permission of the local network; "Only by hand" with reasons
-- [ ] 3.7 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests
+- [x] 3.7 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests
