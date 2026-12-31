@@ -67,11 +67,25 @@ export function network(routes: Record<string, Handler> = {}): Network {
   return net;
 }
 
-/** Start the app, as after installing it or after a reload. */
+const running: ReturnType<typeof getServices>[] = [];
+
+/**
+ * End every started app, as its process or page ends: a session left behind would go on renewing
+ * by its timers, and `fetch` is looked up at each request, so that a later test would see them.
+ */
+export function endApps(): void {
+  for (const { session, sync } of running.splice(0)) {
+    session.suspend();
+    sync.connection.dispose();
+  }
+}
+
+/** Start the app, as after installing it or after a reload; an app started before has ended. */
 export async function startApp(
   native: FakeNative,
   { path = '/', onReload }: { path?: string; onReload?: () => void } = {},
 ) {
+  endApps();
   bridge.native = native;
   vi.stubEnv('DEV', false);
   const desktop = await desktopPlatform();
@@ -89,5 +103,7 @@ export async function startApp(
   await router.isReady();
   const wrapper = mount(App, { global: { plugins: [Quasar, createAppI18n('de'), router, pinia] } });
   await flushPromises();
-  return { wrapper, router, reload, services: getServices() };
+  const services = getServices();
+  running.push(services);
+  return { wrapper, router, reload, services };
 }
