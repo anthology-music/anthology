@@ -146,7 +146,15 @@ const signedIn = () =>
   page.evaluate<boolean>('anthologyProof.services().session.signedIn').catch(() => false);
 
 async function signIn(): Promise<void> {
-  if (await page.evaluate<boolean>(`!!document.querySelector('input[autocomplete="url"]')`)) {
+  // The proof hook is there before the first view is drawn: do not decide on an empty page.
+  const field = await until('the app asks for the server or the user', async () => {
+    const shown = await page.evaluate<string | null>(
+      `document.querySelector('input[autocomplete="url"], input[autocomplete="username"]')
+         ?.autocomplete ?? null`,
+    );
+    return shown ?? undefined;
+  });
+  if (field === 'url') {
     await page.type('input[autocomplete="url"]', APP_ADDRESS);
     await page.click('.server-form button[type="submit"]');
     await page.click('[data-testid="server-confirm"]');
