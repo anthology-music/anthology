@@ -371,6 +371,15 @@ exec ffmpeg "$@"
     this.change('entry', String(found.id));
   }
 
+  /** The release of the track of this title. */
+  releaseOf(title: string): string {
+    const found = this.query<{ id: string }>(
+      `select t.release_id as id from tracks t join recordings r on r.id = t.recording_id
+         where r.title = '${title}'`,
+    )[0]!;
+    return uuid(found.id);
+  }
+
   /** Remove a track from the library. */
   removeTrack(title: string): void {
     this.change('track', this.tracks()[title]!);
@@ -409,6 +418,21 @@ exec ffmpeg "$@"
       });
       if (!answer.ok) throw new Error(`sign out: ${answer.status}`);
     }
+  }
+
+  /** What the web client's "Connect app" gets: a single-use code for this user. */
+  async signInCode(): Promise<string> {
+    const { access_token } = await this.api<{ access_token: string }>('/auth/login', {
+      username: ADMIN.username,
+      password: ADMIN.password,
+      device: { name: 'Browser', type: 'web', platform: 'test' },
+    });
+    const answer = await fetch(`${loopback}/api/v1/auth/codes`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${access_token}` },
+    });
+    if (!answer.ok) throw new Error(`code: ${answer.status}`);
+    return ((await answer.json()) as { code: string }).code;
   }
 
   slowDown(on: boolean): void {

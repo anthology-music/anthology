@@ -70,6 +70,35 @@ export function swipeAway(): void {
   shell(`am stack remove ${task}`);
 }
 
+/** The package of the activity in front. */
+export function inFront(): string {
+  const found = /(?:topResumedActivity|mResumedActivity)[=:].*?\s([\w.]+)\//.exec(
+    shell('dumpsys activity activities'),
+  );
+  return found?.[1] ?? '';
+}
+
+/** Tap the element of the system's screen that carries this text. */
+export async function tapText(text: RegExp): Promise<void> {
+  await until(`"${text.source}" is on the screen`, () => {
+    shell('uiautomator dump /sdcard/screen.xml');
+    for (const node of shell('cat /sdcard/screen.xml').split('<node ')) {
+      const shown = / text="([^"]*)"/.exec(node)?.[1] ?? '';
+      const at = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(node);
+      if (!at || !text.test(shown)) continue;
+      const [left, top, right, bottom] = at.slice(1).map(Number) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+      shell(`input tap ${Math.round((left + right) / 2)} ${Math.round((top + bottom) / 2)}`);
+      return true;
+    }
+    return undefined;
+  });
+}
+
 /** How many frames the app has drawn, the web view's included. */
 export function framesDrawn(): string {
   return /Total frames rendered: (\d+)/.exec(shell(`dumpsys gfxinfo ${PACKAGE}`))?.[1] ?? '';

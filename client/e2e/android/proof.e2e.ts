@@ -11,6 +11,7 @@
  * The server of the proof gives addresses and access tokens a minute of life; the proof build
  * of the app waits two minutes instead of ten without sound.
  */
+import { createServer } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -20,6 +21,7 @@ import {
   appPid,
   framesDrawn,
   grantLocalNetwork,
+  inFront,
   mediaSession,
   notification,
   Page,
@@ -27,6 +29,7 @@ import {
   rendererPids,
   shell,
   swipeAway,
+  tapText,
   until,
 } from './device';
 import { examine } from './mp4';
@@ -140,6 +143,15 @@ const signedIn = () =>
   page.evaluate<boolean>('anthologyProof.services().session.signedIn').catch(() => false);
 
 async function signIn(): Promise<void> {
+  // The sign-in outlives a restart: then there is no form.
+  const kept = await until('a form or the signed-in interface', async () => {
+    if (await signedIn()) return 'signed in';
+    const form = 'input[autocomplete="url"], input[autocomplete="username"]';
+    return (await page.evaluate<boolean>(`!!document.querySelector('${form}')`))
+      ? 'form'
+      : undefined;
+  });
+  if (kept === 'signed in') return;
   if (await page.evaluate<boolean>(`!!document.querySelector('input[autocomplete="url"]')`)) {
     await page.type('input[autocomplete="url"]', APP_ADDRESS);
     await page.click('.server-form button[type="submit"]');
@@ -153,10 +165,7 @@ async function signIn(): Promise<void> {
   await until('signed in', async () => (await signedIn()) || undefined);
 }
 
-/**
- * End the app and start it: the player holds nothing, the queue is shown where the server has
- * it. The sign-in is kept in memory only until pull request 2.
- */
+/** End the app and start it: the player holds nothing, the queue is shown where the server has it. */
 async function restartApp(): Promise<void> {
   page.close();
   shell(`am force-stop ${PACKAGE}`);
@@ -842,6 +851,211 @@ describe('Android app', () => {
     shell(`am start -n ${PACKAGE}/.MainActivity`);
     await attach();
     await store('pause()');
+  });
+
+  const back = () => shell('input keyevent KEYCODE_BACK');
+  const shown = (selector: string) =>
+    page.evaluate<boolean>(`!!document.querySelector('${selector}')`);
+  const appears = (selector: string) =>
+    until(`"${selector}" appears`, async () => (await shown(selector)) || undefined);
+  const disappears = (selector: string) =>
+    until(`"${selector}" goes`, async () => !(await shown(selector)) || undefined);
+  const path = () => page.evaluate<string>('location.pathname + location.hash');
+
+  /** What a browser does with a link to the app. */
+  const openLink = (server: string, code: string) =>
+    shell(
+      `am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE ` +
+        `-d 'anthology://connect?server=${encodeURIComponent(server)}&code=${code}'`,
+    );
+
+  /** A web server of its own, which counts who connects. */
+  async function elsewhere(port: number) {
+    let connections = 0;
+    const listener = createServer((socket) => {
+      connections += 1;
+      socket.end('HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nhere');
+    });
+    await new Promise<void>((resolve) => listener.listen(port, '0.0.0.0', resolve));
+    return {
+      address: `http://10.0.2.2:${port}`,
+      connections: () => connections,
+      close: () => listener.close(),
+    };
+  }
+
+  // @scenario client-apps > Android app > Back
+  it('closes what is open on Back, and at the first page leaves with the music playing', async () => {
+    await quiet();
+    await restartApp();
+    await play(['Long FLAC']);
+    await playsFrom(2);
+    const first = await path();
+    await page.click('[data-testid="nav-more"]');
+    await appears('[data-testid="nav-more-menu"]');
+    back();
+    await disappears('[data-testid="nav-more-menu"]');
+
+    // A dialog: the question of a link.
+    openLink('http://10.0.2.2:8499', 'abc');
+    await appears('[data-testid="connect-dialog"]');
+    back();
+    await disappears('[data-testid="connect-dialog"]');
+    expect(await path()).toBe(first);
+    expect(inFront()).toBe(PACKAGE);
+
+    // One page further, and Back returns to it.
+    await page.click('a[href$="/works"]');
+    await until('the works', async () => (await path()) !== first || undefined);
+    back();
+    await until('the first page', async () => (await path()) === first || undefined);
+
+    back();
+    await until('the app is left', () => (inFront() !== PACKAGE ? true : undefined));
+    await sleep(3_000);
+    expect(mediaSession().state).toBe('PLAYING');
+    shell(`am start -n ${PACKAGE}/.MainActivity`);
+  });
+
+  // @scenario client-apps > Connecting the app from the browser > Link of a foreign website
+  it('contacts nothing for a link of another website that is declined', async () => {
+    const foreign = await elsewhere(8495);
+    try {
+      openLink(foreign.address, 'abc');
+      await appears('[data-testid="connect-dialog"]');
+      expect(
+        await page.evaluate<string>(
+          `document.querySelector('[data-testid="connect-server"]').textContent.trim()`,
+        ),
+      ).toBe(foreign.address);
+      await page.click('[data-testid="connect-cancel"]');
+      await disappears('[data-testid="connect-dialog"]');
+
+      // The same when the link starts the app.
+      page.close();
+      shell(`am force-stop ${PACKAGE}`);
+      openLink(foreign.address, 'abc');
+      await attach();
+      await appears('[data-testid="connect-dialog"]');
+      await page.click('[data-testid="connect-cancel"]');
+      await sleep(3_000);
+
+      expect(foreign.connections()).toBe(0);
+      expect(await signedIn()).toBe(true);
+    } finally {
+      foreign.close();
+    }
+  });
+
+  it('respects the keyboard, and connects with the code of a link', async () => {
+    await page.click('[data-testid="nav-more"]');
+    await page.click('[data-testid="nav-logout"]');
+    await appears('input[autocomplete="current-password"]');
+    // The emulator has a keyboard of its own, which would keep the on-screen one away.
+    shell('settings put secure show_ime_with_hard_keyboard 1');
+    const height = () => page.evaluate<number>('innerHeight');
+    // Between the status bar and the navigation bar.
+    const whole = await height();
+    expect(whole).toBeLessThan(await page.evaluate<number>('screen.height'));
+    const at = await page.evaluate<{ x: number; y: number; top: number }>(
+      `(() => { const box = document.querySelector('input[autocomplete="current-password"]')
+           .getBoundingClientRect();
+         return { x: (box.x + box.width / 2) * devicePixelRatio,
+                  y: (box.y + box.height / 2) * devicePixelRatio,
+                  top: (screen.height - innerHeight) * devicePixelRatio / 2 }; })()`,
+    );
+    shell(`input tap ${Math.round(at.x)} ${Math.round(at.y + at.top)}`);
+    await until('the keyboard takes its room', async () =>
+      (await height()) < whole - 100 ? true : undefined,
+    );
+    back();
+    await until('the keyboard is gone', async () => (await height()) === whole || undefined);
+
+    openLink(`http://${APP_ADDRESS}`, await server.signInCode());
+    await appears('[data-testid="connect-confirm"]');
+    await page.click('[data-testid="connect-confirm"]');
+    await sleep(2_000);
+    await attach();
+    await until('signed in', async () => (await signedIn()) || undefined);
+    await appears('[data-testid="connect-done"]');
+    await page.click('[data-testid="connect-done-close"]');
+  });
+
+  it("opens a web address in the system's browser and keeps its view", async () => {
+    const foreign = await elsewhere(8496);
+    try {
+      const before = await path();
+      await page.evaluate(
+        `(() => { const a = document.createElement('a'); a.href = '${foreign.address}/page';
+           a.target = '_blank'; a.rel = 'noopener'; document.body.append(a); a.click(); a.remove(); })()`,
+      );
+      await until('another app is in front', () => (inFront() !== PACKAGE ? true : undefined));
+      // Nothing but a web address leaves the app.
+      await until('the browser asks', () => foreign.connections() || undefined);
+      shell(`am start -n ${PACKAGE}/.MainActivity`);
+      await attach();
+      expect(await path()).toBe(before);
+    } finally {
+      foreign.close();
+    }
+  });
+
+  const downloads = () => shell('ls /sdcard/Download').split('\n').filter(Boolean);
+
+  async function openAlbum(title: string): Promise<void> {
+    await page.evaluate(`void (location.hash = '#/local/releases/${server.releaseOf(title)}')`);
+    await appears('[data-testid="download-release"]');
+  }
+
+  const notice = () =>
+    page.evaluate<string>(
+      `document.querySelector('[data-testid="download-notice"]')?.textContent ?? ''`,
+    );
+
+  // @scenario client-apps > Saving files > Album as zip
+  it('saves an album as zip where the user chooses, under the suggested name', async () => {
+    shell('rm -f /sdcard/Download/*');
+    await openAlbum('Long FLAC');
+    await page.click('[data-testid="download-release"]');
+    await tapText(/^save$/i);
+
+    await until('the app says it is saved', async () => (await notice()) || undefined, 60_000);
+    const files = downloads();
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatch(/Long flac.*\.zip$/i);
+    expect(shell(`unzip -l '/sdcard/Download/${files[0]}'`)).toContain('.flac');
+  });
+
+  // @scenario client-apps > Saving files > Dialog cancelled
+  it('saves nothing and reports nothing when the dialog is cancelled', async () => {
+    shell('rm -f /sdcard/Download/*');
+    await openAlbum('Long FLAC');
+    await page.click('[data-testid="download-release"]');
+    await until('the dialog', () => (inFront() !== PACKAGE ? true : undefined));
+    // The first Back may only close the keyboard of the name's field.
+    await until('the app is back', () => {
+      if (inFront() === PACKAGE) return true;
+      back();
+      return undefined;
+    });
+    await sleep(3_000);
+
+    expect(downloads()).toEqual([]);
+    expect(await notice()).toBe('');
+  });
+
+  // @scenario client-apps > Saving files > Connection lost during a download
+  it('reports a download that breaks off and leaves no file', async () => {
+    shell('rm -f /sdcard/Download/*');
+    await openAlbum('Noise 1');
+    server.proxy.cutDownload = true;
+    await page.click('[data-testid="download-release"]');
+    await tapText(/^save$/i);
+
+    await until('the app says something', async () => (await notice()) || undefined, 60_000);
+    expect(server.proxy.cutDownload).toBe(false);
+    expect(await notice()).toMatch(/nicht gespeichert werden|could not be saved/i);
+    expect(downloads()).toEqual([]);
   });
 
   // Last: the app is signed out afterwards.
