@@ -8,6 +8,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -29,6 +30,9 @@ const TAGGER_PORT = 8410;
 export const ADMIN = { name: 'Lukas', username: 'lukas', password: 'correct horse battery' };
 /** As the emulator reaches this machine. */
 export const APP_ADDRESS = `10.0.2.2:${PORT}`;
+const TLS_PORT = 8493;
+/** The same server over HTTPS, with a certificate of an authority of its own. */
+export const APP_TLS_ADDRESS = `10.0.2.2:${TLS_PORT}`;
 const loopback = `http://127.0.0.1:${SERVER_PORT}`;
 
 export interface Track {
@@ -249,6 +253,39 @@ exec ffmpeg "$@"
       ANTHOLOGY_MUSICBRAINZ_PUBLIC_URL: 'http://127.0.0.1:9',
       ANTHOLOGY_OUTPUT_DISCOVERY: 'false',
     };
+  }
+
+  /**
+   * Serve HTTPS too, with an authority and a certificate made now, and return the authority's
+   * certificate and the name Android's store of authorities wants for it.
+   */
+  async serveTls(): Promise<{ certificate: string; storeName: string }> {
+    const file = (name: string) => join(this.folder, name);
+    const openssl = (...args: string[]) => execFileSync('openssl', args, { encoding: 'utf8' });
+    const key = ['-newkey', 'rsa:2048', '-nodes'];
+    openssl(
+      ...['req', '-x509', ...key, '-days', '2', '-subj', '/CN=Anthology proof authority'],
+      ...['-keyout', file('authority.key'), '-out', file('authority.pem')],
+    );
+    openssl(
+      ...['req', ...key, '-subj', '/CN=10.0.2.2'],
+      ...['-keyout', file('server.key'), '-out', file('server.csr')],
+    );
+    writeFileSync(
+      file('server.ext'),
+      'subjectAltName=IP:10.0.2.2\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n',
+    );
+    openssl(
+      ...['x509', '-req', '-in', file('server.csr'), '-days', '2', '-extfile', file('server.ext')],
+      ...['-CA', file('authority.pem'), '-CAkey', file('authority.key'), '-CAcreateserial'],
+      ...['-out', file('server.pem')],
+    );
+    await this.proxy.listen(TLS_PORT, {
+      key: readFileSync(file('server.key')),
+      cert: readFileSync(file('server.pem')),
+    });
+    const hash = openssl('x509', '-in', file('authority.pem'), '-noout', '-subject_hash_old');
+    return { certificate: file('authority.pem'), storeName: `${hash.trim()}.0` };
   }
 
   async stop(): Promise<void> {
