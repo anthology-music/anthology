@@ -10,6 +10,9 @@ export type Authority = Schemas['AuthorityOut'];
 /** The package types a Linux user chooses between. */
 export const LINUX_PACKAGES = ['linux-deb', 'linux-rpm'] as const;
 
+/** The package of the Android app. */
+export const ANDROID_APK = 'android-apk';
+
 /** The package of a system; null if the system has none, or the user has to choose. */
 export function preferredPackage(
   system: ReturnType<typeof detectSystem>,
@@ -17,11 +20,12 @@ export function preferredPackage(
 ): string | null {
   if (system === 'Windows') return 'windows-nsis';
   if (system === 'macOS') return 'macos-dmg';
+  if (system === 'Android') return ANDROID_APK;
   return system === 'Linux' ? linux : null;
 }
 
 /** Packages the interface has a name for; others show their ID. */
-export const NAMED_PACKAGES = ['linux-deb', 'linux-rpm', 'windows-nsis', 'macos-dmg'];
+export const NAMED_PACKAGES = ['linux-deb', 'linux-rpm', 'windows-nsis', 'macos-dmg', ANDROID_APK];
 
 /** Reasons of the server the interface explains; others read as a general failure. */
 export const REASONS = [

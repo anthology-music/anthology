@@ -8,6 +8,11 @@ All notable changes to Anthology are listed here. The format follows
 
 ### Added
 
+- **Android app** (Android 8.0 or newer, phones and tablets) with the interface of the web client; it works without Google's services.
+  - Music plays on with the screen off and in other apps, controlled from the notification, the lock screen and headphones; it pauses for calls and unplugged headphones and goes on by itself after a gap in the network of up to ten minutes. Removing the app from the recent apps stops it.
+  - You choose your server as in the desktop app; on newer Android versions the app explains and asks for the permission to reach devices in the home network. The sign-in is stored encrypted and is not part of the device's backups.
+  - It offers no offline content yet and is not on Google Play.
+- **The Android app from your own server:** every release holds a signed `.apk`; "Apps" puts it first on Android and names the next step, "Connect app" works in the browser of the same phone, and the app updates itself from your server after you agree, also over plain HTTP.
 - **Offline listening in the desktop app:** mark albums and playlists to keep them on this computer and play them without a connection to your server.
   - The app downloads in the background, goes on after interruptions, keeps the copies current and shows the state of every mark; you set the quality and a space limit per device, and at least 5 GB of the disk stay free.
   - Without a connection it shows your offline content, with search and its own queue; when the server is back, the music plays on, the queue replaces the one on the server, and your plays and favorites are added with their times.
@@ -47,6 +52,11 @@ All notable changes to Anthology are listed here. The format follows
 - **Publisher catalogue files (admins):** import a CSV or Excel list, from a publisher without a searchable website or of your own sheet music; assign its columns in a preview, and the works are searched in it like on a website, without contacting anybody. A newer file replaces the catalogue, reports the rows it left out and searches the works again.
 - **Publishers read by a language model (admins, optional):** the operator configures a language model, a self-hosted server with an OpenAI-compatible interface or the Claude API (`ANTHOLOGY_LLM_*`), and the adapter "Language model" reads publisher websites without usable structured data. What a model read only becomes a suggestion in the review list, with its passages. Only the page text is sent; pages reserved from text and data mining are never given to it, requests per day are limited, and a changed host needs a new test search and confirmation. Without configuration nothing changes.
 - **Source services:** logins confirmed on the provider's page (link and code), as Tidal needs them, and a logout that also ends the session in the service and is repeated while the service cannot delete its stored session; orders of a logged-out source wait, show why and continue after the login; a cancelled order imports the tracks already downloaded and deletes incomplete files.
+
+### Changed
+
+- **Narrow windows,** also in the browser and the desktop app: the navigation lies at the bottom, and while tracks are selected for editing their actions take its place.
+- **Apps:** an iPad whose browser calls itself a Mac now says that there is no app for it, as on other iPads.
 
 ### Fixed
 

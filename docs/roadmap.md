@@ -34,7 +34,13 @@ Collected decisions to revisit or features deferred on purpose; each needs its o
 | Looking for newer profile versions on a schedule, and browsing a directory of profiles (`anthology-publishers`) | change `publisher-profiles` | today only an admin asks; a schedule would contact third parties unattended |
 | Offline video | change `offline-sync` | per-device resolution limit applies |
 | Offline: editing playlists, and the filter syntax of the search, without a connection | change `offline-sync` | playlist edits merge through their order keys |
-| Offline: rules for Wi-Fi and metered connections | change `offline-sync` | come with the Android app; the setting for Wi-Fi only exists |
+| Offline: rules for Wi-Fi and metered connections | change `offline-sync` | come with offline content on Android (`android-offline`); the setting for Wi-Fi only exists |
+| Offline content in the Android app (`android-offline`) | change `android-app` | stored tracks stand in the same queue as streamed ones; the player takes its next entry from an exchangeable source |
+| Publishing the Android app on Google Play | change `android-app` | decided: later; first the user's server and GitHub |
+| Android Auto | change `android-app` | none specified |
+| Connecting the app by scanning a QR code | change `android-app` | today "Connect app" works in the browser of the same phone, else the address is typed |
+| Controlling a speaker zone from the lock screen | change `android-app` | the phone plays nothing and shows no notification while it controls a zone |
+| A player bar of one row with a large player view (narrow windows) | change `android-app` | agreed as a project of its own |
 | Signing the desktop packages with paid certificates (Windows, macOS notarization) | change `desktop-app` | until then the systems warn, and Windows' Smart App Control blocks the app |
 | Desktop app: starting with the system, finding servers in the network, several servers side by side, AppImage and arm64 packages for Linux and Windows | change `desktop-app` | none specified |
 | Purchase stores as sources | `sources` spec (source service interface v1) | a separate source service per store |

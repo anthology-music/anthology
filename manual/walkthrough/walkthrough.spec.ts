@@ -8,7 +8,14 @@
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { type Browser, expect, type Page, test } from '@playwright/test';
+import {
+  type Browser,
+  type BrowserContextOptions,
+  devices,
+  expect,
+  type Page,
+  test,
+} from '@playwright/test';
 
 const ADMIN = { name: 'Lukas', username: 'lukas', password: 'correct horse battery' };
 const OUT = fileURLToPath(new URL('../public/screenshots/', import.meta.url));
@@ -69,11 +76,16 @@ async function signIn(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/local\/albums$/);
 }
 
-async function inLanguage(browser: Browser, language: Language): Promise<Page> {
+async function inLanguage(
+  browser: Browser,
+  language: Language,
+  options: BrowserContextOptions = {},
+): Promise<Page> {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 800 },
     colorScheme: 'dark',
     locale: language === 'de' ? 'de-CH' : 'en-GB',
+    ...options,
   });
   await context.addInitScript((value) => {
     globalThis.localStorage.setItem('anthology.language', value);
@@ -473,6 +485,22 @@ for (const language of LANGUAGES) {
     await expect(page.getByTestId('publisher-update')).toBeVisible();
     await shoot(page, language, 'publisher-update');
 
+    await page.context().close();
+  });
+
+  // "Apps" as a browser on an Android phone shows it.
+  test(`screenshots on a phone (${language})`, async ({ browser }) => {
+    const page = await inLanguage(browser, language, {
+      userAgent: devices['Pixel 7'].userAgent,
+      viewport: { width: 412, height: 860 },
+      isMobile: true,
+      hasTouch: true,
+    });
+    await signIn(page);
+    await page.goto('/settings');
+    await expect(page.getByTestId('apps-preferred')).toContainText('Android');
+    await page.locator('#apps-title').evaluate((element) => element.scrollIntoView());
+    await shoot(page, language, 'apps-android');
     await page.context().close();
   });
 }

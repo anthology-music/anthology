@@ -4,7 +4,7 @@
 
 Choose **Play** on an album to play it from the start, or the play button of a track to play from there. The **⋮** menu of a track offers **Play next** and **Add to queue**.
 
-The player at the bottom shows the current track, its position and the volume, with buttons for previous, play/pause and next.
+The player at the bottom shows the current track, its position and the volume, with buttons for previous, play/pause and next. In the [Android app](./android-app) you set the volume with the buttons of your device.
 
 If the connection to your server is lost while you listen, the player keeps your place and marks no track as missing: press play to go on. This also works after a long pause.
 

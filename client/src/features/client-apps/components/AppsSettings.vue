@@ -3,7 +3,8 @@
   <section v-if="!inApp" class="settings-section" aria-labelledby="apps-title">
     <h2 id="apps-title" class="settings-section__title">{{ t('apps.title') }}</h2>
     <p>{{ t('apps.intro') }}</p>
-    <ConnectApp v-if="!mobile" />
+    <!-- There is no app to connect on an iPhone or iPad. -->
+    <ConnectApp v-if="system !== 'iOS'" />
 
     <p v-if="loadFailed" class="form-error" role="alert">
       <q-icon name="info" aria-hidden="true" />{{ t('apps.loadFailed') }}
@@ -19,9 +20,9 @@
         {{ t(apps.reason === 'no_release_key' ? 'apps.noReleaseKey' : 'apps.noRelease') }}
       </p>
       <template v-else>
-        <p v-if="mobile" data-testid="apps-mobile">
+        <p v-if="system === 'iOS'" data-testid="apps-ios">
           <q-icon name="phone_iphone" aria-hidden="true" />
-          {{ t(system === 'iOS' ? 'apps.ios' : 'apps.android') }}
+          {{ t('apps.ios') }}
         </p>
         <div v-if="system === 'Linux'" class="apps__linux">
           <span id="apps-linux-label">{{ t('apps.linuxQuestion') }}</span>
@@ -35,7 +36,9 @@
           />
         </div>
         <div v-if="preferred" data-testid="apps-preferred">
-          <h3 class="apps__heading">{{ t('apps.forYou') }}</h3>
+          <h3 class="apps__heading">
+            {{ t(system === 'Android' ? 'apps.forDevice' : 'apps.forYou') }}
+          </h3>
           <ul class="item-list">
             <AppPackageRow
               preferred
@@ -47,6 +50,10 @@
               @settled="settled"
             />
           </ul>
+          <p v-if="system === 'Android' && saved" role="status" data-testid="apps-next-step">
+            <q-icon name="info" aria-hidden="true" />
+            {{ t('apps.androidNextStep') }}
+          </p>
         </div>
         <div v-if="others.length" data-testid="apps-others">
           <h3 class="apps__heading">{{ t(preferred ? 'apps.others' : 'apps.all') }}</h3>
@@ -89,7 +96,7 @@ import { detectSystem } from '@/platform/device';
 import { platform } from '@/platform/platform';
 import { getServices } from '@/services';
 
-import { LINUX_PACKAGES, preferredPackage, type Apps, type Authority } from '../apps';
+import { ANDROID_APK, LINUX_PACKAGES, preferredPackage, type Apps, type Authority } from '../apps';
 import AppPackageRow from './AppPackageRow.vue';
 import AppUpdateSettings from './AppUpdateSettings.vue';
 import AuthorityCertificate from './AuthorityCertificate.vue';
@@ -99,7 +106,6 @@ import ConnectApp from './ConnectApp.vue';
 const { t } = useI18n();
 const inApp = platform().choosesServer;
 const system = detectSystem();
-const mobile = system === 'Android' || system === 'iOS';
 
 /** Signed addresses hold for an hour: older ones are asked for again. */
 const FRESH_MS = 30 * 60_000;
@@ -107,6 +113,8 @@ const apps = shallowRef<Apps | null>(null);
 const authority = shallowRef<Authority | null>(null);
 const loadFailed = ref(false);
 const actionFailed = ref(false);
+/** The `.apk` was handed to the browser: what follows is up to the user. */
+const saved = ref(false);
 const busy = ref(new Set<string>());
 const linux = ref<string | null>(null);
 let loadedAt = 0;
@@ -192,7 +200,9 @@ async function fetchPackage(id: string): Promise<void> {
 async function download(id: string): Promise<void> {
   if (Date.now() - loadedAt > FRESH_MS) await load();
   const entry = apps.value?.packages.find((candidate) => candidate.id === id);
-  if (entry?.url && entry.name) await platform().saveUrl(entry.url, entry.name);
+  if (!entry?.url || !entry.name) return;
+  await platform().saveUrl(entry.url, entry.name);
+  if (id === ANDROID_APK) saved.value = true;
 }
 
 async function downloadAuthority(): Promise<void> {

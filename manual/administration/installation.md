@@ -53,7 +53,7 @@ Open `http://<host>:8400`. A fresh installation opens the setup, where you creat
 
 ## The apps for your users
 
-Signed-in users get the [desktop app](/guide/desktop-app) from your server under **Settings › Apps**, in the server's own version. This works with released versions only: images tagged `edge` offer no packages.
+Signed-in users get the [desktop app](/guide/desktop-app) and the [Android app](/guide/android-app) from your server under **Settings › Apps**, in the server's own version. This works with released versions only: images tagged `edge` offer no packages.
 
 By default the server downloads a package from the project's release on GitHub when a user first asks for it, and keeps it in the cache volume. The request reveals the requested version and nothing else. A proxy is taken from `HTTPS_PROXY`. `ANTHOLOGY_APPS_DOWNLOAD=false` switches this off.
 
