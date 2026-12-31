@@ -16,6 +16,7 @@
       :disable="busy"
       @update:model-value="reset"
     />
+    <LocalNetworkNotice v-if="network" @allowed="submit" />
     <p v-if="problem" class="form-error" role="alert" data-testid="server-problem">
       <q-icon name="error_outline" aria-hidden="true" /> {{ t(problem) }}
     </p>
@@ -79,6 +80,7 @@ import OfflineLoss from '@/features/offline/components/OfflineLoss.vue';
 import { type Loss, offlineLoss } from '@/features/offline/loss';
 
 import { type ChosenServer, chooseServer } from '../server';
+import LocalNetworkNotice from './LocalNetworkNotice.vue';
 
 const emit = defineEmits<{ done: [] }>();
 const { t } = useI18n();
@@ -88,6 +90,8 @@ const current = control.current();
 const address = ref('');
 const busy = ref(false);
 const problem = ref<string | null>(null);
+/** The server lies in the local network, which the app may not reach yet. */
+const network = ref(false);
 const insecure = ref<ChosenServer | null>(null);
 /** What changing to `chosen` would remove from this computer. */
 const losing = ref<Loss | null>(null);
@@ -96,6 +100,7 @@ const chosen = ref<ChosenServer | null>(null);
 let interrupted = false;
 
 function reset(): void {
+  network.value = false;
   problem.value = null;
   insecure.value = null;
   losing.value = null;
@@ -108,6 +113,11 @@ async function submit(): Promise<void> {
   reset();
   try {
     const checked = await control.check(address.value.trim());
+    if (checked.outcome === 'local_network') {
+      // Explained first; then the system asks.
+      network.value = true;
+      return;
+    }
     if (checked.outcome !== 'ok' || !checked.url) {
       const outcome = checked.outcome === 'ok' ? 'unreachable' : checked.outcome;
       problem.value = `server.outcomes.${outcome}`;

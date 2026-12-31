@@ -82,6 +82,7 @@
     <q-footer v-if="auth.account" class="main-footer">
       <VersionNotice />
       <SignInNotKept dismissible />
+      <LocalNetworkWatch />
       <DownloadNotice />
       <PlayerBar />
       <PhoneNav
@@ -104,6 +105,7 @@ import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import ConnectionState from '@/components/ConnectionState.vue';
+import LocalNetworkWatch from '@/features/client-apps/components/LocalNetworkWatch.vue';
 import SignInNotKept from '@/features/client-apps/components/SignInNotKept.vue';
 import VersionNotice from '@/features/client-apps/components/VersionNotice.vue';
 import { useVersionStore } from '@/features/client-apps/versionStore';

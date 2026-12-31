@@ -57,6 +57,8 @@ export class AuthSession {
   /** Counts sign-outs: answers to requests of an older generation are dropped. */
   private generation = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** While suspended nothing renews by itself. */
+  private suspended = false;
   private listeners = new Set<Listener>();
   private tokenListeners = new Set<TokenListener>();
   readonly state: SessionState = { user: null, deviceId: null };
@@ -66,7 +68,13 @@ export class AuthSession {
 
   constructor(
     private readonly storage: KeyValueStorage,
-    private readonly options: { baseUrl?: string; fetch?: typeof fetch; now?: () => number } = {},
+    private readonly options: {
+      baseUrl?: string;
+      fetch?: typeof fetch;
+      now?: () => number;
+      /** Renews in place of this session's own request (platform().renewSignIn). */
+      renew?: (() => Promise<{ status: number; body: string }>) | null;
+    } = {},
   ) {
     this.client = createClient<paths>({
       baseUrl: options.baseUrl ?? '',
@@ -205,10 +213,13 @@ export class AuthSession {
       throw new AuthError('signed_out');
     }
     const generation = this.generation;
-    const send = () =>
-      this.reach(
-        this.client.POST('/api/v1/auth/refresh', { body: { refresh_token: refreshToken } }),
-      ).catch(() => null);
+    const renew = this.options.renew;
+    const send = renew
+      ? () => this.renewedBy(renew)
+      : () =>
+          this.reach(
+            this.client.POST('/api/v1/auth/refresh', { body: { refresh_token: refreshToken } }),
+          ).catch(() => null);
     const answer = await (this.aroundRefresh ? this.aroundRefresh(send) : send());
     this.expect(generation);
     if (answer?.data) {
@@ -222,6 +233,32 @@ export class AuthSession {
     }
     this.retryLater();
     throw new AuthError('server_unreachable');
+  }
+
+  /** A renewal by the native part, which uses the token it keeps. */
+  private async renewedBy(
+    renew: () => Promise<{ status: number; body: string }>,
+  ): Promise<RenewalAnswer> {
+    // What is still being written must be what it reads.
+    await this.writing.catch(() => undefined);
+    const answer = await renew().catch(() => null);
+    if (!answer || answer.status < 200) return null;
+    const response = new Response(null, { status: answer.status });
+    if (answer.status !== 200) return { response };
+    return { response, data: JSON.parse(answer.body) as TokenResponse };
+  }
+
+  /** Stop renewing by the clock, e.g. while the app rests in the background. */
+  suspend(): void {
+    this.suspended = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  /** Renew at once and go on renewing by the clock. */
+  async resume(): Promise<void> {
+    this.suspended = false;
+    if (this.stored) await this.refresh().catch(() => undefined);
   }
 
   /** A request that gets no answer at all. */
@@ -266,6 +303,8 @@ export class AuthSession {
 
   private schedule(delayMs: number): void {
     if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    if (this.suspended) return;
     this.timer = setTimeout(
       () => void this.refresh().catch(() => undefined),
       Math.max(delayMs, 1_000),

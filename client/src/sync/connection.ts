@@ -48,6 +48,7 @@ export class SyncConnection {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stopped = true;
   private disposed = false;
+  private held = false;
   private readonly stateListeners = new Set<(state: ConnectionState) => void>();
   private readonly messageListeners = new Set<(message: ServerMessage) => void>();
   private readonly openListeners = new Set<() => void>();
@@ -81,8 +82,19 @@ export class SyncConnection {
     this.stop();
   }
 
+  /** Close and stay closed, whoever asks to start, until `release`. */
+  hold(): void {
+    this.held = true;
+    this.stop();
+  }
+
+  /** Let `start` work again; the caller starts. */
+  release(): void {
+    this.held = false;
+  }
+
   start(): void {
-    if (!this.stopped || this.disposed) return;
+    if (!this.stopped || this.disposed || this.held) return;
     this.stopped = false;
     this.unsubscribeToken = this.options.tokens.onToken((token) => {
       if (this.stateValue === 'live') this.send({ type: 'auth', data: { token } });
