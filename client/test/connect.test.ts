@@ -11,9 +11,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import ConnectApp from '@/features/client-apps/components/ConnectApp.vue';
 import ConnectDialog from '@/features/client-apps/components/ConnectDialog.vue';
-import { CONNECTED_MARKER } from '@/features/client-apps/connect';
+import { connectLink, CONNECTED_MARKER } from '@/features/client-apps/connect';
 import { setServices } from '@/services';
 
+import capacitorConfig from '../src-capacitor/capacitor.config.json';
 import { bridge, network, startApp } from './fakeApp';
 import { checked, fakeNative, type FakeNative } from './fakeNative';
 import { type Handler, json, tokens } from './fakeServer';
@@ -419,6 +420,31 @@ describe('"Connect app" in the web client', () => {
     expect(wrapper.find('[data-testid="connect-address"]').text()).toBe(location.origin);
     expect(wrapper.text()).toContain('Öffnet sich nichts?');
     expect(wrapper.html()).not.toContain(CODE);
+  });
+
+  // The scenario "App on the same phone" is checked by hand (docs/acceptance/checklist.md):
+  // that only our app receives the link is up to the browser and Android.
+  it('addresses the link to our app alone in a browser on Android', async () => {
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (Linux; Android 10; K) Chrome/140.0 Mobile Safari/537.36',
+      language: 'de',
+    });
+    const opened: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      opened.push(this.href);
+    });
+    const wrapper = await page(newCode());
+
+    await wrapper.find('[data-testid="connect-app"]').trigger('click');
+    await flushPromises();
+
+    const [address, intent] = opened[0]!.split('#');
+    expect(intent).toBe(`Intent;scheme=anthology;package=${capacitorConfig.appId};end`);
+    // What the browser hands to the app is the link the app reads.
+    expect(address!.replace(/^intent:/, 'anthology:')).toBe(connectLink(location.origin, CODE));
+    expect(wrapper.text()).toContain('landest du im Play Store?');
   });
 
   it('copies the address also over plain HTTP', async () => {

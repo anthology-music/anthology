@@ -1,6 +1,6 @@
 # Offline hören
 
-Mit der [Desktop-App](./desktop-app) nimmst du Alben und Playlists mit und hörst sie ohne Verbindung zu deinem Server.
+Mit der [Desktop-App](./desktop-app) nimmst du Alben und Playlists mit und hörst sie ohne Verbindung zu deinem Server. Die [Android-App](./android-app) bietet das noch nicht.
 
 ::: info
 Die Web-Oberfläche im Browser bietet keine Offline-Nutzung: Ein Browser darf gespeicherte Dateien jederzeit löschen. Außerdem braucht es einen Server, der Offline-Inhalte kennt; bei einem älteren bietet die App sie nicht an.

@@ -86,6 +86,8 @@ export default {
       opened: 'Die App sollte sich jetzt öffnen und fragen, ob sie verbunden werden soll.',
       nothing:
         'Öffnet sich nichts? Dann installiere zuerst die App von dieser Seite. Du kannst sie auch selbst starten, diese Adresse eingeben und dich mit deinem Passwort anmelden:',
+      nothingAndroid:
+        'Öffnet sich nichts oder landest du im Play Store? Dann ist die App noch nicht installiert. Im Play Store gibt es sie nicht, installiere sie also zuerst von dieser Seite. Du kannst sie auch selbst starten, diese Adresse eingeben und dich mit deinem Passwort anmelden:',
       copy: 'Adresse kopieren',
       copied: 'Kopiert',
       copyFailed: 'Kopieren hat nicht geklappt. Markiere die Adresse und kopiere sie selbst.',
@@ -118,7 +120,7 @@ export default {
       installing:
         'Die Musik auf diesem Computer hört jetzt auf. Anthology installiert die neue Version und startet neu.',
       confirming:
-        'Bestätige die Installation. Die Musik hört erst mit der Installation auf. Danach öffnest du Anthology wieder.',
+        'Bestätige die Installation. Die Musik hört erst mit der Installation auf. Öffnet sich Anthology danach nicht von selbst, öffne es wieder.',
     },
     state: {
       current:
@@ -982,11 +984,13 @@ export default {
   apps: {
     title: 'Apps',
     intro:
-      'Anthology gibt es auch als App für deinen Computer, passend zur Version deines Servers.',
+      'Anthology gibt es auch als App für deinen Computer und für Android-Smartphones und -Tablets, passend zur Version deines Servers.',
     forYou: 'Für diesen Computer',
+    forDevice: 'Für dieses Gerät',
     others: 'Weitere Pakete',
     all: 'Alle Pakete',
-    android: 'Für Android gibt es noch keine App. Du kannst Anthology hier im Browser nutzen.',
+    androidNextStep:
+      'Öffne die Datei nach dem Herunterladen. Fragt Android nach, erlaube deinem Browser, Apps zu installieren.',
     ios: 'Für iPhone und iPad gibt es keine App. Anthology läuft hier im Browser.',
     linuxQuestion: 'Welches Linux nutzt du?',
     linuxTypes: { 'linux-deb': 'Debian, Ubuntu', 'linux-rpm': 'Fedora, openSUSE' },
@@ -995,6 +999,7 @@ export default {
       'linux-rpm': 'Linux (Fedora, openSUSE)',
       'windows-nsis': 'Windows',
       'macos-dmg': 'macOS',
+      'android-apk': 'Android',
     },
     download: 'Herunterladen',
     downloadPackage: 'Paket für {name} herunterladen',
@@ -1035,7 +1040,7 @@ export default {
     },
     authority: {
       title: 'Zertifikat des Betreibers',
-      text: 'Wer diesen Server betreibt, hat eine eigene Zertifizierungsstelle. Fügst du ihr Zertifikat deinem Computer hinzu, vertrauen Browser und App dem Server. Wie das geht, steht im Handbuch unter „Die Desktop-App“.',
+      text: 'Wer diesen Server betreibt, hat eine eigene Zertifizierungsstelle. Fügst du ihr Zertifikat deinem Computer oder Smartphone hinzu, vertrauen Browser und App dem Server. Wie das geht, steht im Handbuch unter „Die Desktop-App“ und „Die Android-App“.',
       name: 'Name',
       validUntil: 'Gültig bis',
       fingerprint: 'Fingerabdruck (SHA-256)',

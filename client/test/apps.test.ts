@@ -18,19 +18,26 @@ const FILES: Record<string, string> = {
   'windows-nsis': 'anthology-desktop-0.2.0-windows-x86_64-setup.exe',
   'macos-dmg': 'anthology-desktop-0.2.0-macos-universal.dmg',
   'macos-update': 'anthology-desktop-0.2.0-macos-universal.app.tar.gz',
+  'android-apk': 'anthology-android-0.2.0.apk',
 };
 const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0 Safari/537.36';
 const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/18.0 Safari/605.1.15';
 const LINUX = 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0';
 const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/140.0 Mobile Safari/537.36';
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148';
+const IPAD = 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) Mobile/15E148';
 const UNKNOWN = 'Mozilla/5.0 (X11; CrOS x86_64 16000.0.0) Chrome/140.0 Safari/537.36';
 
 function entry(id: string, values: Partial<AppPackage> = {}): AppPackage {
   const available = (values.state ?? 'available') === 'available';
   return {
     id,
-    purposes: id === 'macos-update' ? ['update'] : ['install'],
+    purposes:
+      id === 'macos-update'
+        ? ['update']
+        : id === 'android-apk'
+          ? ['install', 'update']
+          : ['install'],
     state: 'available',
     reason: null,
     job_id: null,
@@ -89,7 +96,13 @@ describe('the page "Apps"', () => {
     const saveUrl = saving();
     const { wrapper } = await open(serving(() => apps()));
 
-    expect(rows(wrapper)).toEqual(['windows-nsis', 'linux-deb', 'linux-rpm', 'macos-dmg']);
+    expect(rows(wrapper)).toEqual([
+      'windows-nsis',
+      'linux-deb',
+      'linux-rpm',
+      'macos-dmg',
+      'android-apk',
+    ]);
     const preferred = wrapper.find('[data-testid="apps-preferred"]');
     expect(preferred.text()).toContain('anthology-desktop-0.2.0-windows-x86_64-setup.exe');
     await preferred.find('[data-testid="app-download"]').trigger('click');
@@ -108,16 +121,19 @@ describe('the page "Apps"', () => {
   });
 
   // @scenario client-apps > Getting the apps from the server > Unknown system
-  it.each([
-    ['an unknown system', UNKNOWN, 0],
-    ['an iPad that calls itself a Mac', MAC, 5],
-  ])('prefers no package on %s', async (_case, agent, maxTouchPoints) => {
-    browser(agent, { maxTouchPoints });
+  it('prefers no package on an unknown system', async () => {
+    browser(UNKNOWN);
     const { wrapper } = await open(serving(() => apps()));
 
     expect(wrapper.find('[data-testid="apps-preferred"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="apps-others"]').text()).toContain('Alle Pakete');
-    expect(rows(wrapper)).toEqual(['linux-deb', 'linux-rpm', 'windows-nsis', 'macos-dmg']);
+    expect(rows(wrapper)).toEqual([
+      'linux-deb',
+      'linux-rpm',
+      'windows-nsis',
+      'macos-dmg',
+      'android-apk',
+    ]);
   });
 
   it('asks for the package type on Linux and puts the chosen one first', async () => {
@@ -130,17 +146,72 @@ describe('the page "Apps"', () => {
     expect(choice).toHaveLength(2);
     await choice[1]!.trigger('click');
 
-    expect(rows(wrapper)).toEqual(['linux-rpm', 'linux-deb', 'windows-nsis', 'macos-dmg']);
+    expect(rows(wrapper)).toEqual([
+      'linux-rpm',
+      'linux-deb',
+      'windows-nsis',
+      'macos-dmg',
+      'android-apk',
+    ]);
     expect(wrapper.find('[data-testid="apps-preferred"]').text()).toContain('.rpm');
   });
 
-  it.each([
-    ['Android', ANDROID, 'Für Android gibt es noch keine App'],
-    ['an iPhone', IPHONE, 'Für iPhone und iPad gibt es keine App. Anthology läuft hier im Browser'],
-  ])('says on %s what there is instead of an app', async (_case, agent, text) => {
-    browser(agent);
+  // @scenario client-apps > Getting the apps from the server > Android phone
+  it('offers the Android package of the version first on Android and names the next step', async () => {
+    browser(ANDROID, { maxTouchPoints: 5 });
+    const saveUrl = saving();
     const { wrapper } = await open(serving(() => apps()));
-    expect(wrapper.find('[data-testid="apps-mobile"]').text()).toContain(text);
+
+    expect(rows(wrapper)[0]).toBe('android-apk');
+    const preferred = wrapper.find('[data-testid="apps-preferred"]');
+    expect(preferred.text()).toContain('Für dieses Gerät');
+    expect(preferred.text()).toContain('anthology-android-0.2.0.apk');
+    expect(wrapper.find('[data-testid="connect-app"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="apps-next-step"]').exists()).toBe(false);
+
+    // Another system's package says nothing about installing on this phone.
+    await wrapper
+      .find('[data-testid="app-package-windows-nsis"] [data-testid="app-download"]')
+      .trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="apps-next-step"]').exists()).toBe(false);
+
+    await preferred.find('[data-testid="app-download"]').trigger('click');
+    await flushPromises();
+    expect(saveUrl).toHaveBeenCalledWith(
+      '/api/v1/media/apps/android-apk?signature=first',
+      'anthology-android-0.2.0.apk',
+    );
+    expect(wrapper.find('[data-testid="apps-next-step"]').text()).toContain(
+      'erlaube deinem Browser, Apps zu installieren',
+    );
+  });
+
+  it('lists the Android package by its name on a computer', async () => {
+    browser(WINDOWS);
+    saving();
+    const { wrapper } = await open(serving(() => apps()));
+
+    const row = wrapper.find('[data-testid="app-package-android-apk"]');
+    expect(row.text()).toContain('Android');
+    await row.find('[data-testid="app-download"]').trigger('click');
+    await flushPromises();
+    // The step is meant for the phone that the file is on.
+    expect(wrapper.find('[data-testid="apps-next-step"]').exists()).toBe(false);
+  });
+
+  // @scenario client-apps > Getting the apps from the server > iPhone or iPad
+  it.each([
+    ['an iPhone', IPHONE, 5],
+    ['an iPad', IPAD, 5],
+    ['an iPad that calls itself a Mac', MAC, 5],
+  ])('says on %s that there is no app for it', async (_case, agent, maxTouchPoints) => {
+    browser(agent, { maxTouchPoints });
+    const { wrapper } = await open(serving(() => apps()));
+
+    expect(wrapper.find('[data-testid="apps-ios"]').text()).toContain(
+      'Für iPhone und iPad gibt es keine App. Anthology läuft hier im Browser',
+    );
     expect(wrapper.find('[data-testid="connect-app"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="apps-preferred"]').exists()).toBe(false);
   });

@@ -339,6 +339,7 @@ async def test_an_entry_that_cannot_be_delivered_has_no_address(
     assert broken["next"]["id"] == entries[1] and broken["next"]["address"] is None
 
 
+@pytest.mark.scenario("playback > Access of the app's player > Zone chosen")
 @pytest.mark.parametrize("by", [0, 1])
 async def test_a_zone_that_the_device_controls_is_not_touched(
     app: FastAPI, client: AsyncClient, by: int
@@ -472,6 +473,7 @@ async def test_the_ticket_of_another_device_of_the_user_reaches_only_its_queue(
     assert await _plays(app) == 0
 
 
+@pytest.mark.scenario("playback > Access of the app's player > A day without the server")
 async def test_a_ticket_expires_and_every_answer_renews_it(
     app: FastAPI, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

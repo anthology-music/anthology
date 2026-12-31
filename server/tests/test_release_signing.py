@@ -65,6 +65,7 @@ def test_the_list_names_every_package_and_the_signatures_of_updates(signed: Path
         "windows-nsis": ["install", "update"],
         "macos-dmg": ["install"],
         "macos-update": ["update"],
+        "android-apk": ["install", "update"],
     }
     for entry in data["packages"]:
         assert entry["size"] == len(entry["id"])
@@ -77,7 +78,8 @@ def test_the_list_names_every_package_and_the_signatures_of_updates(signed: Path
 
 
 @pytest.mark.parametrize(
-    "package", ["linux-deb", "linux-rpm", "windows-nsis", "macos-dmg", "macos-update"]
+    "package",
+    ["linux-deb", "linux-rpm", "windows-nsis", "macos-dmg", "macos-update", "android-apk"],
 )
 def test_a_changed_file_is_noticed(signed: Path, key: Key, package: str) -> None:
     (signed / name(package)).write_text("other")
@@ -185,8 +187,8 @@ def test_only_the_named_packages(tmp_path: Path, key: Key) -> None:
     assert [entry["id"] for entry in data["packages"]] == ["windows-nsis"]
     with pytest.raises(tool.SigningError, match=r"missing package"):
         tool.verify(VERSION, folder, key.public)
-    with pytest.raises(tool.SigningError, match=r"unknown package: android"):
-        tool.sign(VERSION, folder, key.public, SIGNER, ["android"])
+    with pytest.raises(tool.SigningError, match=r"unknown package: ios"):
+        tool.sign(VERSION, folder, key.public, SIGNER, ["ios"])
 
 
 @pytest.mark.parametrize("value", ["", None])

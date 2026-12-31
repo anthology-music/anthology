@@ -204,7 +204,8 @@ Device type `mobile`, name from the system's model name.
 - The app needs the user's permission to install apps ("unknown apps"); if it is missing, the app explains it and opens the setting. The first installation from the browser needs the same for the browser; the manual shows both.
 - Android ends the app for the installation, but only after the user has agreed to the system's question. The position is stored before the question, and the music stops only with the installation. If the user declines there, the update ends with the code `cancelled`, which is no failure.
 - `update_state.blocked` gets the value `permission`. It does not hide the update: `UpdateControls` keeps its button, which explains the permission and opens the setting. The state is asked again when the app returns to the foreground.
-- The user opens the new version, from the system's "Open" or as always.
+- Newer systems open the new version by themselves (seen on Android 17); otherwise the user opens it, from the system's "Open" or as always.
+- Leaving the app while the system asks removes its question without an answer: the update then ends as `cancelled`.
 
 ### 10. The page "Apps"
 

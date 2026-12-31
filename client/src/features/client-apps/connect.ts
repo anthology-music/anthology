@@ -6,6 +6,7 @@
 import type { Schemas } from '@anthology/api-types';
 
 import { webOrigin } from '@/platform/address';
+import { detectSystem } from '@/platform/device';
 import { DEVICE_ID, platform, REFRESH_TOKEN } from '@/platform/platform';
 import { getServices } from '@/services';
 
@@ -21,6 +22,18 @@ export function connectLink(server: string, code: string): string {
   return `anthology://connect?${new URLSearchParams({ server, code }).toString()}`;
 }
 
+/** The package name of the Android app (`appId` in src-capacitor/capacitor.config.json). */
+export const ANDROID_PACKAGE = 'io.github.anthology_music.anthology';
+
+/**
+ * The same link for a browser on Android, which hands it to our app and to no other: any app
+ * may register the scheme `anthology`.
+ */
+export function androidLink(server: string, code: string): string {
+  const link = connectLink(server, code).replace(/^anthology:/, 'intent:');
+  return `${link}#Intent;scheme=anthology;package=${ANDROID_PACKAGE};end`;
+}
+
 /**
  * The web client: ask for a code and hand it to the installed app. A browser cannot tell
  * whether an app took the link.
@@ -29,7 +42,8 @@ export async function openInApp(): Promise<void> {
   const { data } = await getServices().api.POST('/api/v1/auth/codes');
   if (!data) throw new Error('no_code');
   const link = document.createElement('a');
-  link.href = connectLink(webOrigin(), data.code);
+  const build = detectSystem() === 'Android' ? androidLink : connectLink;
+  link.href = build(webOrigin(), data.code);
   link.click();
 }
 

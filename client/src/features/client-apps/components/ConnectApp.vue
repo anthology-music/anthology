@@ -15,7 +15,7 @@
     </p>
     <div v-if="opened" role="status" data-testid="connect-opened">
       <p>{{ t('connect.web.opened') }}</p>
-      <p>{{ t('connect.web.nothing') }}</p>
+      <p>{{ t(android ? 'connect.web.nothingAndroid' : 'connect.web.nothing') }}</p>
       <p class="connect-app__address">
         <code data-testid="connect-address">{{ address }}</code>
         <q-btn
@@ -39,6 +39,7 @@ import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { webOrigin } from '@/platform/address';
+import { detectSystem } from '@/platform/device';
 
 import { copyText } from '../clipboard';
 import { openInApp } from '../connect';
@@ -46,6 +47,7 @@ import { openInApp } from '../connect';
 /** "Connect app" on the page "Apps" of the web client. */
 const { t } = useI18n();
 const address = webOrigin();
+const android = detectSystem() === 'Android';
 const busy = ref(false);
 const opened = ref(false);
 const failed = ref(false);

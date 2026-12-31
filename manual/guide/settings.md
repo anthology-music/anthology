@@ -13,7 +13,7 @@
 | Offline content | in the [desktop app](./offline): quality, limit and used space of the offline copies |
 | My devices | your signed-in devices; sign out the ones you no longer use |
 | Speakers | the Raumfeld systems and whether they are reachable |
-| Apps | in the browser: [the app for your computer](./desktop-app#from-your-server), [connecting it](./desktop-app#connect-link) and the operator's certificate if there is one; in the app: [whether it can be updated](./desktop-app#update) |
+| Apps | in the browser: the app for your [computer](./desktop-app#from-your-server) or [Android device](./android-app#get), connecting it ([computer](./desktop-app#connect-link), [Android](./android-app#connect-link)) and the operator's certificate if there is one; in the app: whether it can be updated ([computer](./desktop-app#update), [Android](./android-app#update)) |
 | About Anthology | versions, license and the licenses of all components |
 
 ## For editors and admins
@@ -26,4 +26,4 @@ Editors see the **Identification (MusicBrainz)**, the **Quality analysis** and t
 
 <Screenshot name="about" alt="About Anthology with the versions and licenses" />
 
-In the browser: if the app's version differs from the server's, reload the page. The [desktop app](./desktop-app) offers instead to [update itself](./desktop-app#update) when the server is newer, says when the server is too old for it, lists the licenses of its own components next to the server's, and shows under **Connected to** which server it uses.
+In the browser: if the app's version differs from the server's, reload the page. The [desktop app](./desktop-app) offers instead to [update itself](./desktop-app#update) when the server is newer, says when the server is too old for it, lists the licenses of its own components next to the server's, and shows under **Connected to** which server it uses. The [Android app](./android-app#update) offers its update in the same way.

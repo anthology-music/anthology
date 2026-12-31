@@ -53,7 +53,7 @@ Der Ordner `secrets` ist privat (`chmod 700`). Die Datei selbst bleibt lesbar: S
 
 ## Die Apps für deine Benutzer
 
-Angemeldete Benutzer bekommen die [Desktop-App](/de/guide/desktop-app) unter **Einstellungen › Apps** von deinem Server, in seiner eigenen Version. Das geht nur mit veröffentlichten Versionen: Images mit dem Tag `edge` bieten keine Pakete an.
+Angemeldete Benutzer bekommen die [Desktop-App](/de/guide/desktop-app) und die [Android-App](/de/guide/android-app) unter **Einstellungen › Apps** von deinem Server, in seiner eigenen Version. Das geht nur mit veröffentlichten Versionen: Images mit dem Tag `edge` bieten keine Pakete an.
 
 Standardmäßig lädt der Server ein Paket aus dem Release des Projekts auf GitHub, sobald zum ersten Mal jemand danach fragt, und behält es im Cache-Volume. Die Anfrage verrät die angefragte Version und sonst nichts. Ein Proxy wird aus `HTTPS_PROXY` übernommen. `ANTHOLOGY_APPS_DOWNLOAD=false` schaltet das ab.
 

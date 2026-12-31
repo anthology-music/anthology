@@ -13,7 +13,7 @@
 | Offline-Inhalte | in der [Desktop-App](./offline): Qualität, Obergrenze und belegter Platz der Offline-Kopien |
 | Meine Geräte | deine angemeldeten Geräte; melde die ab, die du nicht mehr nutzt |
 | Lautsprecher | die Raumfeld-Systeme und ob sie erreichbar sind |
-| Apps | im Browser: [die App für deinen Computer](./desktop-app#von-deinem-server), [das Verbinden der App](./desktop-app#connect-link) und das Zertifikat des Betreibers, falls es eines gibt; in der App: [ob es ein Update gibt](./desktop-app#update) |
+| Apps | im Browser: die App für deinen [Computer](./desktop-app#von-deinem-server) oder dein [Android-Gerät](./android-app#get), das Verbinden der App ([Computer](./desktop-app#connect-link), [Android](./android-app#connect-link)) und das Zertifikat des Betreibers, falls es eines gibt; in der App: ob es ein Update gibt ([Computer](./desktop-app#update), [Android](./android-app#update)) |
 | Über Anthology | Versionen, Lizenz und die Lizenzen aller Komponenten |
 
 ## Für Redaktion und Administratoren
@@ -26,4 +26,4 @@ Die Redaktion sieht die **Erkennung (MusicBrainz)**, die **Qualitätsanalyse** u
 
 <Screenshot name="about" alt="Über Anthology mit Versionen und Lizenzen" />
 
-Im Browser gilt: Weicht die Version der App von der des Servers ab, lade die Seite neu. Die [Desktop-App](./desktop-app) bietet stattdessen an, sich [zu aktualisieren](./desktop-app#update), wenn der Server neuer ist, sagt, wenn der Server für sie zu alt ist, führt neben den Lizenzen des Servers die ihrer eigenen Komponenten auf und zeigt unter **Verbunden mit**, welchen Server sie nutzt.
+Im Browser gilt: Weicht die Version der App von der des Servers ab, lade die Seite neu. Die [Desktop-App](./desktop-app) bietet stattdessen an, sich [zu aktualisieren](./desktop-app#update), wenn der Server neuer ist, sagt, wenn der Server für sie zu alt ist, führt neben den Lizenzen des Servers die ihrer eigenen Komponenten auf und zeigt unter **Verbunden mit**, welchen Server sie nutzt. Die [Android-App](./android-app#update) bietet ihr Update genauso an.

@@ -29,6 +29,9 @@ PACKAGES: dict[str, tuple[str, ...]] = {
     "macos-update": ("update",),
     "android-apk": ("install", "update"),
 }
+# What a package is served as, if not as any file: without its own type some browsers save the
+# Android app under a name that nobody can open.
+MEDIA_TYPES = {"android-apk": "application/vnd.android.package-archive"}
 LIST_NAME = "packages.json"
 SIGNATURE_NAME = f"{LIST_NAME}.sig"
 FORMAT = 1
@@ -73,6 +76,10 @@ class PackageList:
     version: str
     # The packages this server knows, by ID.
     packages: dict[str, Entry]
+
+
+def media_type(package: str) -> str:
+    return MEDIA_TYPES.get(package, "application/octet-stream")
 
 
 def public_key(value: str) -> tuple[bytes, Ed25519PublicKey]:

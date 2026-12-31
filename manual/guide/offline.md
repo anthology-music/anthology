@@ -1,6 +1,6 @@
 # Listening offline
 
-With the [desktop app](./desktop-app) you can take albums and playlists with you and play them without a connection to your server.
+With the [desktop app](./desktop-app) you can take albums and playlists with you and play them without a connection to your server. The [Android app](./android-app) does not offer this yet.
 
 ::: info
 The web client in the browser offers no offline use: a browser may delete stored files at any time. It also needs a server that knows offline content; with an older one the app does not offer it.

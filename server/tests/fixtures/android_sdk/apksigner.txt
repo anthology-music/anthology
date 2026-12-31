@@ -1,0 +1,17 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=Anthology
+Signer #1 certificate SHA-256 digest: 33369e692c456993e7c95f1f19ea445d86b4d0ea18bfa22dc5e5f0dc32e1dc28
+Signer #1 certificate SHA-1 digest: 5dbaf2d4b5c2aaa1852bccf65a5c5c5f575bb34a
+Signer #1 certificate MD5 digest: 14b5a7aa97d32e587e9ac5d88089bc33
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 4096
+Signer #1 public key SHA-256 digest: dbb2d9649cee710c0dd767bdabc6875615f484de7d0a3212841722701edc4664
+Signer #1 public key SHA-1 digest: 932c59481b1d948df7c116d0befe71182b83ffbe
+Signer #1 public key MD5 digest: 65ba4b360bdd051fe9a4192a32f88adc
