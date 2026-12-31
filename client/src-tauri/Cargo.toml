@@ -16,7 +16,7 @@ gethostname = "1"
 # The free space of the disk of the offline content.
 fs4 = { version = "1", default-features = false, features = ["sync"] }
 # The secret of the file service.
-getrandom = "0.3"
+getrandom = "0.4"
 # The file service of the offline content (ADR 0027), and to tell an answer that is not HTTP
 # from no answer.
 hyper = { version = "1", features = ["http1", "server"] }
