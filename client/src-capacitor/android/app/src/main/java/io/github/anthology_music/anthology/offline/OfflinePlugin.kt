@@ -1,21 +1,31 @@
 package io.github.anthology_music.anthology.offline
 
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.edit
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import com.getcapacitor.annotation.Permission
+import com.getcapacitor.annotation.PermissionCallback
 import org.json.JSONException
 import org.json.JSONObject
 
 /** The offline store and the downloads as the interface sees them (platform/androidOffline.ts). */
-@CapacitorPlugin(name = "Offline")
+@CapacitorPlugin(
+    name = "Offline",
+    permissions = [Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS])],
+)
 class OfflinePlugin : Plugin() {
     private val main = Handler(Looper.getMainLooper())
     private var visible = false
@@ -80,6 +90,7 @@ class OfflinePlugin : Plugin() {
                 .put("active", state.active)
                 .put("waiting", waiting)
                 .put("failed", failed)
+                .put("stopped", state.stopped)
                 .put("ended", state.ended?.code ?: JSONObject.NULL),
         )
     }
@@ -158,6 +169,31 @@ class OfflinePlugin : Plugin() {
     }
 
     @PluginMethod
+    fun setPreferStored(call: PluginCall) = run(call) {
+        account(call).setPreferStored(call.data.getBoolean("prefer"))
+        null
+    }
+
+    /** Ask for the permission of the download's notification, once in the life of the app. */
+    @PluginMethod
+    fun askNotifications(call: PluginCall) {
+        val asked = context.getSharedPreferences(ASKED, Context.MODE_PRIVATE)
+        // Older systems ask nothing.
+        val nothing = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+        if (nothing || notificationsAllowed() || asked.getBoolean(ASKED, false)) return answer(call)
+        asked.edit { putBoolean(ASKED, true) }
+        requestPermissionForAlias("notifications", call, "answered")
+    }
+
+    @PermissionCallback
+    private fun answered(call: PluginCall) = answer(call)
+
+    private fun answer(call: PluginCall) = call.resolve(JSObject().put("granted", notificationsAllowed()))
+
+    private fun notificationsAllowed() =
+        context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+
+    @PluginMethod
     fun order(call: PluginCall) = run(call) {
         val json = call.getObject("order") ?: throw JSONException("no order")
         downloads.order(Order.read(json), call.getBoolean("resume", false) == true)
@@ -169,5 +205,6 @@ class OfflinePlugin : Plugin() {
 
     private companion object {
         const val TELL_MS = 500L
+        const val ASKED = "notifications-asked"
     }
 }

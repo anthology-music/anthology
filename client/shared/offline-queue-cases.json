@@ -1,0 +1,244 @@
+{
+  "about": "The rules of the queue without a connection, read by the tests of localQueue.ts and of the Android app's OfflineQueue.kt. An entry is [entry ID, track ID]; tracks are IDs or {\"count\": n}, which stands for t0 to t<n-1>.",
+  "neighbour": [
+    {
+      "name": "the next stored entry",
+      "entries": [
+        ["a", "t1"],
+        ["b", "t2"],
+        ["c", "t3"]
+      ],
+      "current": 0,
+      "by": 1,
+      "stored": ["t1", "t2", "t3"],
+      "index": 1,
+      "skipped": []
+    },
+    {
+      "name": "entries that are not stored are passed over",
+      "entries": [
+        ["a", "t1"],
+        ["b", "t2"],
+        ["c", "t3"]
+      ],
+      "current": 0,
+      "by": 1,
+      "stored": ["t3"],
+      "index": 2,
+      "skipped": ["b"]
+    },
+    {
+      "name": "back to the stored entry before",
+      "entries": [
+        ["a", "t1"],
+        ["b", "t2"],
+        ["c", "t3"]
+      ],
+      "current": 2,
+      "by": -1,
+      "stored": ["t1"],
+      "index": 0,
+      "skipped": ["b"]
+    },
+    {
+      "name": "nothing stored follows",
+      "entries": [
+        ["a", "t1"],
+        ["b", "t2"],
+        ["c", "t3"]
+      ],
+      "current": 0,
+      "by": 1,
+      "stored": ["t1"],
+      "index": null,
+      "skipped": ["b", "c"]
+    },
+    {
+      "name": "the end of the queue",
+      "entries": [["a", "t1"]],
+      "current": 0,
+      "by": 1,
+      "stored": ["t1"],
+      "index": null,
+      "skipped": []
+    },
+    {
+      "name": "from no current entry forwards",
+      "entries": [
+        ["a", "t1"],
+        ["b", "t2"]
+      ],
+      "current": null,
+      "by": 1,
+      "stored": ["t2"],
+      "index": 1,
+      "skipped": ["a"]
+    },
+    {
+      "name": "from no current entry backwards",
+      "entries": [
+        ["a", "t1"],
+        ["b", "t2"]
+      ],
+      "current": null,
+      "by": -1,
+      "stored": ["t1"],
+      "index": 0,
+      "skipped": ["b"]
+    }
+  ],
+  "replaced": [
+    {
+      "name": "starts at the first track",
+      "tracks": ["t1", "t2", "t3"],
+      "start": null,
+      "expect": { "tracks": ["t1", "t2", "t3"], "current": 0 }
+    },
+    {
+      "name": "starts at the chosen track",
+      "tracks": ["t1", "t2", "t3"],
+      "start": "t3",
+      "expect": { "tracks": ["t1", "t2", "t3"], "current": 2 }
+    },
+    {
+      "name": "an unknown start is the first",
+      "tracks": ["t1", "t2"],
+      "start": "t9",
+      "expect": { "tracks": ["t1", "t2"], "current": 0 }
+    },
+    {
+      "name": "no tracks, nothing current",
+      "tracks": [],
+      "start": null,
+      "expect": { "tracks": [], "current": null }
+    },
+    {
+      "name": "a long list is cut from the chosen track",
+      "tracks": { "count": 10005 },
+      "start": "t3",
+      "expect": { "length": 10000, "first": "t3", "last": "t10002", "current": 0 }
+    },
+    {
+      "name": "a long list near its end keeps what follows",
+      "tracks": { "count": 10005 },
+      "start": "t10004",
+      "expect": { "length": 1, "first": "t10004", "last": "t10004", "current": 0 }
+    }
+  ],
+  "inserted": [
+    {
+      "name": "next goes behind the current entry",
+      "entries": [
+        ["a", "t1"],
+        ["b", "t2"]
+      ],
+      "current": 0,
+      "positionMs": 5000,
+      "mode": "next",
+      "tracks": ["t3", "t4"],
+      "expect": { "tracks": ["t1", "t3", "t4", "t2"], "current": 0, "positionMs": 5000 }
+    },
+    {
+      "name": "append goes to the end",
+      "entries": [
+        ["a", "t1"],
+        ["b", "t2"]
+      ],
+      "current": 0,
+      "positionMs": 0,
+      "mode": "append",
+      "tracks": ["t3"],
+      "expect": { "tracks": ["t1", "t2", "t3"], "current": 0, "positionMs": 0 }
+    },
+    {
+      "name": "next without a current entry goes to the end",
+      "entries": [["a", "t1"]],
+      "current": null,
+      "positionMs": 0,
+      "mode": "next",
+      "tracks": ["t2"],
+      "expect": { "tracks": ["t1", "t2"], "current": 0, "positionMs": 0 }
+    },
+    {
+      "name": "the first of an empty queue becomes current",
+      "entries": [],
+      "current": null,
+      "positionMs": 0,
+      "mode": "append",
+      "tracks": ["t1"],
+      "expect": { "tracks": ["t1"], "current": 0, "positionMs": 0 }
+    },
+    {
+      "name": "nothing into an empty queue",
+      "entries": [],
+      "current": null,
+      "positionMs": 0,
+      "mode": "append",
+      "tracks": [],
+      "expect": { "tracks": [], "current": null, "positionMs": 0 }
+    }
+  ],
+  "removed": [
+    {
+      "name": "an entry before the current one",
+      "entries": [
+        ["a", "t1"],
+        ["b", "t2"],
+        ["c", "t3"]
+      ],
+      "current": 1,
+      "positionMs": 5000,
+      "id": "a",
+      "expect": { "tracks": ["t2", "t3"], "current": 0, "positionMs": 5000 }
+    },
+    {
+      "name": "an entry after the current one",
+      "entries": [
+        ["a", "t1"],
+        ["b", "t2"],
+        ["c", "t3"]
+      ],
+      "current": 1,
+      "positionMs": 5000,
+      "id": "c",
+      "expect": { "tracks": ["t1", "t2"], "current": 1, "positionMs": 5000 }
+    },
+    {
+      "name": "the current entry: its successor",
+      "entries": [
+        ["a", "t1"],
+        ["b", "t2"],
+        ["c", "t3"]
+      ],
+      "current": 1,
+      "positionMs": 5000,
+      "id": "b",
+      "expect": { "tracks": ["t1", "t3"], "current": 1, "positionMs": 0 }
+    },
+    {
+      "name": "the current entry at the end: nothing current",
+      "entries": [
+        ["a", "t1"],
+        ["b", "t2"]
+      ],
+      "current": 1,
+      "positionMs": 5000,
+      "id": "b",
+      "expect": { "tracks": ["t1"], "current": null, "positionMs": 0 }
+    },
+    {
+      "name": "an entry that does not exist",
+      "entries": [["a", "t1"]],
+      "current": 0,
+      "positionMs": 5000,
+      "id": "z",
+      "expect": { "tracks": ["t1"], "current": 0, "positionMs": 5000 }
+    }
+  ],
+  "countsAfter": [
+    { "durationMs": 200000, "afterMs": 100000 },
+    { "durationMs": 200001, "afterMs": 100000 },
+    { "durationMs": 600000, "afterMs": 240000 },
+    { "durationMs": 0, "afterMs": 240000 }
+  ]
+}

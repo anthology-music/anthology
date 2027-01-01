@@ -15,6 +15,7 @@ import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /** What the current order names (design of change android-offline, decision 3). */
 fun interface OrderedFiles {
@@ -52,6 +53,10 @@ class OfflineFolder(
     private val running = mutableMapOf<String, Call?>()
     private val cancelled = mutableSetOf<String>()
     private val accounts = ConcurrentHashMap<String, AccountStore>()
+    private val completeChanges = AtomicLong()
+
+    /** Counts the files that have come and gone. */
+    internal val changes: Long get() = completeChanges.get()
 
     /** Set when the server changes: nothing is written any more. */
     @Volatile
@@ -100,7 +105,7 @@ class OfflineFolder(
         for (entry in entries) {
             val name = entry.removeSuffix(ETAG).removeSuffix(PART)
             if (!Names.isFileName(name) || name in used) continue
-            if (entry == name) complete.remove(name)
+            if (entry == name && complete.remove(name)) completeChanges.incrementAndGet()
             delete(File(folder, entry))
         }
     }
@@ -117,7 +122,10 @@ class OfflineFolder(
     /** Take a file that cannot be read away; the next sync fetches it again. */
     internal fun drop(name: String) = synchronized(lock) {
         // Only a complete file: a started one may just be downloaded.
-        if (complete.remove(name)) File(folder, name).delete()
+        if (complete.remove(name)) {
+            completeChanges.incrementAndGet()
+            File(folder, name).delete()
+        }
     }
 
     /**
@@ -161,6 +169,7 @@ class OfflineFolder(
                 lock.wait(CLOSE_WAIT_MS)
             }
             complete.clear()
+            completeChanges.incrementAndGet()
         }
         accounts.values.forEach { it.close() }
     }
@@ -276,6 +285,7 @@ class OfflineFolder(
             writing { rename(part(name), File(folder, name)) }
             File(folder, name + ETAG).delete()
             complete.add(name)
+            completeChanges.incrementAndGet()
         }
     }
 
