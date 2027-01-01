@@ -159,6 +159,20 @@ The bullets above follow from this. Not tried: the rule of the default network b
 - Settings: "Only over Wi-Fi" appears where the platform says that connections can be metered. "Prefer stored music" appears in every app that offers offline content. In the desktop app the store asks `fileUrl` without a key while it is on, and requests a stream address only if there is no file or it cannot be read. Texts that say "computer" get their variants for phones (`handheld`).
 - **Until pull request 3** `offlineFiles` is null outside the proof build, so that nothing is offered by half. The app then offers offline content only to a server with the feature `offline-player` in `/health`.
 
+**The bridge,** as `platform.ts` and the two plugins have it (fixed before pull request 3, so that both sides can be built at the same time):
+
+| Plugin | Addition |
+|---|---|
+| `Player` | `start({server, account, ticket?})`: no ticket is one that is needed |
+| | `startStored({tracks, start})`: replaces the queue and plays from the track ID `start`, or the first; resolves when the native part has taken it. `tracks`: `{trackId, recordingId, title, artist, album, durationMs, imageId \| null}` |
+| | `insertStored({mode: 'next' \| 'append', tracks})`, `playStored({id})`, `removeStored({id})`: by entry ID; an entry that does not exist is ignored |
+| | `storedQueue()` → `{revision, currentId \| null, entries: [{id, trackId, recordingId, title, artist, album, durationMs, imageId \| null, stored}]}` |
+| | in the snapshot: `alone`, `needsTicket`, `unsentPlays`, `queueRevision` (raised whenever `storedQueue()` would answer something else but the current entry). Entries that are not stored are named by `storedQueue()` only, or every snapshot would carry a long list |
+| | The four functions that change something reject with `connected` if the player is not alone: the interface then uses the server |
+| `Offline` | `setPreferStored({account, prefer})`, `askNotifications()` → `{granted}` (asks at most once, resolves at once where nothing is to be asked), `stopped` in the state of the order |
+
+IDs of entries made on the device are strings that no server gives (`local-…`); after the return `queueRevision` changes and the server's IDs are there.
+
 ### 6. Security
 
 - Files lie in the app's private storage, readable for no other app. They are not encrypted a second time, as on the desktop.
