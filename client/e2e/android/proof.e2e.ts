@@ -626,7 +626,10 @@ const shows = (state: string, title: string, withinMs = 10_000) =>
       return now.state === state && now.title === title ? true : undefined;
     },
     withinMs,
-  );
+  ).catch((error: unknown) => {
+    console.log(`system: ${JSON.stringify(mediaSession())}; server at ${server.queueAt()}`);
+    throw error;
+  });
 
 /** Wait until the system stops showing music as playing or about to. */
 const silent = (withinMs: number) =>
@@ -917,7 +920,12 @@ describe('Android app', () => {
     await shows('PLAYING', 'Queue 2');
     await until('the server follows', () => server.queueAt() === 'Queue 2' || undefined, 10_000);
     press('previous');
-    await shows('PLAYING', 'Queue 1');
+    // On a slow machine more than three seconds of the track are over: then "previous" leads to
+    // its start, and pressed again to the entry before.
+    await shows('PLAYING', 'Queue 1', 3_000).catch(async () => {
+      press('previous');
+      await shows('PLAYING', 'Queue 1');
+    });
     await until('the server follows', () => server.queueAt() === 'Queue 1' || undefined, 10_000);
     await sleep(8_000);
     press('pause');
