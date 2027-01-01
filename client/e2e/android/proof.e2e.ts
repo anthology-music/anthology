@@ -179,6 +179,8 @@ const SERVER_FIELD = 'input[autocomplete="url"]';
 const PASSWORD_FIELD = 'input[autocomplete="current-password"]';
 
 async function enterServer(address: string): Promise<void> {
+  // An address that is still there would be continued.
+  await page.evaluate(`document.querySelector('${SERVER_FIELD}')?.select()`);
   await page.type(SERVER_FIELD, address);
   await page.click('.server-form button[type="submit"]');
 }
@@ -196,6 +198,22 @@ async function typeSignIn(): Promise<void> {
   await untilSignedIn();
 }
 
+/** What the form for the server shows, and whether the app may reach the local network. */
+async function describeServerForm(): Promise<void> {
+  const shown = await page
+    .evaluate<string>(
+      `JSON.stringify({
+        text: document.querySelector('.server-form')?.innerText,
+        address: document.querySelector('${SERVER_FIELD}')?.value,
+        disabled: document.querySelector('.server-form button[type="submit"]')?.disabled,
+        focus: document.hasFocus(),
+      })`,
+    )
+    .catch(String);
+  const granted = shell(`dumpsys package ${PACKAGE} | grep ACCESS_LOCAL_NETWORK || true`);
+  console.log(`server form: ${shown}; in front: ${focused()}; permission: ${granted}`);
+}
+
 async function signIn(): Promise<void> {
   // Never decide on a page that has drawn nothing yet. The sign-in outlives a restart: then no
   // form comes.
@@ -207,7 +225,10 @@ async function signIn(): Promise<void> {
   if (found === 'signed in') return;
   if (await there(SERVER_FIELD)) {
     await enterServer(APP_ADDRESS);
-    await page.click('[data-testid="server-confirm"]');
+    await page.click('[data-testid="server-confirm"]').catch(async (error: unknown) => {
+      await describeServerForm();
+      throw error;
+    });
     await reloaded();
   }
   await typeSignIn();
