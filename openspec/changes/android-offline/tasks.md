@@ -14,7 +14,7 @@
 ## 2. Pull request 2: files and downloads
 
 - [x] 2.1 **Proof first**, in the emulator on API 37.2 and 35, and on the oldest image that starts: a job in a network without the internet, through a VPN, with the app swiped away, with the permission for notifications refused, with a network that becomes metered and back, with the process ended; tell the maintainer the result and correct decision 3 if needed
-- [ ] 2.2 File store in Kotlin with lists, outboxes, free space and the shared table of cases, which the Rust tests read too; verify with unit tests, also for a full disk and an interrupted rename
+- [x] 2.2 File store in Kotlin with lists, outboxes, free space and the shared table of cases, which the Rust tests read too; verify with unit tests, also for a full disk and an interrupted rename
 - [ ] 2.3 Order, job and service with notification; verify with unit tests against a local HTTP server: every answer of the table, being prepared, another key than planned, refused ticket, replaced and empty order, order made while hidden, "Stop", a file that fails for good (no second order by itself), connections bound to the given network, a network that stops to suit, an unfinished order at the next start
 - [ ] 2.4 `offlineFiles` of the Android platform (only in the proof build for now), covers below `/_offline/`, `order` in `runSync`; verify with Vitest that the desktop's way is unchanged, that an aborted run cancels no order, that nothing an order needs is removed, and that no other name or path is answered
 - [ ] 2.5 Emulator: an album downloaded with the renderer stopped, interrupted and resumed, over HTTP and HTTPS; licenses, lint, `client/AGENTS.md`

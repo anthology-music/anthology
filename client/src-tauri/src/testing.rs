@@ -138,6 +138,12 @@ impl Answer {
         self
     }
 
+    /// Another status for an answer that is framed, before any header is added.
+    pub fn status(mut self, status: u16) -> Self {
+        self.head = format!("HTTP/1.1 {status} X\r\nConnection: close\r\n");
+        self
+    }
+
     fn framed(body: &str, framing: Framing) -> Self {
         let mut answer = Self::new(200, body);
         answer.framing = Some(framing);
