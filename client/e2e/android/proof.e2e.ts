@@ -41,6 +41,7 @@ import {
   notification,
   Page,
   PACKAGE,
+  reachServer,
   rendererPids,
   shell,
   swipeAway,
@@ -695,6 +696,7 @@ describe('Android app', () => {
     // For killing the renderer; only emulators without Google's services allow it.
     await becomeRoot();
     await airplane(false);
+    await reachServer(APP_ADDRESS);
     screenOn();
     shell(`pm clear ${PACKAGE}`);
     grantLocalNetwork();
