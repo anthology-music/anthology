@@ -173,10 +173,11 @@ _Last updated: 2026-12-31_
   now; it also stands in `features/client-apps/connect.ts`). Its check by hand on a real phone is in
   `docs/acceptance/checklist.md`, A7.
 - **Offline content in the Android app** (change `android-offline`, in progress, three pull requests):
-  the server's endpoints and the player's rules without a connection (`StoredQueueSource`) exist but
-  nothing uses them yet. The native downloads (`offline/` of `src-capacitor/`) run in the proof
-  build only. The third joins player, files and interface; before it no feature is announced in
-  `/health` and nothing is offered. Real phones have not been tried.
+  server and player rules, and the native store and downloads, are merged. The third is built by
+  two sides in parallel against the table "The bridge" (design decision 5): the native joining
+  (tasks 3.1, 3.2, 3.6) and the interface (3.3 to 3.5, 3.7). The interface offers offline content
+  in every build, to a server with the feature `offline-player`, so it must not be released
+  without the native side. Real phones have not been tried.
 - **Implemented and archived:** `interrupted-sign-in-renewal`: a replaced refresh token
   is accepted again until its replacement, or the access token issued with it (claim `rn`), was
   used; clients store a renewed sign-in before using it. Decided with the maintainer: this rule

@@ -11,7 +11,11 @@ All notable changes to Anthology are listed here. The format follows
 - **Android app** (Android 8.0 or newer, phones and tablets) with the interface of the web client; it works without Google's services.
   - Music plays on with the screen off and in other apps, controlled from the notification, the lock screen and headphones; it pauses for calls and unplugged headphones and goes on by itself after a gap in the network of up to ten minutes. Removing the app from the recent apps stops it.
   - You choose your server as in the desktop app; on newer Android versions the app explains and asks for the permission to reach devices in the home network. The sign-in is stored encrypted and is not part of the device's backups.
-  - It offers no offline content yet and is not on Google Play.
+  - It is not on Google Play.
+- **Offline listening in the Android app:** mark albums and playlists as in the desktop app and play them without a connection, also with the screen off.
+  - Downloads run in the background with a notification that can stop them, over connections that Android does not count as metered unless you switch "Only over Wi-Fi" off; 1 GB of the device stays free.
+  - When the connection is lost, the stored tracks of the queue follow one another and the queue stays whole; when it is back, the music plays on and queue and plays reach the server.
+- **"Prefer stored music"** (both apps, on at first): a stored track plays from its copy also with a connection.
 - **The Android app from your own server:** every release holds a signed `.apk`; "Apps" puts it first on Android and names the next step, "Connect app" works in the browser of the same phone, and the app updates itself from your server after you agree, also over plain HTTP.
 - **Offline listening in the desktop app:** mark albums and playlists to keep them on this computer and play them without a connection to your server.
   - The app downloads in the background, goes on after interruptions, keeps the copies current and shows the state of every mark; you set the quality and a space limit per device, and at least 5 GB of the disk stay free.

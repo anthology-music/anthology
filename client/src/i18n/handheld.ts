@@ -27,7 +27,11 @@ export default {
     offline: {
       description: 'Alben und Playlists, die dieses Gerät zum Hören ohne Verbindung behält.',
       empty: 'Auf diesem Gerät ist nichts für die Offline-Nutzung markiert.',
+      problem: {
+        disk_full: 'Downloads angehalten: Auf dem Gerät bliebe weniger als 1 GB frei.',
+      },
       settings: {
+        limitHint: 'Leer: keine eigene Obergrenze. Mindestens 1 GB Speicher bleibt immer frei.',
         used: 'Offline-Inhalte auf diesem Gerät belegen {size}.',
         removeAllConfirm:
           'Deine Markierungen auf diesem Gerät enden, und die geladenen Dateien, die kein anderes Konto braucht, werden gelöscht.',
@@ -65,7 +69,11 @@ export default {
       description:
         'Albums and playlists that this device keeps for listening without a connection.',
       empty: 'Nothing is marked for offline use on this device.',
+      problem: {
+        disk_full: 'Downloads stopped: less than 1 GB of the device would stay free.',
+      },
       settings: {
+        limitHint: 'Empty: no limit of your own. At least 1 GB of storage always stays free.',
         used: 'Offline content on this device uses {size}.',
         removeAllConfirm:
           'Your marks on this device end, and the downloaded files that no other account needs are deleted.',

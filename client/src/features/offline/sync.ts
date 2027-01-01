@@ -52,6 +52,8 @@ export interface SyncDeps {
   coverPath(imageId: string): Promise<string | null>;
   /** Files that are being played and must stay. */
   playing(): string[];
+  /** The setting "Prefer stored music", for a native player that chooses itself. */
+  preferStored?: boolean;
   /** With `files.order` only. Download over connections that are not metered. */
   unmeteredOnly?: boolean;
   /** The user asked for this run ("Sync now"). */
@@ -137,6 +139,8 @@ class Run {
     // The old entries stay on the list until the end: an interrupted run removes nothing, also
     // not when another account removes its files.
     await files.setAccountList(account, this.list(true));
+    // The downloads do not depend on it: the next run says it again.
+    await files.setPreferStored?.(account, this.deps.preferStored ?? true).catch(() => undefined);
     const queue = this.plan();
     await this.saveMarks();
     if (files.order) {

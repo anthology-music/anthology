@@ -299,12 +299,14 @@ describe('a zone', () => {
     expect(w.app.log).toEqual(['hold', 'clear']);
   });
 
-  it('ends what the player holds when the row names it', async () => {
+  it('has the player ask the server when the row names one, which then ends it', async () => {
     const w = await playing();
 
     await w.serve({ zone: 'z1' });
+    await w.serve({ zone: 'z1', position: 5_000 });
 
-    expect(w.app.log).toEqual(['clear']);
+    // Not `clear`: the player may have something of its own that the server does not know.
+    expect(w.app.log).toEqual(['sync false']);
   });
 
   it('shows the queue paused back on this device', async () => {

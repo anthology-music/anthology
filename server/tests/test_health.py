@@ -17,7 +17,7 @@ async def test_health_reports_version(client: AsyncClient) -> None:
         "status": "ok",
         "version": __version__,
         "release": False,
-        "features": ["offline"],
+        "features": ["offline", "offline-player"],
     }
 
 

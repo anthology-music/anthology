@@ -119,7 +119,7 @@ async def test_health_says_which_release_runs(
         "status": "ok",
         "version": version,
         "release": release,
-        "features": ["offline"],
+        "features": ["offline", "offline-player"],
     }
 
 

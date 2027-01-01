@@ -87,6 +87,8 @@ export const useOffline = defineStore('offlineController', () => {
   let endedOrder: number | null = null;
   let refused = false;
   let abort: AbortController | null = null;
+  /** The setting "Prefer stored music" of the signed-in account, once it is known. */
+  let preferStored: boolean | null = null;
   let connecting: Promise<void> | null = null;
   let entering: Promise<void> | null = null;
 
@@ -116,6 +118,22 @@ export const useOffline = defineStore('offlineController', () => {
       sync.connection.onOpen(() => void connected()),
     );
     if (files.onOrder) cleanup.push(await files.onOrder(followOrder));
+    if (files.orderState) {
+      // Events only reach a visible app.
+      const seen = () => {
+        if (document.visibilityState === 'visible') void readOrder();
+      };
+      document.addEventListener('visibilitychange', seen);
+      cleanup.push(() => document.removeEventListener('visibilitychange', seen));
+    }
+    const player = usePlayerStore();
+    // Counted by the app's own player while it had no connection.
+    cleanup.push(
+      watch(
+        () => player.unsentPlays,
+        () => void countUnsent(),
+      ),
+    );
     session.aroundRefresh = renewal;
     // Asked by the version check whenever the connection opens.
     const versions = useVersionStore();
@@ -127,11 +145,13 @@ export const useOffline = defineStore('offlineController', () => {
     cleanup.push(
       watch(
         () => state.settings,
-        () => void restartSync(),
+        () => {
+          preferStored = null;
+          void restartSync();
+        },
       ),
     );
     void countUnsent();
-    const player = usePlayerStore();
     if (await hasContent()) player.useOffline(support);
     if (session.state.user) signIn(session.state.user);
     else if (await hasContent()) {
@@ -174,6 +194,15 @@ export const useOffline = defineStore('offlineController', () => {
       } catch {
         return null;
       }
+    },
+    async preferStored() {
+      if (preferStored !== null) return preferStored;
+      // Not known without an answer: the setting is on by default.
+      if (state.offline) return true;
+      const request = getServices().api.GET('/api/v1/me/device-settings');
+      const answer = await support.ask(request);
+      if (!answer?.data) return true;
+      return (preferStored = answer.data.prefer_offline ?? true);
     },
     async stored() {
       const user = account();
@@ -286,7 +315,8 @@ export const useOffline = defineStore('offlineController', () => {
 
   function available(features: string[] | undefined): void {
     if (!features?.length) return;
-    state.available = features.includes('offline');
+    // The Android app also needs a server that knows how its player goes without it.
+    state.available = features.includes(platform().player ? 'offline-player' : 'offline');
     if (!state.available) return;
     usePlayerStore().useOffline(support);
     void connected();
@@ -387,6 +417,8 @@ export const useOffline = defineStore('offlineController', () => {
     stopSync();
     useFavoritesStore().keep(null);
     profile = null;
+    preferStored = null;
+    state.waiting = state.stopped = false;
     void index?.removeProfile();
     state.content = false;
     state.status = {};
@@ -398,10 +430,14 @@ export const useOffline = defineStore('offlineController', () => {
 
   async function remember(user: User): Promise<void> {
     const { id, display_name, role } = user;
-    if (profile && profile.id !== id) stopSync();
+    if (profile && profile.id !== id) {
+      stopSync();
+      preferStored = null;
+    }
     profile = { id, display_name, role };
     await index?.saveProfile(profile).catch(() => undefined);
     await publish();
+    await readOrder();
   }
 
   /** After a connection to the server: what has to happen then, one run at a time. */
@@ -453,7 +489,7 @@ export const useOffline = defineStore('offlineController', () => {
     for (const user of await orElse(index.queues.toCollection().primaryKeys(), [])) {
       accounts.add(user);
     }
-    const unsent = { plays: 0, favorites: 0 };
+    const unsent = { plays: usePlayerStore().unsentPlays, favorites: 0 };
     for (const user of accounts) {
       const data = await outbox.read(user).catch(() => null);
       unsent.plays += data?.plays.length ?? 0;
@@ -507,10 +543,17 @@ export const useOffline = defineStore('offlineController', () => {
     });
   }
 
+  async function readOrder(): Promise<void> {
+    const order = await files?.orderState?.().catch(() => null);
+    if (order) followOrder(order);
+  }
+
   /** What the native part does with its order, as it says while the app is visible. */
   function followOrder(order: OfflineOrderState): void {
     if (order.account !== account()) return;
     const { active, done, total, received, expected, ended } = order;
+    state.waiting = !ended && order.waiting;
+    state.stopped = !ended && order.stopped;
     if (active) {
       state.syncing = true;
       state.progress = { done, total, received, expected };
@@ -580,6 +623,7 @@ export const useOffline = defineStore('offlineController', () => {
     const controller = (abort = new AbortController());
     const { data: settings } = await api.GET('/api/v1/me/device-settings');
     if (!settings || controller.signal.aborted) return;
+    preferStored = settings.prefer_offline ?? true;
     state.syncing = true;
     try {
       const outcome = await runSync({
@@ -592,6 +636,7 @@ export const useOffline = defineStore('offlineController', () => {
         coverPath,
         playing,
         unmeteredOnly: settings.wifi_only_sync,
+        preferStored,
         asked,
         takeOnly: !order,
         signal: controller.signal,

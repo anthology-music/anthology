@@ -27,6 +27,24 @@
         />
       </label>
       <p id="offline-limit-hint" class="text-muted">{{ t('offline.settings.limitHint') }}</p>
+      <label class="offline-settings__switch">
+        <input
+          v-model="preferStored"
+          type="checkbox"
+          :disabled="!settings"
+          data-testid="offline-prefer"
+        />
+        <span>{{ t('offline.settings.preferStored') }}</span>
+      </label>
+      <label v-if="meteredConnections" class="offline-settings__switch">
+        <input
+          v-model="wifiOnly"
+          type="checkbox"
+          :disabled="!settings"
+          data-testid="offline-wifi-only"
+        />
+        <span>{{ t('offline.settings.wifiOnly') }}</span>
+      </label>
       <q-btn
         type="submit"
         outline
@@ -44,6 +62,10 @@
     <p v-if="storage" data-testid="offline-used">
       {{ t('offline.settings.used', { size: size(storage.used) }) }}
       {{ t('offline.settings.free', { size: size(storage.free) }) }}
+    </p>
+    <p v-if="state.stopped || state.waiting" role="status">
+      <q-icon :name="state.stopped ? 'pause_circle' : 'wifi_off'" aria-hidden="true" />
+      {{ t(state.stopped ? 'offline.downloads.stopped' : 'offline.downloads.wifi') }}
     </p>
     <p v-if="state.problem" role="status" class="offline-settings__warning">
       <q-icon name="warning" aria-hidden="true" /> {{ t(`offline.problem.${state.problem}`) }}
@@ -104,6 +126,7 @@ import { onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { formatSize } from '@/features/library/numbers';
+import { platform } from '@/platform/platform';
 import { getServices } from '@/services';
 
 import { useOffline } from '../controller';
@@ -115,6 +138,7 @@ type Bitrate = DeviceSettings['audio_bitrate'];
 
 const BITRATES: Bitrate[] = ['original', '320', '256', '192', '128'];
 const GB = 1_000_000_000;
+const { meteredConnections } = platform();
 
 const { t, locale } = useI18n();
 const state = useOfflineState();
@@ -122,6 +146,8 @@ const offline = useOffline();
 const settings = ref<DeviceSettings | null>(null);
 const quality = ref<Bitrate | ''>('');
 const limit = ref<string | number>('');
+const preferStored = ref(true);
+const wifiOnly = ref(true);
 const storage = ref<{ used: number; free: number } | null>(null);
 const message = ref<'saved' | 'failed' | 'removed' | 'needsConnection' | null>(null);
 const asked = ref<'removeAll' | 'removeOthers' | null>(null);
@@ -132,6 +158,8 @@ function show(found: DeviceSettings): void {
   settings.value = found;
   quality.value = found.offline_bitrate ?? '';
   limit.value = found.offline_limit_bytes == null ? '' : found.offline_limit_bytes / GB;
+  preferStored.value = found.prefer_offline ?? true;
+  wifiOnly.value = found.wifi_only_sync ?? true;
 }
 
 async function measure(): Promise<void> {
@@ -151,6 +179,8 @@ async function save(): Promise<void> {
             ...current.data,
             offline_bitrate: quality.value || null,
             offline_limit_bytes: gigabytes === null ? null : Math.round(gigabytes * GB),
+            prefer_offline: preferStored.value,
+            ...(meteredConnections ? { wifi_only_sync: wifiOnly.value } : {}),
           },
         })
         .catch(() => null)
@@ -220,6 +250,14 @@ onMounted(async () => {
 .offline-settings__field input {
   width: 8rem;
   font-family: var(--font-mono);
+}
+
+.offline-settings__switch {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-target);
 }
 
 /* A line of its own, so that the button stands below it. */

@@ -10,7 +10,7 @@
 |---|---|
 | Sprache | die Sprache der Oberfläche auf diesem Gerät (Deutsch oder Englisch) |
 | Wiedergabe auf diesem Gerät | die Bitrate zum Hören |
-| Offline-Inhalte | in der [Desktop-App](./offline): Qualität, Obergrenze und belegter Platz der Offline-Kopien |
+| Offline-Inhalte | in der [Desktop- und der Android-App](./offline): Qualität, Obergrenze, **Gespeicherte Musik bevorzugen**, unter Android **Nur über WLAN**, und der belegte Platz der Offline-Kopien |
 | Meine Geräte | deine angemeldeten Geräte; melde die ab, die du nicht mehr nutzt |
 | Lautsprecher | die Raumfeld-Systeme und ob sie erreichbar sind |
 | Apps | im Browser: die App für deinen [Computer](./desktop-app#von-deinem-server) oder dein [Android-Gerät](./android-app#get), das Verbinden der App ([Computer](./desktop-app#connect-link), [Android](./android-app#connect-link)) und das Zertifikat des Betreibers, falls es eines gibt; in der App: ob es ein Update gibt ([Computer](./desktop-app#update), [Android](./android-app#update)) |

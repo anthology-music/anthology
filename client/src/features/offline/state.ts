@@ -24,6 +24,10 @@ export const useOfflineState = defineStore('offlineState', {
     /** What the index says about each mark. */
     status: statuses(),
     syncing: false,
+    /** The downloads wait for a connection that is not metered. */
+    waiting: false,
+    /** "Stop" has ended the downloads until the app starts anew or "Sync now". */
+    stopped: false,
     problem: null as SyncProblem | null,
     progress: null as SyncProgress | null,
     /** Raised when the index has other rows, so that pages read it again. */

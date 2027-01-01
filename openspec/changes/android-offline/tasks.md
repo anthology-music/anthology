@@ -23,9 +23,9 @@
 
 - [ ] 3.1 Source, store and engine joined: file addresses, unreadable files, covers on the lock screen, files that are played are kept, network callbacks; verify with unit tests and in the emulator
 - [ ] 3.2 Queue without a connection with the shared table of `localQueue.ts`; stored per account; verify a restart, two accounts and a changed server
-- [ ] 3.3 `AppPlayer` additions, the store, `remoteControl`, player bar and queue panel in the offline mode, `unsent`, start without a ticket; verify with Vitest per scenario, also a zone controlled before the loss, and "play" pressed before the loss was noticed
-- [ ] 3.4 Offline content offered on Android and the feature in `/health`: action, page, settings with "Only over Wi-Fi", question for notifications, texts for phones, layout at phone width; verify with Vitest and against the mockups
-- [ ] 3.5 "Prefer stored music" in the settings of both apps and its effect in the desktop app; verify with Vitest: on, off, file that cannot be read, no stream address requested for a stored track
+- [x] 3.3 `AppPlayer` additions, the store, `remoteControl`, player bar and queue panel in the offline mode, `unsent`, start without a ticket; verify with Vitest per scenario, also a zone controlled before the loss, and "play" pressed before the loss was noticed
+- [x] 3.4 Offline content offered on Android and the feature in `/health`: action, page, settings with "Only over Wi-Fi", question for notifications, texts for phones, layout at phone width; verify with Vitest and against the mockups
+- [x] 3.5 "Prefer stored music" in the settings of both apps and its effect in the desktop app; verify with Vitest: on, off, file that cannot be read, no stream address requested for a stored track
 - [ ] 3.6 Emulator cases of decision 7; the metered, "Stop" and "Screen off during a download" scenarios of the downloads; a saved change of "Only over Wi-Fi" reaches the waiting order at once; remove the probe of task 2.1 (`app/src/proof`)
-- [ ] 3.7 Manual in both languages (offline, Android app, settings), walkthrough, `CHANGELOG.md`, roadmap, agent notes, ADR 0029 (downloads and the queue without the interface), checklist A7
+- [x] 3.7 Manual in both languages (offline, Android app, settings), walkthrough, `CHANGELOG.md`, roadmap, agent notes, ADR 0029 (downloads and the queue without the interface), checklist A7
 - [ ] 3.8 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests

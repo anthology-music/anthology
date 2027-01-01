@@ -53,6 +53,7 @@ const state = (extra: Partial<OfflineOrderState> = {}): OfflineOrderState => ({
   expected: 100,
   active: false,
   waiting: false,
+  stopped: false,
   failed: [],
   ended: 'done',
   ...extra,
@@ -333,6 +334,8 @@ describe('the bridge to the Android app', () => {
       setOutbox: record('setOutbox', undefined),
       order: record('order', undefined),
       orderState: record('orderState', {}),
+      setPreferStored: record('setPreferStored', undefined),
+      askNotifications: record('askNotifications', { granted: true }),
       addListener: (_name, listener) => {
         listener({});
         listener({ state: state() });

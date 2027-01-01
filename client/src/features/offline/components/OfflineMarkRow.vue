@@ -1,5 +1,5 @@
 <template>
-  <div class="offline-row" :data-testid="`offline-mark-${mark.target_id}`">
+  <div class="offline-row offline-row--mark" :data-testid="`offline-mark-${mark.target_id}`">
     <q-btn
       flat
       round
@@ -40,3 +40,34 @@ const { t } = useI18n();
 </script>
 
 <style scoped src="./offlineRow.css"></style>
+
+<style scoped>
+/* On a phone what the mark is up to stands below its title, or it would leave the title no room. */
+@media (max-width: 599px) {
+  .offline-row--mark {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'play open favorite'
+      'play status favorite';
+    align-content: center;
+    row-gap: 0;
+  }
+
+  .offline-row--mark > :first-child {
+    grid-area: play;
+  }
+
+  .offline-row--mark > .offline-row__open {
+    grid-area: open;
+  }
+
+  .offline-row--mark > .mark-status {
+    grid-area: status;
+  }
+
+  .offline-row--mark > :last-child:not(.mark-status) {
+    grid-area: favorite;
+  }
+}
+</style>

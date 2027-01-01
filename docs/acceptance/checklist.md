@@ -250,7 +250,14 @@ wording differs from it.
 
    Only by hand: playback > Playback on this device > From Wi-Fi to mobile data – the emulator on GitHub has no mobile network
 
-10. **Update:** with an installed app that is older than the server (two candidates), agree to the
+10. **A real train** (offline content): mark an album and a playlist at home, then travel with the
+    phone in your pocket through places without reception. The stored tracks follow one another,
+    a track that is not stored is passed over after a short wait, and when reception returns the
+    music plays on; queue and history on the server follow.
+11. **Downloads and the manufacturer:** mark a long playlist, lock the phone and leave it. The
+    downloads end by themselves, on Wi-Fi only; note whether the manufacturer's battery rules
+    stop them, and what "Stop" in the notification and in the system's task manager does.
+12. **Update:** with an installed app that is older than the server (two candidates), agree to the
     update, allow the app to install apps, and answer the system's question; also decline once. The
     new version is installed, you stay signed in, and **Settings › About Anthology** shows it.
 

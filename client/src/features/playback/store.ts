@@ -5,8 +5,9 @@ import type {
   Schemas,
 } from '@anthology/api-types';
 import { defineStore } from 'pinia';
-import { computed, reactive, ref, shallowRef } from 'vue';
+import { computed, reactive, ref, shallowRef, watch } from 'vue';
 
+import { useOfflineState } from '@/features/offline/state';
 import { serverUrl } from '@/platform/address';
 import { platform } from '@/platform/platform';
 import { getServices } from '@/services';
@@ -19,6 +20,7 @@ import {
   currentEntry,
   emptyQueue,
   inserted,
+  type LocalEntry,
   type LocalQueue,
   MAX_ENTRIES,
   neighbour,
@@ -26,7 +28,10 @@ import {
   replaced,
 } from './localQueue';
 import type { OfflineSupport } from './offlineSupport';
-import { createRemoteControl, type RemoteControl } from './remoteControl';
+import { createRemoteControl, type Outcome, type RemoteControl, storedRow } from './remoteControl';
+
+/** An entry of the queue the app keeps itself; `stored` where the player says it. */
+export type OwnEntry = Pick<LocalEntry, 'id' | 'track'> & { stored?: boolean };
 
 export type PlayRule = NonNullable<Schemas['StartIn']['rule']>;
 export type Problem = 'unplayable' | 'missing' | 'notStored';
@@ -76,7 +81,8 @@ interface SignedUrl {
  * stream is ignored; on the return the queue is handed back to the server.
  *
  * In an app with a player of its own (`platform().player`) nothing plays here: the store shows
- * what that player says and tells it what was changed (`remoteControl.ts`).
+ * what that player says and tells it what was changed (`remoteControl.ts`). Its own queue is
+ * that player's then, and `local` is the desktop app's only.
  */
 export const usePlayerStore = defineStore('player', () => {
   const state = shallowRef<PlayQueueStateRow | null>(null);
@@ -133,6 +139,11 @@ export const usePlayerStore = defineStore('player', () => {
   let awaited: { generation: string; track: string | null } | null = null;
   /** The queue that was handed over last. */
   let handed: LocalQueue | null = null;
+  /** The stored file that is preferred could not be read: these entries are streamed. */
+  const unreadable = new Set<string>();
+  /** The audio is a file that was taken because stored music is preferred. */
+  let preferred = false;
+  const offline = useOfflineState();
   /** The track that plays is gone from the queue: it is shown until it has ended. */
   const finishing = shallowRef<LibraryTrackRow | null>(null);
 
@@ -160,8 +171,25 @@ export const usePlayerStore = defineStore('player', () => {
     if (local.value) return currentEntry(local.value)?.track ?? null;
     return finishing.value ?? state.value?.current ?? null;
   });
+  /** The app's own player plays without the server. */
+  const alone = computed(() => remote?.alone.value ?? false);
+  /** The queue that is shown is the app's own, not the server's. */
+  const ownQueue = computed(
+    () => local.value !== null || alone.value || (remote !== null && offline.offline),
+  );
+  const ownEntries = computed<OwnEntry[]>(() => {
+    if (!remote) return local.value?.entries ?? [];
+    const entries = remote.queue.value?.entries ?? [];
+    return entries.map((entry) => ({
+      id: entry.id,
+      track: storedRow(entry),
+      stored: entry.stored,
+    }));
+  });
   /** The zone this device controls; null: it plays itself. */
-  const outputZone = computed(() => (local.value ? null : (state.value?.output_zone_id ?? null)));
+  const outputZone = computed(() =>
+    ownQueue.value ? null : (state.value?.output_zone_id ?? null),
+  );
   /**
    * The user wants to hear sound from this device: also between two tracks, not when paused
    * and not while a zone plays (spec: client-apps, Playback with a closed window).
@@ -286,6 +314,7 @@ export const usePlayerStore = defineStore('player', () => {
   function stop(): void {
     starting = null;
     loads += 1;
+    unreadable.clear();
     closeMirror();
     local.value = null;
     awaited = null;
@@ -331,6 +360,8 @@ export const usePlayerStore = defineStore('player', () => {
     if (local.value) return;
     const row = (subscription?.rows.get(0) as PlayQueueStateRow | undefined) ?? null;
     if (remote) {
+      // Alone, the rows are those of before the connection was lost.
+      if (alone.value) return;
       // The subscription has not delivered its row yet.
       if (!row && subscription?.total !== 0) return;
       state.value = subscription?.total === 0 ? null : row;
@@ -440,7 +471,21 @@ export const usePlayerStore = defineStore('player', () => {
       await advance();
       return;
     }
-    const next = state.value?.next_entry_id;
+    // Stored music first, without asking for an address (spec: playback).
+    const track = current.value?.id;
+    const prefer = Boolean(support && track && !unreadable.has(entry)) && (await prefers());
+    const file = prefer ? await support!.fileUrl(track!) : null;
+    if (stale()) return;
+    if (file) {
+      await startAudio(file, fromMs, false, true);
+      return;
+    }
+    let next = state.value?.next_entry_id;
+    // Preferring stored music, only a next entry that is known to have no file here.
+    if (next && (await prefers())) {
+      const following = copy?.find((candidate) => candidate.serverId === next)?.track.id;
+      if (!following || (await support!.stored()).has(following)) next = null;
+    }
     const wanted = signed(next ? [entry, next] : [entry]);
     const known = support ? await support.ask(wanted) : await wanted.catch(() => null);
     if (stale()) return;
@@ -460,10 +505,15 @@ export const usePlayerStore = defineStore('player', () => {
     }
     // The same audio may be stored here (spec: playback, Playback on this device).
     const key = known.get(entry)?.key;
-    const track = current.value?.id;
-    const own = support && key && track ? await support.fileUrl(track, key) : null;
+    const own =
+      support && key && track && !unreadable.has(entry) ? await support.fileUrl(track, key) : null;
     if (stale()) return;
     await startAudio(own ?? serverUrl(url), fromMs, own === null);
+  }
+
+  /** Whether stored files go before the stream (setting "Prefer stored music"). */
+  function prefers(): Promise<boolean> {
+    return support?.preferStored() ?? Promise.resolve(false);
   }
 
   /** The addresses got no answer: nothing is marked, entry and position stay. */
@@ -475,11 +525,18 @@ export const usePlayerStore = defineStore('player', () => {
     playing.value = false;
   }
 
-  /** Put a file or a stream into the audio element, and play it if the user wants sound. */
-  async function startAudio(url: string, fromMs: number, stream: boolean): Promise<void> {
+  /** Put a file or a stream into the audio element, and play it if the user wants sound.
+   * `byPreference`: a file that was taken because stored music is preferred. */
+  async function startAudio(
+    url: string,
+    fromMs: number,
+    stream: boolean,
+    byPreference = false,
+  ): Promise<void> {
     const element = attach();
     pendingSeek = fromMs > 0 ? fromMs : null;
     unloadedAt = null;
+    preferred = byPreference;
     streaming = stream;
     starved = silenced = broken = false;
     element.src = url;
@@ -679,8 +736,8 @@ export const usePlayerStore = defineStore('player', () => {
 
   /** Hand this device's queue to a zone, or take it back (null; spec: Output picker). */
   async function selectOutput(zoneId: string | null): Promise<boolean> {
-    // Without a connection the music plays on this computer.
-    if (local.value) return false;
+    // Without a connection the music plays on this device.
+    if (ownQueue.value) return false;
     const hand = async () => {
       if (zoneId === null) intent.value = false;
       const { error, response } = await api().PUT('/api/v1/playback/output', {
@@ -710,14 +767,85 @@ export const usePlayerStore = defineStore('player', () => {
     awaited = null;
     finishing.value = null;
     const request = async () => {
-      const { data, response } = await api().POST('/api/v1/playback/queue', { body });
-      message.value = data?.shortened ? 'shortened' : null;
-      return response.ok;
+      const sent = api().POST('/api/v1/playback/queue', { body });
+      const answer = support && remote ? await support.ask(sent) : await sent;
+      if (!answer || (support && GATEWAY.includes(answer.response.status))) return null;
+      message.value = answer.data?.shortened ? 'shortened' : null;
+      return answer.response.ok;
     };
     // A zone's queue is none of the app's player.
-    if (!remote || outputZone.value) await request();
-    else if (replacing) await remote.start(request);
-    else await remote.edit(request);
+    if (!remote || outputZone.value) {
+      await request();
+      return;
+    }
+    const player = remote;
+    await changePlayer(
+      () => (replacing ? player.start(request) : player.edit(request)),
+      () => startStored(body),
+    );
+  }
+
+  /**
+   * A choice of the user for the app's own player: at the server, or from the stored content
+   * if there is none (spec: offline). `own` answers false if the player is not alone. A choice
+   * made before the loss was noticed is carried out from the stored content too.
+   */
+  async function changePlayer(
+    server: () => Promise<Outcome>,
+    own: () => Promise<boolean>,
+  ): Promise<void> {
+    if (support && offline.offline && (await own())) return;
+    const outcome = await server();
+    if (outcome !== 'unheld' && outcome !== 'unanswered') return;
+    if (support && (await support.connectionLost())) {
+      if (await own()) return;
+      // Only the interface has noticed: the player asks the server and finds out.
+      await remote!.lookUp();
+      if (await own()) return;
+    } else if (outcome !== 'unheld') return;
+    message.value = 'unreachable';
+  }
+
+  /** What the user chose, from the offline content; says what is not there. */
+  async function chosen(body: Schemas['StartIn']) {
+    const tracks = await support!.tracks(
+      body.ids ? { ids: body.ids } : { rule: body.rule as PlayRule },
+    );
+    const stored = await support!.stored();
+    // What the user chose to start with, if it is not here: say so.
+    const first = body.start ?? body.ids?.[0];
+    const missing =
+      !tracks.some((track) => stored.has(track.id)) ||
+      (first !== undefined && first !== null && !stored.has(first));
+    if (!tracks.length) message.value = 'notStored';
+    else message.value = missing ? 'notStored' : tracks.length > MAX_ENTRIES ? 'shortened' : null;
+    return tracks;
+  }
+
+  async function startStored(body: Schemas['StartIn']): Promise<boolean> {
+    const tracks = await chosen(body);
+    // Nothing of it is here: what plays goes on.
+    if (!tracks.length) return true;
+    const all = tracks.map((track) => ({
+      trackId: track.id,
+      recordingId: track.recording_id,
+      title: track.title,
+      artist: track.artist,
+      album: track.album,
+      durationMs: track.duration_ms,
+      imageId: track.cover ?? null,
+    }));
+    const { mode } = body;
+    if (mode === 'next' || mode === 'append') {
+      return remote!.own((player) => player.insertStored(mode, all.slice(0, MAX_ENTRIES)));
+    }
+    // As many as the queue holds, from the chosen one on.
+    const from = Math.max(
+      all.findIndex((track) => track.trackId === body.start),
+      0,
+    );
+    const held = all.length > MAX_ENTRIES ? all.slice(from, from + MAX_ENTRIES) : all;
+    return remote!.own((player) => player.startStored(held, body.start ?? undefined));
   }
 
   const playList = (rule: PlayRule, start?: string) =>
@@ -725,6 +853,21 @@ export const usePlayerStore = defineStore('player', () => {
   const playTracks = (ids: string[], start?: string) =>
     startQueue({ mode: 'replace', ids, start: start ?? null });
   const enqueue = (mode: 'next' | 'append', ids: string[]) => startQueue({ mode, ids });
+
+  /**
+   * The server's ID of an entry of the player's own queue: the return gives the entries that
+   * were made without the server new ones, at the same places.
+   */
+  function afterReturn(entry: string): () => Promise<string> {
+    const held = alone.value ? (remote!.queue.value?.entries ?? []) : [];
+    const index = held.findIndex((candidate) => candidate.id === entry);
+    return async () => {
+      if (index < 0) return entry;
+      const now = await remote!.storedQueue().catch(() => null);
+      const found = now?.entries[index];
+      return found && found.trackId === held[index]!.trackId ? found.id : entry;
+    };
+  }
 
   async function playEntry(entry: string): Promise<void> {
     ahead = null;
@@ -734,12 +877,21 @@ export const usePlayerStore = defineStore('player', () => {
       await localPlay(entry);
       return;
     }
-    const send = () =>
+    const send = (id = entry) =>
       api().PUT('/api/v1/playback/state', {
-        body: { current_entry_id: entry, position_ms: 0, playing: true },
+        body: { current_entry_id: id, position_ms: 0, playing: true },
       });
     if (remote && !outputZone.value) {
-      await remote.start(async () => (await send()).response.ok);
+      const player = remote;
+      const id = afterReturn(entry);
+      const stored = ownEntries.value.find((candidate) => candidate.id === entry)?.stored;
+      await changePlayer(
+        () => player.start(async () => (await send(await id())).response.ok),
+        async () => {
+          message.value = stored === false ? 'notStored' : null;
+          return player.own((own) => own.playStored(entry));
+        },
+      );
       return;
     }
     const sent = send();
@@ -763,14 +915,20 @@ export const usePlayerStore = defineStore('player', () => {
       if (wasCurrent) await localLoad(0);
       return;
     }
-    const remove = async () => {
+    const remove = async (id = entry) => {
       const { response } = await api().DELETE('/api/v1/playback/queue/entries/{entry_id}', {
-        params: { path: { entry_id: entry } },
+        params: { path: { entry_id: id } },
       });
       return response.ok;
     };
-    if (remote && !outputZone.value) await remote.edit(remove);
-    else await remove();
+    if (remote && !outputZone.value) {
+      const player = remote;
+      const id = afterReturn(entry);
+      await changePlayer(
+        () => player.edit(async () => remove(await id())),
+        () => player.own((own) => own.removeStored(entry)),
+      );
+    } else await remove();
   }
 
   // --- offline content ---------------------------------------------------------------------
@@ -788,6 +946,8 @@ export const usePlayerStore = defineStore('player', () => {
 
   function useOffline(value: OfflineSupport | null): void {
     support = value;
+    // The app's own player keeps its own copy.
+    if (remote) return;
     if (value) keepCopy();
     else closeMirror();
   }
@@ -865,6 +1025,7 @@ export const usePlayerStore = defineStore('player', () => {
    * request got no answer. `kept` is what an earlier run of the app stored.
    */
   function detach(offline: boolean, kept: LocalQueue | null = null): void {
+    if (remote) return;
     takeOver ||= offline;
     if (local.value) return;
     const zone = outputZone.value;
@@ -900,6 +1061,7 @@ export const usePlayerStore = defineStore('player', () => {
 
   /** At a start of the app: the queue it kept, paused. */
   function restore(queue: LocalQueue, offline: boolean): void {
+    if (remote) return;
     attach();
     takeOver = true;
     if (local.value) return;
@@ -1017,22 +1179,9 @@ export const usePlayerStore = defineStore('player', () => {
 
   async function localStart(body: Schemas['StartIn']): Promise<void> {
     if (!support) return;
-    const tracks = await support.tracks(
-      body.ids ? { ids: body.ids } : { rule: body.rule as PlayRule },
-    );
-    const stored = await support.stored();
+    const tracks = await chosen(body);
     const queue = local.value;
-    if (!queue) return;
-    // What the user chose to start with, if it is not here: say so.
-    const first = body.start ?? body.ids?.[0];
-    const missing =
-      !tracks.some((track) => stored.has(track.id)) ||
-      (first !== undefined && first !== null && !stored.has(first));
-    if (!tracks.length) {
-      message.value = 'notStored';
-      return;
-    }
-    message.value = missing ? 'notStored' : tracks.length > MAX_ENTRIES ? 'shortened' : null;
+    if (!queue || !tracks.length) return;
     if (body.mode === 'next' || body.mode === 'append') {
       change(inserted(queue, body.mode, tracks), true);
       if (queue.current === null) await localLoad(0);
@@ -1106,6 +1255,12 @@ export const usePlayerStore = defineStore('player', () => {
       return;
     }
     const entry = loaded.value;
+    // A preferred file that cannot be read: the server has the track too.
+    if (preferred && entry) {
+      unreadable.add(entry);
+      await load(entry, positionNow());
+      return;
+    }
     const kind = failure(entry);
     if (kind === 'expired' && entry && entry !== renewed) {
       await renew(entry);
@@ -1283,9 +1438,17 @@ export const usePlayerStore = defineStore('player', () => {
     });
   }
 
+  // The server's rows count again.
+  watch(ownQueue, (own) => {
+    if (remote && !own) onState();
+  });
+
   return {
     state,
     current,
+    ownQueue,
+    ownEntries,
+    unsentPlays: computed(() => remote?.unsentPlays.value ?? 0),
     outputZone,
     wanted,
     loaded,

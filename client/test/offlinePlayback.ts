@@ -77,6 +77,8 @@ export interface Options {
   down?: boolean;
   /** Who the server says is signed in. */
   account?: string;
+  /** The setting "Prefer stored music" of this device. */
+  prefer?: boolean;
 }
 
 /** The app, connected, with the album a, b, c stored (or the part of it in `there`). */
@@ -87,6 +89,7 @@ export async function playingWorld({
   path = '/local/albums',
   down = false,
   account,
+  prefer = true,
 }: Options = {}) {
   const audio = new FakeAudio();
   setAudioFactory(() => audio);
@@ -110,6 +113,8 @@ export async function playingWorld({
     return body;
   };
   const net = server({
+    [`GET ${SERVER}/api/v1/me/device-settings`]: () =>
+      json({ offline_limit_bytes: null, prefer_offline: prefer }),
     ...(account
       ? {
           [`POST ${SERVER}/api/v1/auth/refresh`]: () =>

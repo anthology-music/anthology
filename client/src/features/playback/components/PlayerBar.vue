@@ -111,7 +111,7 @@
         @update:model-value="(value: number | null) => player.setVolume(value ?? 0)"
       />
       <!-- Without a connection the music plays on this computer. -->
-      <OutputPicker v-if="!player.local" :outputs="outputs" />
+      <OutputPicker v-if="!player.ownQueue" :outputs="outputs" />
       <q-btn
         flat
         round
@@ -123,7 +123,7 @@
       />
     </div>
 
-    <LocalQueuePanel v-if="queueOpen && player.local" class="player-bar__queue" />
+    <LocalQueuePanel v-if="queueOpen && player.ownQueue" class="player-bar__queue" />
     <QueuePanel
       v-else-if="queueOpen && player.state"
       :key="player.state.generation"

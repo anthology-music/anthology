@@ -7,8 +7,8 @@
       </span>
     </template>
     <span v-else class="mark-status__line">
-      <q-icon name="schedule" aria-hidden="true" />
-      {{ t('offline.status.marked') }}
+      <q-icon :name="idle.icon" aria-hidden="true" />
+      {{ t(idle.text) }}
     </span>
   </span>
 </template>
@@ -28,13 +28,25 @@ const { t, locale } = useI18n();
 const state = useOfflineState();
 const status = computed(() => state.status[props.mark] ?? null);
 
+/** A mark of which the index knows nothing yet. */
+const idle = computed(() => {
+  if (state.stopped) return { icon: 'pause_circle', text: 'offline.status.stopped' };
+  if (state.waiting) return { icon: 'wifi_off', text: 'offline.status.wifi' };
+  return { icon: 'schedule', text: 'offline.status.marked' };
+});
+
 const lines = computed(() => {
   const found = status.value;
   if (!found) return [];
   const { total, stored, missingBytes, outdated, unavailable } = found;
   const all: { key: string; icon: string; text: string; tone?: string }[] = [];
   const counts = { done: stored, total };
-  if (stored + unavailable < total && state.syncing) {
+  const incomplete = stored + unavailable < total;
+  if (incomplete && state.stopped) {
+    all.push({ key: 'stopped', icon: 'pause_circle', text: t('offline.status.stoppedAt', counts) });
+  } else if (incomplete && state.waiting && !missingBytes) {
+    all.push({ key: 'wifi', icon: 'wifi_off', text: t('offline.status.wifiAt', counts) });
+  } else if (incomplete && state.syncing) {
     all.push({ key: 'running', icon: 'downloading', text: t('offline.status.running', counts) });
   } else if (stored + unavailable < total && !missingBytes) {
     all.push({ key: 'waiting', icon: 'schedule', text: t('offline.status.waiting', counts) });

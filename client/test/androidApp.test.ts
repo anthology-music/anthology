@@ -10,8 +10,7 @@ import { resolve } from 'node:path';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { useOfflineState } from '@/features/offline/state';
-import { type OfflineFiles, platform, setPlatform } from '@/platform/platform';
+import { useVersionStore } from '@/features/client-apps/versionStore';
 
 import { fakeAndroid } from './fakeAndroid';
 import {
@@ -29,6 +28,7 @@ import {
   URL,
 } from './fakeAndroidApp';
 import { network } from './fakeApp';
+import { json } from './fakeServer';
 import { checked } from './fakeNative';
 import { welcome } from './fakeSocket';
 
@@ -242,37 +242,45 @@ describe('an album', () => {
   };
   const toggle = 'offline-toggle-polarnacht';
 
-  // @scenario offline > Installed apps only > Album in the Android app
-  it('offers no action for offline use', async () => {
-    const net = network(serving());
+  /** The app on the page of the album, with a server that names these features. */
+  async function onAlbum(features: string[]) {
+    const net = network({
+      ...serving(),
+      [`GET ${URL}/api/v1/health`]: () =>
+        json({ status: 'ok', version: '0.1.1', release: false, features }),
+    });
     const app = await start(signedInApp());
     const socket = net.sockets.at(-1)!;
     socket.open();
     await flushPromises();
     socket.receive(welcome());
-    // As if the server had said that it knows offline content.
-    useOfflineState().available = true;
+    await flushPromises();
+    await app.router.push('/local/releases/polarnacht');
     const subscriptions = () =>
       socket.sent.filter((m) => m.type === 'subscribe' && m.data.stream === 'library.release');
-    async function open(): Promise<void> {
-      const before = subscriptions().length;
-      await app.router.push('/local/releases/polarnacht');
-      await vi.waitFor(() => expect(subscriptions().length).toBeGreaterThan(before));
-      const { sub } = subscriptions().at(-1) as { sub: string };
-      socket.receive({ type: 'snapshot_meta', sub, seq: 1, data: { total: 1, counters: {} } });
-      socket.receive({ type: 'chunk', sub, data: { chunk: 0, start: 0, rows: [album] } });
-      await vi.waitFor(() => expect(app.wrapper.text()).toContain('Polarnacht'));
-    }
-
-    await open();
-    expect(platform().offlineFiles).toBeNull();
-    expect(has(app, toggle)).toBe(false);
-
-    // The counter-check: with files of its own, the same page offers it.
-    setPlatform({ ...platform(), offlineFiles: {} as OfflineFiles });
-    await app.router.push('/settings');
+    await vi.waitFor(() => expect(subscriptions().length).toBeGreaterThan(0));
+    const { sub } = subscriptions().at(-1) as { sub: string };
+    socket.receive({ type: 'snapshot_meta', sub, seq: 1, data: { total: 1, counters: {} } });
+    socket.receive({ type: 'chunk', sub, data: { chunk: 0, start: 0, rows: [album] } });
+    await vi.waitFor(() => expect(app.wrapper.text()).toContain('Polarnacht'));
+    // What a boot file does in the app.
+    await useVersionStore().check();
     await flushPromises();
-    await open();
-    expect(has(app, toggle)).toBe(true);
+    return app;
+  }
+
+  // @scenario offline > Installed apps only > Album in the Android app
+  it('can be marked for offline use where the server supports the app', async () => {
+    const app = await onAlbum(['offline', 'offline-player']);
+
+    await vi.waitFor(() => expect(has(app, toggle)).toBe(true));
+  });
+
+  // @scenario offline > Installed apps only > Server without offline support
+  it('offers no action with a server that does not know the app playing alone', async () => {
+    const app = await onAlbum(['offline']);
+    await flushPromises();
+
+    expect(has(app, toggle)).toBe(false);
   });
 });

@@ -70,6 +70,11 @@ async function toggle(): Promise<void> {
     // The stream says it too, a moment later.
     const others = (state.marked ?? []).filter((found) => found !== name.value);
     state.marked = remove ? others : [...others, name.value];
+    // At the first mark; a refusal changes nothing else.
+    if (!remove)
+      void platform()
+        .offlineFiles?.askNotifications?.()
+        .catch(() => undefined);
   }
 }
 </script>
