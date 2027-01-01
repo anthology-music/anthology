@@ -1,6 +1,7 @@
 """The app's copy of its queue, the version of a queue and what ``/playback/progress`` says about
 files (spec: playback, Access of the app's player; change android-offline, decision 4)."""
 
+import asyncio
 import uuid
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode
@@ -64,6 +65,39 @@ async def _zone(app: FastAPI) -> uuid.UUID:
         session.add(zone)
         await session.flush()
         return zone.id
+
+
+async def test_two_first_requests_of_a_device_share_its_queue(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    """After a break in the connection the interface and the player ask at the same time."""
+    admin = await setup_admin(client)
+    async with app.state.sessionmaker() as session:
+        user_id, device_id = (
+            await session.execute(select(UserDevice.user_id, UserDevice.device_id))
+        ).one()
+    missed = asyncio.Barrier(2)
+
+    async def first() -> uuid.UUID:
+        async with app.state.sessionmaker() as session, session.begin():
+            find = session.scalar
+            asked = 0
+
+            async def scalar(*args, **kwargs):
+                nonlocal asked
+                found = await find(*args, **kwargs)
+                asked += 1
+                if asked == 1:
+                    # Neither sees the queue of the other.
+                    await missed.wait()
+                return found
+
+            session.scalar = scalar  # type: ignore[method-assign]
+            return (await service.queue_of(session, user_id, device_id)).id
+
+    one, other = await asyncio.gather(first(), first())
+
+    assert one == other == (await queue_of(app, admin)).id
 
 
 async def test_a_page_names_the_entries_with_their_tracks(
