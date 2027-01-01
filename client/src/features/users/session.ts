@@ -65,6 +65,7 @@ export class AuthSession {
   private suspended = false;
   private listeners = new Set<Listener>();
   private tokenListeners = new Set<TokenListener>();
+  private endListeners = new Set<() => void>();
   readonly state: SessionState = { user: null, deviceId: null };
   /** Set by an app that keeps offline content; a token that arrives late is still stored. */
   aroundRefresh: RenewalWatch | null = null;
@@ -103,6 +104,13 @@ export class AuthSession {
   onChange(listener: Listener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /** Called when a sign-in in use has ended without this client signing out: the device was
+   * signed out elsewhere, or another tab signed out. */
+  onEnded(listener: () => void): () => void {
+    this.endListeners.add(listener);
+    return () => this.endListeners.delete(listener);
   }
 
   /** Called with every new access token (the sync connection sends it as `auth`). */
@@ -216,7 +224,7 @@ export class AuthSession {
   private async doRefresh(): Promise<void> {
     const refreshToken = this.storage.get(REFRESH_TOKEN);
     if (!refreshToken) {
-      await this.clear();
+      await this.ended();
       throw new AuthError('signed_out');
     }
     const generation = this.generation;
@@ -234,7 +242,7 @@ export class AuthSession {
       return;
     }
     if (answer?.response.status === 401) {
-      await this.clear();
+      await this.ended();
       throw new AuthError('signed_out');
     }
     this.retryLater();
@@ -352,6 +360,13 @@ export class AuthSession {
     this.state.user = null;
     this.emit();
     return done;
+  }
+
+  private async ended(): Promise<void> {
+    const { signedIn } = this;
+    const removed = this.clear();
+    if (signedIn) for (const listener of this.endListeners) listener();
+    await removed;
   }
 
   private emit(): void {
