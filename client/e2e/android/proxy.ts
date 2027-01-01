@@ -50,8 +50,9 @@ export class Proxy {
   cutDownload = false;
   /** Break off, once, the next file longer than this that the app fetches. */
   cutFileAbove: number | null = null;
-  /** The requests for media files (audio and images), with the part that was asked for. */
-  readonly files: { path: string; range: string | undefined; status: number }[] = [];
+  /** The requests for media files (audio and images), with the part that was asked for and when;
+   * each is noted once the server has answered. */
+  readonly files: { at: number; path: string; range: string | undefined; status: number }[] = [];
   private gate: { reach: () => void; released: Promise<void> } | null = null;
 
   /** The renewals of the sign-in that reached the server. */
@@ -127,6 +128,7 @@ export class Proxy {
         incoming.socket.destroy();
         return;
       }
+      const at = Date.now();
       const progress = incoming.url === '/api/v1/playback/progress' && incoming.method === 'POST';
       if (incoming.url === '/api/v1/playback/skip') this.skips += 1;
       const renewal = incoming.url === '/api/v1/auth/refresh';
@@ -189,6 +191,7 @@ export class Proxy {
           const file = incoming.url?.includes('/api/v1/media/') ?? false;
           if (file) {
             this.files.push({
+              at,
               path: incoming.url!.split('?')[0]!,
               range: incoming.headers.range,
               status: answer.statusCode ?? 0,

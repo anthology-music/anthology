@@ -2116,6 +2116,7 @@ describe('Android app', () => {
       await quiet();
       server.proxy.files.length = 0;
       const held = server.proxy.holdFiles();
+      let waiting: number;
       try {
         expect(await mark(server.releaseOf('Noise 1'))).toBe(204);
         await held.reached;
@@ -2124,13 +2125,13 @@ describe('Android app', () => {
           const { state } = await orderState();
           return (state?.waiting && !state.active) || undefined;
         });
+        waiting = Date.now();
       } finally {
         held.release();
       }
-      const asked = audio().length;
       // Nothing is to happen: there is no state to wait for.
       await sleep(15_000);
-      expect(audio()).toHaveLength(asked);
+      expect(audio().filter(({ at }) => at > waiting)).toEqual([]);
       expect(order()!.ended).toBeFalsy();
       metered(false);
       await until('the order is done', () => order()?.ended === 'done' || undefined, 240_000);
