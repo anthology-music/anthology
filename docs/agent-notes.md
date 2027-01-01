@@ -161,11 +161,7 @@ _Last updated: 2026-12-31_
   (`tools/release/apk.py`), page "Apps" and an update from the user's server. Agreed with the
   maintainer: distribution through the own server and GitHub first, Google Play later; swiping the
   app away stops the music; it goes on by itself after up to ten minutes without a network; no
-  volume slider on the phone; offline content on Android: see the next item.
-- **Offline content in the Android app** (change `android-offline`, in progress, three pull requests):
-  the server's endpoints and the player's rules without a connection (`StoredQueueSource`) exist but
-  nothing uses them yet; native downloads follow, then the interface. No feature is announced in
-  `/health` and nothing is offered before the third.
+  volume slider on the phone; offline content: see the next item.
   Agreed for narrow windows, also in the browser: navigation at the bottom, the actions for selected
   tracks in its place while editing (`components/PhoneActions.vue`); a player bar of one row with a
   large player view comes later as a project of its own.
@@ -176,6 +172,10 @@ _Last updated: 2026-12-31_
   installations from 2027 on) and the final package name (`io.github.anthology_music.anthology` for
   now; it also stands in `features/client-apps/connect.ts`). Its check by hand on a real phone is in
   `docs/acceptance/checklist.md`, A7.
+- **Offline content in the Android app** (change `android-offline`, in progress, three pull requests):
+  the server's endpoints and the player's rules without a connection (`StoredQueueSource`) exist but
+  nothing uses them yet; native downloads follow, then the interface. No feature is announced in
+  `/health` and nothing is offered before the third.
 - **Implemented and archived:** `interrupted-sign-in-renewal`: a replaced refresh token
   is accepted again until its replacement, or the access token issued with it (claim `rn`), was
   used; clients store a renewed sign-in before using it. Decided with the maintainer: this rule
