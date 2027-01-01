@@ -1844,5 +1844,12 @@ describe('Android app', () => {
     expect(asked.length).toBeGreaterThan(0);
     expect(asked.filter((request) => request.status !== 401)).toEqual([]);
     await wake(since, { stillSignedIn: false });
+    // The interface learns it with its first request, which takes a moment after waking up.
+    await until(
+      'the interface is signed out',
+      async () =>
+        (await page.evaluate<boolean>('!anthologyProof.services().session.signedIn')) || undefined,
+      60_000,
+    );
   });
 });
