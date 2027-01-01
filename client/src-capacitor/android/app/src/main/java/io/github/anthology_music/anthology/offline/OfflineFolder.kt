@@ -68,6 +68,9 @@ class OfflineFolder(
         return accounts.getOrPut(account) { AccountStore(this, account) }
     }
 
+    /** The complete file of this name, or null. */
+    fun file(name: String): File? = if (name in complete) File(folder, name) else null
+
     /** The address of the complete file of this name, or null. */
     fun address(name: String): String? = if (name in complete) File(folder, name).toURI().toString() else null
 

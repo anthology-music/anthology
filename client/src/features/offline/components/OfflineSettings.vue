@@ -58,7 +58,7 @@
         :disable="state.offline"
         class="offline-settings__button"
         data-testid="offline-sync"
-        @click="offline.syncNow()"
+        @click="offline.syncNow(true)"
       />
       <q-btn
         outline

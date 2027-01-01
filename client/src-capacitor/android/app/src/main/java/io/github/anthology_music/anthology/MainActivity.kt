@@ -6,6 +6,8 @@ import android.webkit.WebView
 import androidx.lifecycle.Lifecycle
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.WebViewListener
+import io.github.anthology_music.anthology.offline.OfflinePlugin
+import io.github.anthology_music.anthology.offline.OfflineWebClient
 import io.github.anthology_music.anthology.player.PlayerPlugin
 
 class MainActivity : BridgeActivity() {
@@ -21,6 +23,7 @@ class MainActivity : BridgeActivity() {
         registerPlugin(BackPlugin::class.java)
         registerPlugin(NavigationPlugin::class.java)
         registerPlugin(UpdatePlugin::class.java)
+        registerPlugin(OfflinePlugin::class.java)
         // Not after a recreation, which carries the same intent again.
         if (savedInstanceState == null) LinkPlugin.receive(intent)
         // The system may end the web view's process to free memory. The player keeps playing;
@@ -34,6 +37,7 @@ class MainActivity : BridgeActivity() {
             },
         )
         super.onCreate(savedInstanceState)
+        bridge.webViewClient = OfflineWebClient(bridge)
         if (BuildConfig.PROOF) WebView.setWebContentsDebuggingEnabled(true)
     }
 

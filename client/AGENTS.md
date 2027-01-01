@@ -111,6 +111,24 @@ API types come from `@anthology/api-types` (REST: `paths`/`components` from Open
   - `offline_clear` also removes the outboxes: never use it for "Remove everything".
   - Ask for the address before each track, never keep it; call `refresh` before probing whether
     the server can be reached. Both set the proxy of the web engine right on Linux.
+- Offline content on Android (change `android-offline`): the package `offline/` of
+  `src-capacitor/` and `platform/androidOffline.ts`; `offlineFiles` is set only in the proof build
+  until the app plays offline content too. The store follows `store.rs` (both run
+  `shared/offline-download-cases.json`) and keeps 1 GiB free. The plugin `Offline` has the methods
+  of `OfflineFiles`; lists and outboxes cross the bridge as JSON text. Files for the web view are
+  `/_offline/<file key or image ID>` of the app's own origin (`OfflineWebClient`).
+  - The app downloads only by an order: `order(order, resume)` replaces the one before (also an
+    empty one), `orderState` and the event `order` say what became of it. The account's list is
+    written before the order. `runSync` hands over and ends; the controller reads the end of an
+    order in a run that orders nothing, or a failed file would be asked for without end.
+  - `Downloads` (plain Kotlin, unit-tested) holds the rules, the order (`order.json` next to the
+    files, the ticket sealed with the Keystore) and "Stop", which holds until the process is
+    started anew or "Sync now". It runs as a user-initiated job from Android 14 on and as a
+    foreground service `dataSync` below. Every connection and name lookup is bound to the job's
+    network (`bound`). Signing out (`SignInPlugin.delete`) and another server (`ServerPlugin.set`)
+    end the order in the native part.
+    A lost connection is tried again within the run before the job is left to the system: with the
+    screen off, the system may start a rescheduled job minutes after its delay (seen on API 35).
 - The Cargo feature `proof` lets the installed app act without a person for
   `tools/desktop-check/proof.py`. Release packages never have it (`release.py check`).
 - Colours come from `docs/design/tokens.css`: `src/styles/tokens.css` imports it and `quasar.config.ts` reads the brand colours from it at build time. Never copy hex values.

@@ -174,8 +174,9 @@ _Last updated: 2026-12-31_
   `docs/acceptance/checklist.md`, A7.
 - **Offline content in the Android app** (change `android-offline`, in progress, three pull requests):
   the server's endpoints and the player's rules without a connection (`StoredQueueSource`) exist but
-  nothing uses them yet; native downloads follow, then the interface. No feature is announced in
-  `/health` and nothing is offered before the third.
+  nothing uses them yet. The native downloads (`offline/` of `src-capacitor/`) run in the proof
+  build only. The third joins player, files and interface; before it no feature is announced in
+  `/health` and nothing is offered. Real phones have not been tried.
 - **Implemented and archived:** `interrupted-sign-in-renewal`: a replaced refresh token
   is accepted again until its replacement, or the access token issued with it (claim `rn`), was
   used; clients store a renewed sign-in before using it. Decided with the maintainer: this rule

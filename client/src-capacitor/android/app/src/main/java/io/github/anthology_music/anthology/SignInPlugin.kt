@@ -9,6 +9,7 @@ import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import io.github.anthology_music.anthology.offline.AndroidDownloads
 import java.util.concurrent.Executors
 
 /** The bridge to [SignInCore]. */
@@ -34,6 +35,8 @@ class SignInPlugin : Plugin() {
     @PluginMethod
     fun delete(call: PluginCall) {
         core.delete()
+        // Signed out: nothing more is downloaded for this account.
+        AndroidDownloads.get(context).cancel()
         call.resolve()
     }
 
