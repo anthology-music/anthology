@@ -4,7 +4,18 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, BigInteger, Boolean, ForeignKey, Index, Integer, String, Text, Uuid
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    Uuid,
+    true,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from anthology.db import Base
@@ -123,6 +134,7 @@ class UserDeviceSettings(Base):
     max_video_resolution: Mapped[int] = mapped_column(Integer, default=1080)
     offline_limit_bytes: Mapped[int | None] = mapped_column(BigInteger)
     wifi_only_sync: Mapped[bool] = mapped_column(Boolean, default=True)
+    prefer_offline: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     videos_wifi_only: Mapped[bool] = mapped_column(Boolean, default=True)
     default_output: Mapped[str | None] = mapped_column(String(128))
     view_prefs_json: Mapped[str] = mapped_column(Text, default="{}")

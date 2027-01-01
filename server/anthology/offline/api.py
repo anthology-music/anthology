@@ -7,12 +7,23 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from anthology.api.deps import CurrentSession
+from anthology.api.deps import CurrentSession, DownloadSession
+from anthology.core.media_urls import DOWNLOADS_PATH, ticket
+from anthology.covers import service as covers
 from anthology.db import get_session
 from anthology.offline import service
 from anthology.offline.models import MarkTarget
-from anthology.offline.schemas import MAX_PAGE, FilesIn, OfflineFile, OfflineTracks
+from anthology.offline.schemas import (
+    MAX_PAGE,
+    DownloadsIn,
+    DownloadsOut,
+    DownloadTicket,
+    FilesIn,
+    OfflineFile,
+    OfflineTracks,
+)
 from anthology.playback import delivery
+from anthology.users.service import SessionInfo
 
 router = APIRouter(prefix="/offline", tags=["offline"])
 
@@ -77,16 +88,53 @@ async def mark_tracks(
         raise _failed(error) from error
 
 
-@router.post("/files")
-async def files(
-    request: Request, session: Session, current: CurrentSession, body: FilesIn
-) -> list[OfflineFile]:
-    """The files of up to three tracks: a signed address, or that they are being prepared."""
+def _deliverer(request: Request) -> delivery.Deliverer:
     state = request.app.state
-    deliverer = delivery.Deliverer(
+    return delivery.Deliverer(
         request.app.url_path_for,
         state.media_signer.sign,
         state.transcoder,
         state.settings.media_url_client_ttl_seconds,
     )
-    return await service.files(session, current, deliverer, [_uuid(v) for v in body.track_ids])
+
+
+@router.post("/files")
+async def files(
+    request: Request, session: Session, current: CurrentSession, body: FilesIn
+) -> list[OfflineFile]:
+    """The files of up to three tracks: a signed address, or that they are being prepared."""
+    ids = [_uuid(v) for v in body.track_ids]
+    return await service.files(session, current, _deliverer(request), ids)
+
+
+def _ticket(request: Request, current: SessionInfo) -> str:
+    return ticket(
+        request.app.state.media_signer,
+        DOWNLOADS_PATH,
+        current.user_id,
+        current.user_device_id,
+        request.app.state.settings.media_key_overlap_seconds,
+    )
+
+
+@router.post("/ticket")
+async def download_ticket(request: Request, current: CurrentSession) -> DownloadTicket:
+    """The access of the Android app's downloads (spec: offline, Access of the downloads)."""
+    return DownloadTicket(ticket=_ticket(request, current))
+
+
+@router.post(DOWNLOADS_PATH.removeprefix("/api/v1/offline"))
+async def downloads(
+    request: Request, session: Session, device: DownloadSession, body: DownloadsIn
+) -> DownloadsOut:
+    """The one request of the Android app's downloads: the files of up to three tracks, as
+    ``/offline/files`` answers, a grant for the images and the next ticket."""
+    ids = [_uuid(v) for v in body.track_ids]
+    found = await service.files(session, device, _deliverer(request), ids) if ids else []
+    return DownloadsOut(
+        files=found,
+        images=covers.image_grant(
+            request.app.state.media_signer, device.user_id, device.user_device_id
+        ),
+        ticket=_ticket(request, device),
+    )

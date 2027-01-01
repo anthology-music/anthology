@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from anthology.covers.schemas import ImageGrant
 from anthology.library.schemas import LibraryTrackRow
 from anthology.offline.models import MarkTarget
 from anthology.sync.messages import StreamRow
@@ -56,6 +57,17 @@ class FilesIn(BaseModel):
 FileReason = Literal["unknown_track", "no_original", "missing_file", "transcode_failed"]
 
 
+class DownloadTicket(BaseModel):
+    """The access of the Android app's downloads, sent in ``Anthology-Download-Ticket``."""
+
+    ticket: str
+
+
+class DownloadsIn(BaseModel):
+    # None: only a new ticket and a grant for the images.
+    track_ids: list[str] = Field(max_length=MAX_FILES)
+
+
 class OfflineFile(BaseModel):
     """``ready`` with the key and a signed address, ``preparing`` (ask again after a pause),
     or ``unavailable`` with a reason."""
@@ -66,3 +78,9 @@ class OfflineFile(BaseModel):
     url: str | None = None
     expires_at: datetime | None = None
     reason: FileReason | None = None
+
+
+class DownloadsOut(BaseModel):
+    files: list[OfflineFile]
+    images: ImageGrant
+    ticket: str

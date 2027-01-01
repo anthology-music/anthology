@@ -13,6 +13,7 @@ import os
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from urllib.parse import urlencode
 from uuid import UUID
 
 from anthology.core.security import load_or_create_key
@@ -24,6 +25,11 @@ IMAGE_PREFIX = "/api/v1/media/images"
 # The Android app's player signs in to this one path with a ticket signed for it (spec: playback,
 # Access of the app's player).
 PLAYER_PATH = "/api/v1/playback/progress"
+# The Android app's downloads have a ticket of their own, signed for this one path (spec: offline,
+# Access of the downloads).
+DOWNLOADS_PATH = "/api/v1/offline/downloads"
+# An app without contact for longer has to be started again.
+TICKET_TTL_SECONDS = 24 * 60 * 60
 CURRENT_KEY = "media.key"
 PREVIOUS_KEY = "media.key.previous"
 
@@ -89,6 +95,14 @@ class MediaUrlSigner:
         if expires_at <= now:
             raise InvalidMediaUrlError("expired")
         return MediaGrant(user_id=user_id, target_id=target_id, expires_at=expires_at)
+
+
+def ticket(
+    signer: MediaUrlSigner, path: str, user_id: UUID, target_id: UUID, overlap_seconds: int
+) -> str:
+    """An access for ``path``, never longer than a rotated key still verifies."""
+    ttl = min(TICKET_TTL_SECONDS, overlap_seconds)
+    return urlencode(signer.sign(path, user_id, target_id, ttl))
 
 
 def _signature(key: bytes, path: str, params: dict[str, str]) -> str:

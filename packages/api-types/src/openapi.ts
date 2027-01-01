@@ -883,6 +883,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/offline/downloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Downloads
+         * @description The one request of the Android app's downloads: the files of up to three tracks, as
+         *     ``/offline/files`` answers, a grant for the images and the next ticket.
+         */
+        post: operations["downloads_api_v1_offline_downloads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/offline/files": {
         parameters: {
             query?: never;
@@ -939,6 +960,26 @@ export interface paths {
         get: operations["mark_tracks_api_v1_offline_marks__target_type___target_id__tracks_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/offline/ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Download Ticket
+         * @description The access of the Android app's downloads (spec: offline, Access of the downloads).
+         */
+        post: operations["download_ticket_api_v1_offline_ticket_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1018,6 +1059,49 @@ export interface paths {
          *     player).
          */
         post: operations["player_ticket_api_v1_playback_player_ticket_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/player/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Player Queue
+         * @description One page of the device's own queue for the copy the app keeps: from the entry ``from``
+         *     on, ``after`` the ``next_after`` of the page before, or from the start (spec: playback,
+         *     Access of the app's player).
+         */
+        get: operations["player_queue_api_v1_playback_player_queue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/player/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Player Return
+         * @description What the app's player did without a connection: its plays, and where it is or its whole
+         *     queue (spec: offline, Return to the server). Sending it again does no harm.
+         */
+        post: operations["player_return_api_v1_playback_player_return_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2784,6 +2868,11 @@ export interface components {
             /** Offline Limit Bytes */
             offline_limit_bytes?: number | null;
             /**
+             * Prefer Offline
+             * @default true
+             */
+            prefer_offline: boolean;
+            /**
              * Videos Wifi Only
              * @default true
              */
@@ -2819,6 +2908,27 @@ export interface components {
             tagged: boolean;
             /** Url */
             url: string;
+        };
+        /**
+         * DownloadTicket
+         * @description The access of the Android app's downloads, sent in ``Anthology-Download-Ticket``.
+         */
+        DownloadTicket: {
+            /** Ticket */
+            ticket: string;
+        };
+        /** DownloadsIn */
+        DownloadsIn: {
+            /** Track Ids */
+            track_ids: string[];
+        };
+        /** DownloadsOut */
+        DownloadsOut: {
+            /** Files */
+            files: components["schemas"]["OfflineFile"][];
+            images: components["schemas"]["ImageGrant"];
+            /** Ticket */
+            ticket: string;
         };
         /**
          * DuplicateStatus
@@ -3604,11 +3714,15 @@ export interface components {
             artist: string;
             /** Duration Ms */
             duration_ms: number;
+            /** File Key */
+            file_key: string | null;
             /** Id */
             id: string;
             image: components["schemas"]["PlayerAddress"] | null;
             /** Title */
             title: string;
+            /** Track Id */
+            track_id: string;
         };
         /**
          * PlayerTicket
@@ -3807,10 +3921,16 @@ export interface components {
             by: -1 | 0 | 1;
             /** Entry Id */
             entry_id: string | null;
+            /** Play Id */
+            play_id?: string | null;
             /** Playing */
             playing: boolean;
             /** Position Ms */
             position_ms: number;
+            /** Stored */
+            stored?: {
+                [key: string]: string;
+            };
         };
         /** ProgressOut */
         ProgressOut: {
@@ -3818,6 +3938,8 @@ export interface components {
             next: components["schemas"]["PlayerEntry"] | null;
             /** Position Ms */
             position_ms: number;
+            /** Queue Version */
+            queue_version: number;
             /** Ticket */
             ticket: string;
             /** Zone */
@@ -3913,6 +4035,43 @@ export interface components {
          * @enum {string}
          */
         QualityTier: "hires_lossless" | "cd_lossless" | "lossy_high" | "lossy_low";
+        /**
+         * QueueEntry
+         * @description One entry of the app's copy of its queue.
+         */
+        QueueEntry: {
+            /** Album */
+            album: string;
+            /** Artist */
+            artist: string;
+            /** Cover */
+            cover: string | null;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Id */
+            id: string;
+            /** Recording Id */
+            recording_id: string;
+            /** Title */
+            title: string;
+            /** Track Id */
+            track_id: string;
+        };
+        /** QueuePage */
+        QueuePage: {
+            /** Current Entry Id */
+            current_entry_id: string | null;
+            /** Entries */
+            entries: components["schemas"]["QueueEntry"][];
+            /** Generation */
+            generation: string;
+            /** Next After */
+            next_after: string | null;
+            /** Queue Version */
+            queue_version: number;
+            /** Ticket */
+            ticket: string;
+        };
         /** Readiness */
         Readiness: {
             /** Database */
@@ -4014,6 +4173,74 @@ export interface components {
             title: string;
             /** Track Number */
             track_number?: number | null;
+        };
+        /**
+         * ReturnAt
+         * @description Where an app is in a queue it did not change.
+         */
+        ReturnAt: {
+            /** Entry Id */
+            entry_id: string;
+            /** Generation */
+            generation: string;
+            /** Play Id */
+            play_id?: string | null;
+            /** Playing */
+            playing: boolean;
+            /** Position Ms */
+            position_ms: number;
+            /** Track Id */
+            track_id: string;
+        };
+        /**
+         * ReturnIn
+         * @description What the app's player hands back after it played without a connection: the plays, and
+         *     either where it is (``at``) or its whole ``queue``, or neither.
+         */
+        ReturnIn: {
+            at?: components["schemas"]["ReturnAt"] | null;
+            /**
+             * Now
+             * Format: date-time
+             */
+            now: string;
+            /** Plays */
+            plays?: components["schemas"]["OfflinePlay"][];
+            queue?: components["schemas"]["ReturnQueue"] | null;
+        };
+        /** ReturnOut */
+        ReturnOut: {
+            current: components["schemas"]["PlayerEntry"] | null;
+            /**
+             * Entry Gone
+             * @default false
+             */
+            entry_gone: boolean;
+            next: components["schemas"]["PlayerEntry"] | null;
+            /** Position Ms */
+            position_ms: number;
+            /** Queue Version */
+            queue_version: number;
+            /** Ticket */
+            ticket: string;
+            /** Zone */
+            zone: boolean;
+        };
+        /**
+         * ReturnQueue
+         * @description The queue an app started or changed without a connection (like ``TakeoverIn``).
+         */
+        ReturnQueue: {
+            /** Current */
+            current: number | null;
+            /** Play Id */
+            play_id?: string | null;
+            /** Playing */
+            playing: boolean;
+            /** Position Ms */
+            position_ms: number;
+            /** Track Ids */
+            track_ids: string[];
         };
         /** ReviewDecisionIn */
         ReviewDecisionIn: {
@@ -6087,6 +6314,41 @@ export interface operations {
             };
         };
     };
+    downloads_api_v1_offline_downloads_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Anthology-Download-Ticket"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DownloadsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     files_api_v1_offline_files_post: {
         parameters: {
             query?: never;
@@ -6216,6 +6478,26 @@ export interface operations {
             };
         };
     };
+    download_ticket_api_v1_offline_ticket_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadTicket"];
+                };
+            };
+        };
+    };
     rename_person_api_v1_persons__person_id__patch: {
         parameters: {
             query?: never;
@@ -6331,6 +6613,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlayerTicket"];
+                };
+            };
+        };
+    };
+    player_queue_api_v1_playback_player_queue_get: {
+        parameters: {
+            query?: {
+                after?: string | null;
+                from?: string | null;
+                limit?: number;
+            };
+            header?: {
+                "Anthology-Player-Ticket"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueuePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    player_return_api_v1_playback_player_return_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Anthology-Player-Ticket"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

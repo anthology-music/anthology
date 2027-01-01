@@ -33,6 +33,7 @@ import {
 import {
   adb,
   appPid,
+  becomeRoot,
   framesDrawn,
   grantLocalNetwork,
   inFront,
@@ -40,6 +41,7 @@ import {
   notification,
   Page,
   PACKAGE,
+  reachServer,
   rendererPids,
   shell,
   swipeAway,
@@ -692,9 +694,9 @@ describe('Android app', () => {
     await server.start();
     ids = server.tracks();
     // For killing the renderer; only emulators without Google's services allow it.
-    adb('root');
-    adb('wait-for-device');
+    await becomeRoot();
     await airplane(false);
+    await reachServer(APP_ADDRESS);
     screenOn();
     shell(`pm clear ${PACKAGE}`);
     grantLocalNetwork();
@@ -1645,6 +1647,7 @@ describe('Android app', () => {
   it('reports a download that breaks off and leaves no file', async () => {
     shell('rm -f /sdcard/Download/*');
     await openAlbum('Noise 1');
+    const pid = appPid();
     server.proxy.cutDownload = true;
     await page.click('[data-testid="download-release"]');
     await tapText(/^save$/i);
@@ -1653,6 +1656,9 @@ describe('Android app', () => {
     expect(server.proxy.cutDownload).toBe(false);
     expect(await notice()).toMatch(/nicht gespeichert werden|could not be saved/i);
     expect(downloads()).toEqual([]);
+    // Android's downloads crashed when the file went too early, and took the app with them.
+    await sleep(2_000);
+    expect(appPid()).toBe(pid);
   });
 
   it('shows its components and the license texts that come with it', async () => {
