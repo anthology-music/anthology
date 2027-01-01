@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Playback on this device
-The client SHALL play tracks over HTTP with range requests from signed URLs, as the original or a transcode (see transcoding). An app that has stored exactly the file it would receive SHALL play that instead (see offline), the Android app on a metered connection any stored copy. Expired addresses SHALL be renewed unnoticed. A lost network SHALL NOT mark a track as missing: its position SHALL be kept, and the Android app SHALL go on by itself when the network returns within ten minutes.
+The client SHALL play tracks over HTTP with range requests from signed URLs, as the original or a transcode (see transcoding). An app SHALL play a stored copy of a track instead (see offline), or only exactly the file it would receive if the user has switched "Prefer stored music" off. Expired addresses SHALL be renewed unnoticed. A lost network SHALL NOT mark a track as missing: its position SHALL be kept, and the Android app SHALL go on by itself when the network returns within ten minutes.
 
 #### Scenario: Playing an album in the browser
 - **WHEN** a user presses "Play" on an album in the browser
@@ -21,7 +21,7 @@ The client SHALL play tracks over HTTP with range requests from signed URLs, as 
 - **THEN** it plays its own file and requests no audio from the server
 
 #### Scenario: Stored in a lower quality
-- **WHEN** the app streams in "Original" and has the track stored only with 256 kbit/s
+- **WHEN** the app streams in "Original", has the track stored only with 256 kbit/s, and "Prefer stored music" is off
 - **THEN** it plays the original from the server
 
 #### Scenario: Going on after a long pause
@@ -44,8 +44,8 @@ The client SHALL play tracks over HTTP with range requests from signed URLs, as 
 - **WHEN** the Android app plays a finished transcode and the user seeks
 - **THEN** playback continues at the chosen position
 
-#### Scenario: Stored copy on mobile data
-- **WHEN** the phone uses mobile data, streams in "Original" and has the track stored with 256 kbit/s
+#### Scenario: Stored music preferred
+- **WHEN** an app with unchanged settings streams in "Original" and has the track stored with 256 kbit/s
 - **THEN** it plays the stored copy and requests no audio from the server
 
 #### Scenario: Stored and streamed tracks in one queue

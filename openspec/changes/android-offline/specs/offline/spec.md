@@ -101,14 +101,14 @@ Downloads SHALL run while the app is used, on Android also with the screen off o
 #### Scenario: Download stopped from the notification
 - **WHEN** a user stops the download in the notification
 - **THEN** it ends, what is complete stays available, and the marks stay
-- **AND** it goes on when the user starts the app anew, presses "Sync now" or changes a mark
+- **AND** it goes on after the next start of the app, or when the user presses "Sync now"
 
 #### Scenario: Notifications not allowed
 - **WHEN** the user does not allow the app to show notifications
 - **THEN** the download runs all the same
 
 ### Requirement: Playing without a connection
-Without a connection the app SHALL play offline content on this device with its own queue: play an album or playlist from any track, play next, add to the queue, skip and seek. Tracks that are not stored SHALL be shown as not available and skipped. The Android app SHALL do so with the screen off too, and SHALL wait 30 seconds for the connection before it leaves a track that it cannot load.
+Without a connection the app SHALL play offline content on this device with its own queue: play an album or playlist from any track, play next, add to the queue, skip and seek. Tracks that are not stored SHALL be shown as not available and skipped. The Android app SHALL do so with the screen off too, and SHALL wait 15 seconds before it leaves a track that it cannot load. Skipped tracks SHALL stay in the queue.
 
 #### Scenario: Album without a connection
 - **WHEN** a user starts the third track of an offline album without a connection
@@ -135,11 +135,15 @@ Without a connection the app SHALL play offline content on this device with its 
 - **THEN** the stored tracks of the queue play one after the other
 
 #### Scenario: Short gap before a track that is not stored
-- **WHEN** the next track is not stored, the connection is lost, and it returns within 30 seconds after the end of the current one
+- **WHEN** the next track is not stored, the connection is lost, and it returns within 15 seconds after the end of the current one
 - **THEN** that track plays and is not skipped
 
+#### Scenario: Back to a skipped track
+- **WHEN** the phone has skipped a track that is not stored, and the connection is back
+- **THEN** the track still stands at its place in the queue, and "previous" or choosing it plays it
+
 #### Scenario: Stream runs dry
-- **WHEN** the phone streams a track on Wi-Fi of which it has a stored copy in lower quality, and the connection is lost
+- **WHEN** the phone streams a track on Wi-Fi of which it has a stored copy in lower quality, "Prefer stored music" is off, and the connection is lost
 - **THEN** the stored copy goes on at the same position
 
 #### Scenario: Next pressed without a connection
