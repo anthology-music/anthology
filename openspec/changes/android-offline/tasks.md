@@ -2,14 +2,14 @@
 
 ## 1. Pull request 1: server and rules of the player
 
-- [ ] 1.1 `StoredQueueSource` and the additions to the contract and to `PlayerCore` (decision 4) against a fake server, engine, store and clock; verify each rule with unit tests, above all: the connection lost while a stream is prepared, while the current one plays from its buffer and after its end; the stored copy of a starving track; 15 seconds; "previous" to an entry that was passed over; "next" during the wait; end of the queue; every answer lost once; a return during which the core moves on; the current track deleted; `hold` and `sync(true)` while alone, also with nothing held; the connection lost between the start of an album and its `sync`; the same entry after a restart (one play); `revoked` and `invalid_ticket`. Without stored files the requests are the same as before
-- [ ] 1.2 `play_queues.version` with its migration and the data model; verify the version for start, insert, move, remove, clear, takeover, hand-over from a zone, renumbering and deleted tracks in several queues, and that a skip or report does not raise it
-- [ ] 1.3 `player_session` per path and the reasons `revoked` and `invalid_ticket`; verify that a ticket opens only its own endpoints and nothing else opens them, after signing out, blocking, expiry and two rotations of the key
-- [ ] 1.4 `progress`: `track_id`, `file_key`, `queue_version` in the answer, `stored` and `play_id` in the request; verify that an equal key starts no transcode and another one does, and that a play counted by the server and sent by the app stands in the history once, in both orders
-- [ ] 1.5 `GET /playback/player/queue` from any entry on; verify with 10,000 entries and with a change between two pages, which `queue_version` shows
-- [ ] 1.6 `POST /playback/player/return`; verify: sent twice, entry gone, current track deleted, zone chosen, wrong clock, 500 plays, one invalid play, and side by side with `progress`, `select_output` and a skip on PostgreSQL
-- [ ] 1.7 Setting `prefer_offline` per user and device with its migration; verify the default and two devices
-- [ ] 1.8 `POST /offline/ticket` and `/offline/downloads`, also without tracks; API types; `server/AGENTS.md`
+- [x] 1.1 `StoredQueueSource` and the additions to the contract and to `PlayerCore` (decision 4) against a fake server, engine, store and clock; verify each rule with unit tests, above all: the connection lost while a stream is prepared, while the current one plays from its buffer and after its end; the stored copy of a starving track; 15 seconds; "previous" to an entry that was passed over; "next" during the wait; end of the queue; every answer lost once; a return during which the core moves on; the current track deleted; `hold` and `sync(true)` while alone, also with nothing held; the connection lost between the start of an album and its `sync`; the same entry after a restart (one play); `revoked` and `invalid_ticket`. Without stored files the requests are the same as before
+- [x] 1.2 `play_queues.version` with its migration and the data model; verify the version for start, insert, move, remove, clear, takeover, hand-over from a zone, renumbering and deleted tracks in several queues, and that a skip or report does not raise it
+- [x] 1.3 `player_session` per path and the reasons `revoked` and `invalid_ticket`; verify that a ticket opens only its own endpoints and nothing else opens them, after signing out, blocking, expiry and two rotations of the key
+- [x] 1.4 `progress`: `track_id`, `file_key`, `queue_version` in the answer, `stored` and `play_id` in the request; verify that an equal key starts no transcode and another one does, and that a play counted by the server and sent by the app stands in the history once, in both orders
+- [x] 1.5 `GET /playback/player/queue` from any entry on; verify with 10,000 entries and with a change between two pages, which `queue_version` shows
+- [x] 1.6 `POST /playback/player/return`; verify: sent twice, entry gone, current track deleted, zone chosen, wrong clock, 500 plays, one invalid play, and side by side with `progress`, `select_output` and a skip on PostgreSQL
+- [x] 1.7 Setting `prefer_offline` per user and device with its migration; verify the default and two devices
+- [x] 1.8 `POST /offline/ticket` and `/offline/downloads`, also without tracks; API types; `server/AGENTS.md`
 
 ## 2. Pull request 2: files and downloads
 
