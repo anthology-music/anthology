@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only in the proof build (-Pproof): task 2.1 of change android-offline. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
+
+    <application>
+        <!-- Started with adb; an activity, because a user-initiated job needs a visible app. -->
+        <activity
+            android:name=".proof.ProofTransferActivity"
+            android:exported="true"
+            tools:ignore="ExportedActivity,MissingClass" />
+        <service
+            android:name=".proof.ProofTransferJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            tools:targetApi="34" />
+        <service
+            android:name=".proof.ProofTransferService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+    </application>
+</manifest>

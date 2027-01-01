@@ -10,7 +10,8 @@
   - Since Android 14 there are user-initiated data transfer jobs: no quota, a notification is required, they can be scheduled only while the app is visible, and the system stops and repeats them when their network goes. They need `RUN_USER_INITIATED_JOBS`.
   - Foreground services of the type `dataSync` may run for 6 hours in 24 since Android 15. Before Android 14 such a service is the way.
   - A foreground service runs without the permission for notifications; its notification is then visible only in the system's task manager.
-  - **Not answered there:** whether such a job runs in a network without the internet or through a VPN, what swiping the app away does to it, and whether a job needs the permission for notifications. Task 2.1 finds out before anything is built on it.
+  - **Not answered there:** whether such a job runs in a network without the internet or through a VPN, what swiping the app away does to it, and whether a job needs the permission for notifications.
+- Task 2.1 answered these in emulators on 2027-01-01 (decision 3, "What the proof observed"). The most important: a job is judged only against the app's **default** network, and a socket that is not bound to a network uses the default one, whatever the request asked for.
 
 ## Goals / Non-Goals
 
@@ -53,12 +54,38 @@ Folder `offline/<hash of the server's address>/` in the app's private files (`fi
 - **Who writes the account's list:** the native part, on a request of the interface or by itself. If the server names another key than planned, the job adds it to the list and the order before it downloads; a complete file becomes `stored` there at once. What the interface writes never removes a key that the current order names.
 - **The job** is a user-initiated data transfer job from Android 14 on, below that a foreground service `dataSync` with a wake lock. Both run the same Kotlin class. It fetches covers first, then three files at a time, and repeats as `runSync` does (being prepared: again after 3 s; changed: up to three times).
 - An order that is made while the app is not visible (a sync while music plays) is stored, and its job is scheduled the next time the app is visible, because the system demands that.
-- **Network:** the job asks for a network that is not metered, or for any. It does not demand the internet, because a server at home may be reached without it, and it must work through a VPN. When its network goes, the system stops it and starts it again with the next suitable one, also if the app is closed by then; below Android 14 the service waits for up to ten minutes and then ends.
-- **Metered** is what the system says: mobile data, a hotspot of another phone, a Wi-Fi that the user declared as metered.
+- **Network:** the request is built with `NetworkRequest.Builder`: not metered or any, without demanding the internet, because a server at home may be reached without it, and with `NOT_VPN` removed, or a job never starts behind a VPN (`setRequiredNetworkType` keeps it). When its network goes, the system stops the job and starts it again with the next suitable one, also if the app is closed by then.
+- **Every connection and name lookup is bound to the network that the job was given.** Without this the system sends a download that waits for Wi-Fi over mobile data, when the Wi-Fi has no internet.
+- **The default network decides.** Android starts a job only if the app's default network suits it. Below Android 14 the service follows the same rule (`registerDefaultNetworkCallback`, checked against the request): it pauses while the network does not suit, for up to ten minutes, and then ends. So beside working mobile data, a Wi-Fi without the internet is used only if the user has chosen to stay connected to it. Interface and player use the default network too.
+- **Metered** is what the system says: mobile data, a hotspot of another phone, a Wi-Fi that the user declared as metered (not on Android 8, where the system does not report it), and a VPN whose app does not say otherwise.
+- **An unfinished order is scheduled again at every start of the app,** unless a job for it runs: after the process was killed the system may wait long before it starts a job again. "Stop" in the system's task manager removes the job without telling the app; the next start goes on then too.
 - **Notification** with title, number of files and "Stop". After "Stop" nothing is downloaded until the app is started anew, neither by the sync that runs every 15 minutes nor by a new mark. Only "Sync now", which asks for exactly that, goes on earlier. The permission for notifications is asked for at the first mark; a refusal changes nothing else.
 - Nothing wakes the app to look for news.
 
 **Access:** the interface's tokens live for minutes, and the sign-in must not be renewed by two parts: the interface writes the refresh token too and could replace a newer one. `POST /offline/ticket` (normal sign-in) issues a ticket as for the player: signed with the media key for one path, bound to user and device, at most 24 hours, renewed by every use, checked against the session. It opens only `POST /offline/downloads`: `{track_ids}` (none to three) → `{files, images, ticket}`. `files` is what `/offline/files` answers, by the same service function; `images` is a signed grant for images. The ticket is stored with the order, sealed with the key of the Keystore as the sign-in is, because the system may start the job in a new process. A refused ticket ends the job; the next sync brings a new one.
+
+**What the proof observed** (task 2.1, 2027-01-01). Proof build only (`client/src-capacitor/android/app/src/proof`): one slow file, fetched by a user-initiated job (API 35 and 37.2) or by a foreground service `dataSync` (API 26, the app's `minSdk`, and forced on 35 and 37.2 where said). AOSP emulator images without Google's services, in a container without internet. The VPN was a test app whose only host exists inside its tunnel. No real phone was used.
+
+| Question | User-initiated job (35, 37.2) | Foreground service |
+|---|---|---|
+| Network without the internet, neither `INTERNET` nor `VALIDATED` demanded | runs (a control that demands them never starts) if that network is the default | runs (26); bound to it, also beside a default mobile network (26, 35, 37.2) |
+| Mobile data validated and default, Wi-Fi without internet joined by itself, `NOT_METERED` | **never starts**, though the Wi-Fi satisfies the request; starts when mobile data goes off | starts. Bound: over Wi-Fi. **Unbound: over mobile data** (26, 35, 37.2) |
+| The same, any network | runs over mobile data | 26: over mobile data |
+| VPN, `NOT_VPN` removed from the request | reaches the tunnel (split tunnel bound and unbound, full tunnel unbound) | reaches it (26) |
+| VPN, the builder's default (`NOT_VPN` kept) | **never starts** | reaches it (26): the request is only a gate there |
+| VPN that did not call `setMetered(false)`, `NOT_METERED` | never starts; `setMetered(false)`: starts | not tried |
+| App swiped from the recent apps | goes on in the same process (on 35 the task was removed with `am stack remove`, as the emulator's launcher ignored swipes) | goes on (26, the card closed with its "X") |
+| Screen off, renderer stopped, forced deep doze | goes on | goes on (26, 35; no renderer was running) |
+| `POST_NOTIFICATIONS` refused | runs; nothing in the shade; quick settings say "1 app is active" with "Stop" | the same (35); the permission does not exist on 26 |
+| Network metered, and unmetered again | stops (reason `CONSTRAINT_CONNECTIVITY`) and starts again, also with the process gone and the screen off | Wi-Fi off and on: pauses and resumes (26). A Wi-Fi **declared** metered kept `NOT_METERED` on 26 |
+| Process killed (`kill -9`) | the job is kept; restarted at once at times, else **ready but not started** for as long as watched (up to 10 minutes) until a constraint changed or the app was opened | restarted by the system after a growing delay (about 1.5, then 6 minutes); goes on |
+| "Stop" in the task manager | process ended, job removed, no callback; opening the app does not bring it back | not tried |
+
+Also seen: the emulator did not rejoin a Wi-Fi without internet by itself after its metered setting changed; the AOSP image of API 26 has no usable web view, so only the proof ran there, not the app.
+
+**Not known:** manufacturers' builds and a real phone; a reboot (nothing is persisted yet); a real VPN app, and whether the common ones say `setMetered(false)`; API 27 to 34; what a declared metered Wi-Fi does between 27 and 34; how long a killed job waits on a device in daily use; the 6 hours of `dataSync` and the ten minutes below Android 14, which come from documentation or are this design's own rule.
+
+The bullets above follow from this. Not tried: the rule of the default network below Android 14.
 
 ### 4. One queue for stored and streamed tracks
 
