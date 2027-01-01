@@ -118,10 +118,23 @@ const clearLog = () => page.evaluate('anthologyProof.clearLog()');
 
 async function play(titles: string[]): Promise<void> {
   const before = (await snapshot()).entry?.id;
-  await store(`playTracks(${JSON.stringify(titles.map((t) => ids[t]))})`);
-  await until('the new queue is loaded', async () => {
-    const entry = (await snapshot()).entry;
-    return entry && entry.id !== before && entry.title === titles[0] ? true : undefined;
+  const start = () => store(`playTracks(${JSON.stringify(titles.map((t) => ids[t]))})`);
+  const loaded = (withinMs: number) =>
+    until(
+      'the new queue is loaded',
+      async () => {
+        const entry = (await snapshot()).entry;
+        return entry && entry.id !== before && entry.title === titles[0] ? true : undefined;
+      },
+      withinMs,
+    );
+  await start();
+  // While adb keeps this process, its proxy answers nothing. The app then says that the server
+  // does not answer and starts nothing; the user asks again.
+  await loaded(15_000).catch(async () => {
+    await dump();
+    await start();
+    await loaded(30_000);
   });
 }
 
@@ -224,6 +237,8 @@ async function signIn(): Promise<void> {
   });
   if (found === 'signed in') return;
   if (await there(SERVER_FIELD)) {
+    // A case that failed may have left it refused.
+    grantLocalNetwork();
     await enterServer(APP_ADDRESS);
     await page.click('[data-testid="server-confirm"]').catch(async (error: unknown) => {
       await describeServerForm();
@@ -1174,6 +1189,10 @@ describe('Android app', () => {
 
     await page.click('[data-testid="local-network-allow"]');
     await tap(`${dialog}_allow_button`);
+    // A dialog that is still moving may miss the touch.
+    await until('the dialog is gone', () => focused().includes(PACKAGE) || undefined, 5_000).catch(
+      () => tap(`${dialog}_allow_button`),
+    );
     await appears('[data-testid="server-confirm"]');
     await page.click('[data-testid="server-confirm"]');
     await reloaded();

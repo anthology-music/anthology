@@ -6,7 +6,14 @@ export const PACKAGE = 'io.github.anthology_music.anthology';
 const DEVTOOLS_PORT = 9222;
 
 export function adb(...args: string[]): string {
-  return execFileSync('adb', args, { encoding: 'utf8', timeout: 60_000 }).replaceAll('\r', '');
+  const since = Date.now();
+  try {
+    return execFileSync('adb', args, { encoding: 'utf8', timeout: 60_000 }).replaceAll('\r', '');
+  } finally {
+    // Meanwhile the proxy of this process answers nothing: for the app the server is away.
+    const took = Date.now() - since;
+    if (took > 1_500) console.log(`adb took ${took} ms: ${args.join(' ').slice(0, 120)}`);
+  }
 }
 
 /** Android 17 asks for the local network; older systems do not know the permission. */
