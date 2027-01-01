@@ -19,6 +19,12 @@ interface OfflineStore {
     /** The address of the complete file of this name (file key or image ID), or null. */
     fun file(name: String): String?
 
+    /** Whether the complete file of this name is there. */
+    fun has(name: String): Boolean = file(name) != null
+
+    /** Counts the changes of the files and of the list. */
+    val changes: Long
+
     /** The setting "Prefer stored music" (`prefer_offline`), which the interface passes on. */
     val preferStored: Boolean
 

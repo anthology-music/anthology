@@ -21,8 +21,8 @@
 
 ## 3. Pull request 3: joining, interface, manual
 
-- [ ] 3.1 Source, store and engine joined: file addresses, unreadable files, covers on the lock screen, files that are played are kept, network callbacks; verify with unit tests and in the emulator
-- [ ] 3.2 Queue without a connection with the shared table of `localQueue.ts`; stored per account; verify a restart, two accounts and a changed server
+- [x] 3.1 Source, store and engine joined: file addresses, unreadable files, covers on the lock screen, files that are played are kept, network callbacks; verify with unit tests and in the emulator
+- [x] 3.2 Queue without a connection with the shared table of `localQueue.ts`; stored per account; verify a restart, two accounts and a changed server
 - [x] 3.3 `AppPlayer` additions, the store, `remoteControl`, player bar and queue panel in the offline mode, `unsent`, start without a ticket; verify with Vitest per scenario, also a zone controlled before the loss, and "play" pressed before the loss was noticed
 - [x] 3.4 Offline content offered on Android and the feature in `/health`: action, page, settings with "Only over Wi-Fi", question for notifications, texts for phones, layout at phone width; verify with Vitest and against the mockups
 - [x] 3.5 "Prefer stored music" in the settings of both apps and its effect in the desktop app; verify with Vitest: on, off, file that cannot be read, no stream address requested for a stored track

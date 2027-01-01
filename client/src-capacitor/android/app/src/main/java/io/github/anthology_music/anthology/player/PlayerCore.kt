@@ -27,6 +27,10 @@ data class Snapshot(
     val ticket: Boolean,
     /** There is no connection: the player answers from the device. */
     val alone: Boolean = false,
+    /** It plays for an account and has no ticket that the server accepts. */
+    val needsTicket: Boolean = false,
+    val unsentPlays: Int = 0,
+    val queueRevision: Long = 0,
 )
 
 /** What the core asks the media player to do. */
@@ -221,6 +225,7 @@ class PlayerCore(
         override val wanted get() = this@PlayerCore.wanted
         override fun askAgain() = this@PlayerCore.askAgain()
         override fun rename(old: String, new: String) = this@PlayerCore.rename(old, new)
+        override fun changed() = this@PlayerCore.changed()
         override fun refused() {
             this@PlayerCore.refused()
             settle()
@@ -230,14 +235,69 @@ class PlayerCore(
 
     // --- the interface ---------------------------------------------------------------------
 
-    /** Who to play for. Another server or account ends what plays. Sends nothing. */
-    fun start(owner: Owner, ticket: String) {
+    /**
+     * Who to play for; without a ticket one that it holds for the same owner stays. Another
+     * server or account ends what plays. Sends nothing.
+     */
+    fun start(owner: Owner, ticket: String?) {
         if (this.owner != null && this.owner != owner) wipe()
         this.owner = owner
         source.owner(owner)
-        source.ticket(ticket)
-        this.ticket = true
+        if (ticket != null) {
+            source.ticket(ticket)
+            this.ticket = true
+        }
         changed()
+    }
+
+    /** The system has no network any more. */
+    fun networkLost() {
+        source.networkLost()
+        changed()
+    }
+
+    /** The app became visible. */
+    fun visible() {
+        source.retry()
+        changed()
+    }
+
+    fun storedQueue(done: (StoredQueue) -> Unit) = source.settledQueue(done)
+
+    /**
+     * The user changed the queue of the device. `done` gets false if the server is reached: the
+     * change belongs there.
+     */
+    fun edit(edit: QueueEdit, done: (Boolean) -> Unit) {
+        // What was heard of the current entry counts before it is left.
+        save()
+        source.edit(edit) { effect ->
+            if (effect != null) {
+                follow(effect)
+                changed()
+            }
+            done(effect != null)
+        }
+    }
+
+    private fun follow(effect: Effect) {
+        when (effect) {
+            Effect.NOTHING -> Unit
+
+            Effect.FOLLOW -> if (current != null) choose(false)
+
+            Effect.RELOAD, Effect.PLAY -> {
+                val play = wanted || effect == Effect.PLAY
+                endHold()
+                wipeEntries()
+                choose(play)
+            }
+
+            Effect.EMPTY -> {
+                endHold()
+                wipeEntries()
+            }
+        }
     }
 
     /**
@@ -485,6 +545,9 @@ class PlayerCore(
             missing.toSet(),
             ticket && !source.ticketNeeded,
             source.alone,
+            owner != null && (!ticket || source.ticketNeeded),
+            source.unsentPlays,
+            source.queueRevision,
         )
     }
 
@@ -911,6 +974,7 @@ class PlayerCore(
                 held.identity = address.identity
                 held.expiresAt = scheduler.now() + address.expiresInMs
                 val item = held.item!!
+                if (other) seekable = true
                 if (unloaded || refused || other) {
                     engine.load(item, engine.positionMs, wanted)
                 } else {

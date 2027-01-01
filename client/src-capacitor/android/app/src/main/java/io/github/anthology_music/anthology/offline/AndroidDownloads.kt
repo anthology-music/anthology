@@ -39,6 +39,7 @@ object AndroidDownloads {
             server,
             KeystoreSealer(),
             SystemRunner(app),
+            loaded = LoadedByPlayer,
         ).also { shared = it }
     }
 

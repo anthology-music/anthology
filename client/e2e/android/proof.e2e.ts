@@ -85,6 +85,9 @@ interface Snapshot {
   seekable: boolean;
   missing: string[];
   ticket: boolean;
+  alone: boolean;
+  needsTicket: boolean;
+  unsentPlays: number;
 }
 
 interface Player {
@@ -426,6 +429,13 @@ async function airplane(on: boolean): Promise<void> {
     60_000,
   );
 }
+/** Declare the emulator's Wi-Fi as metered, as the user can in the system's settings. */
+function metered(on: boolean): void {
+  // The command does its work and ends with 255.
+  shell(`cmd netpolicy set metered-network AndroidWifi ${on} || true`);
+  expect(shell('cmd netpolicy list wifi-networks')).toContain(`AndroidWifi;${on}`);
+}
+
 const press = (key: 'next' | 'previous' | 'pause' | 'play') =>
   shell(`cmd media_session dispatch ${key}`);
 
@@ -721,6 +731,8 @@ describe('Android app', () => {
     server.proxy.renewalsLost = false;
     server.proxy.outageAtIndex = 0;
     server.proxy.cutDownload = false;
+    server.proxy.keepTickets();
+    metered(false);
     await endUpdate();
     continueRenderer();
     screenOn();
@@ -1821,6 +1833,245 @@ describe('Android app', () => {
       expect(stored('server')).toContain('https:');
     } finally {
       removeAuthority(authority);
+      await forgetDownloads();
+    }
+  });
+
+  /** Mark the three albums of the queue and wait for their twelve tracks. */
+  async function storeQueue(): Promise<void> {
+    await signIn();
+    await quiet();
+    for (const title of ['Queue 1', 'Queue 2', 'Queue 3']) {
+      expect(await mark(server.releaseOf(title))).toBe(204);
+    }
+    await until(
+      'the twelve tracks are stored',
+      () => {
+        const list = kept<Listed>('*.list.json');
+        const tracks = Object.values(list?.tracks ?? {});
+        return tracks.filter((keys) => keys.stored).length === 12 || undefined;
+      },
+      240_000,
+    );
+    server.proxy.files.length = 0;
+  }
+
+  /** What the native store says of the current order. */
+  const orderState = () =>
+    page.evaluate<{
+      state?: { active: boolean; waiting: boolean; stopped: boolean; ended: string | null };
+    }>('Capacitor.Plugins.Offline.orderState()');
+
+  const appAlone = () =>
+    until('the player is alone', async () => (await snapshot()).alone || undefined, 60_000);
+
+  const allowNotifications = () => {
+    if (sdk >= 33) shell(`pm grant ${PACKAGE} android.permission.POST_NOTIFICATIONS`);
+  };
+
+  /** Two tracks between the stored ones are only on the server. */
+  const MIXED = [...TWELVE.slice(0, 2), 'Long FLAC', ...TWELVE.slice(2)];
+
+  // @scenario offline > Plays and favorites without a connection > Listening on a train
+  // @scenario offline > Return to the server > Return with the screen off
+  // @scenario offline > Return to the server > Queue with tracks that are not stored
+  it('plays ten stored tracks alone in a mixed queue and hands everything back', async () => {
+    try {
+      await storeQueue();
+      const { before, since } = await queueAsleep(MIXED);
+      await airplane(true);
+      // Past the track that is not stored: ten of the twelve stored ones without the server.
+      await shows('PLAYING', 'Queue 11', 400_000);
+      expect(server.plays().length).toBe(before);
+      await airplane(false);
+      await counted(before, TWELVE, since);
+      // Stored tracks were never fetched for playing; covers may be.
+      const audio = server.proxy.files.filter(({ path }) => !path.includes('/media/images'));
+      expect(audio).toEqual([]);
+
+      const times = server
+        .history()
+        .slice(before)
+        .map((play) => play.playedAt);
+      expect(times).toHaveLength(12);
+      expect(times[0]).toBeGreaterThan(since);
+      expect(times.at(-1)).toBeLessThan(Date.now());
+      // Each at the time it was counted, not at the time of the return.
+      for (let i = 1; i < 10; i += 1) expect(times[i]! - times[i - 1]!).toBeGreaterThan(10_000);
+      expect(server.queueTitles()).toEqual(MIXED);
+      await wake(since);
+    } finally {
+      await forgetDownloads();
+    }
+  });
+
+  // @scenario offline > Plays and favorites without a connection > App ended by the system
+  it('keeps plays and queue when the system ends the app without a connection', async () => {
+    try {
+      await storeQueue();
+      const before = server.plays().length;
+      await play(QUEUE);
+      await playsFrom(2);
+      await airplane(true);
+      await appAlone();
+      await shows('PLAYING', 'Queue 2', 60_000);
+      await playsFrom(4);
+      expect((await snapshot()).unsentPlays).toBe(1);
+      const pid = appPid();
+      await ending(() => shell(`kill -9 ${pid}`));
+      expect(server.plays().length).toBe(before);
+
+      await airplane(false);
+      await startApp();
+      await untilSignedIn();
+      await until('the play of before arrives', () =>
+        server.plays().length > before ? true : undefined,
+      );
+      await until('the queue of the app is on the server, paused', () =>
+        server.queueAt() === 'Queue 2' && !server.playing() ? true : undefined,
+      );
+      expect(server.plays().slice(before)).toEqual(['Queue 1']);
+      expect(server.positionMs()).toBeGreaterThan(0);
+      expect(server.queueTitles()).toEqual(QUEUE);
+    } finally {
+      await forgetDownloads();
+    }
+  });
+
+  it('plays on with a ticket that has expired, until the interface brings one', async () => {
+    try {
+      await storeQueue();
+      const before = server.plays().length;
+      await play(QUEUE);
+      await playsFrom(2);
+      await airplane(true);
+      await appAlone();
+      await sleeping();
+      server.proxy.expireTickets();
+      const refused = server.proxy.refusedTickets;
+      await airplane(false);
+      await until(
+        'the return is refused',
+        () => server.proxy.refusedTickets > refused || undefined,
+        60_000,
+      );
+      await shows('PLAYING', 'Queue 2', 60_000);
+      expect(server.plays().length).toBe(before);
+      continueRenderer();
+      screenOn();
+      await attach();
+      await until(
+        'the plays arrive with a new ticket',
+        () => server.plays().length > before || undefined,
+        90_000,
+      );
+      expect(server.plays().slice(before, before + 1)).toEqual(['Queue 1']);
+      expect((await snapshot()).needsTicket).toBe(false);
+    } finally {
+      await forgetDownloads();
+    }
+  });
+
+  // @scenario offline > Metered connections > Hotspot
+  it('waits with its downloads while the Wi-Fi is metered', async () => {
+    try {
+      await signIn();
+      await quiet();
+      server.proxy.files.length = 0;
+      const held = server.proxy.holdFiles();
+      try {
+        expect(await mark(server.releaseOf('Noise 1'))).toBe(204);
+        await held.reached;
+        metered(true);
+        await until('the order waits', async () => {
+          const { state } = await orderState();
+          return (state?.waiting && !state.active) || undefined;
+        });
+      } finally {
+        held.release();
+      }
+      // The interface, which is visible here, fetches covers of its own.
+      const audio = () =>
+        server.proxy.files.filter(({ path }) => !path.includes('/media/images')).length;
+      const asked = audio();
+      // Nothing is to happen: there is no state to wait for.
+      await sleep(15_000);
+      expect(audio()).toBe(asked);
+      expect(order()!.ended).toBeFalsy();
+      metered(false);
+      await until('the order is done', () => order()?.ended === 'done' || undefined, 240_000);
+      expect(order()!.failed).toEqual({});
+    } finally {
+      metered(false);
+      await forgetDownloads();
+    }
+  });
+
+  // @scenario offline > Downloading in the background > Download stopped from the notification
+  it('stops the download from the notification and goes on after the next start', async () => {
+    try {
+      await signIn();
+      await quiet();
+      allowNotifications();
+      const stored = () =>
+        Object.values(kept<Listed>('*.list.json')?.tracks ?? {}).filter((keys) => keys.stored)
+          .length;
+      expect(await mark(server.releaseOf('Queue 1'))).toBe(204);
+      await until('the first album is there', () => stored() === 4 || undefined, 120_000);
+      const held = server.proxy.holdFiles();
+      let marks = 0;
+      try {
+        expect(await mark(server.releaseOf('Noise 1'))).toBe(204);
+        await held.reached;
+        marks = server.markCount();
+        shell('cmd statusbar expand-notifications');
+        await tapText(/^stop$/i);
+        await until('the order is stopped', async () => {
+          const { state } = await orderState();
+          return (state?.stopped && !state.active) || undefined;
+        });
+      } finally {
+        shell('cmd statusbar collapse');
+        held.release();
+      }
+      // What was complete stays, and so do the marks.
+      expect(stored()).toBe(4);
+      expect(server.markCount()).toBe(marks);
+      await restartApp();
+      await until('the download goes on to its end', () => stored() === 6 || undefined, 240_000);
+    } finally {
+      await forgetDownloads();
+    }
+  });
+
+  // @scenario offline > Downloading in the background > Screen off during a download
+  it('goes on downloading a playlist with the screen off and shows how far it is', async () => {
+    try {
+      await signIn();
+      await quiet();
+      allowNotifications();
+      const playlist = await server.playlist(['Queue 2', 'Queue 5', 'Noise 1']);
+      const held = server.proxy.holdFiles();
+      try {
+        const status = await page.evaluate<number>(
+          `anthologyProof.services().api.PUT('/api/v1/offline/marks/{target_type}/{target_id}',
+             { params: { path: { target_type: 'playlist', target_id: '${playlist}' } } })
+             .then((answer) => answer.response.status)`,
+        );
+        expect(status).toBe(204);
+        await held.reached;
+        await sleeping();
+        await until('the notification shows the progress', () =>
+          /Files: \d+ of \d+/.test(shell('dumpsys notification --noredact')) ? true : undefined,
+        );
+      } finally {
+        held.release();
+      }
+      await until('the order is done', () => order()?.ended === 'done' || undefined, 240_000);
+      expect(order()!.failed).toEqual({});
+      const list = kept<Listed>('*.list.json')!;
+      expect(Object.values(list.tracks).filter((keys) => keys.stored)).toHaveLength(3);
+    } finally {
       await forgetDownloads();
     }
   });

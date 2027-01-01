@@ -97,6 +97,9 @@ interface SourceListener {
 
     /** The sign-in has ended. */
     fun refused()
+
+    /** Something that the snapshot shows is different. */
+    fun changed() {}
 }
 
 /**
@@ -142,4 +145,24 @@ interface QueueSource {
 
     /** A stored file cannot be read; true if the source will not name it again. */
     fun unreadable(name: String): Boolean = false
+
+    /** The system has no network. */
+    fun networkLost() {}
+
+    /** Plays that happened without the server and are not sent yet. */
+    val unsentPlays: Int get() = 0
+
+    /** Raised whenever [storedQueue] would answer something else but the current entry. */
+    val queueRevision: Long get() = 0
+
+    fun storedQueue(): StoredQueue = StoredQueue(0, null, emptyList())
+
+    /** [storedQueue] once the IDs that a return has changed are all there. */
+    fun settledQueue(done: (StoredQueue) -> Unit) = done(storedQueue())
+
+    /**
+     * Change the queue of the device. `done` gets what that asks of the player, or null if the
+     * server is reached: the change belongs there.
+     */
+    fun edit(edit: QueueEdit, done: (Effect?) -> Unit) = done(null)
 }

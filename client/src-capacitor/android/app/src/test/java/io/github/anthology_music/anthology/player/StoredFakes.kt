@@ -238,8 +238,10 @@ internal class FakeStore : OfflineStore {
     val outbox = mutableListOf<PlayMade>()
     val discarded = mutableListOf<String>()
     override var preferStored = true
+    override var changes = 0L
 
     fun have(vararg tracks: String) = tracks.forEach {
+        changes++
         list[it] = FileKeys(null, key(it))
         files.add(key(it))
     }
@@ -249,6 +251,7 @@ internal class FakeStore : OfflineStore {
     override fun file(name: String) = if (name in files) "file:/$name" else null
 
     override fun discard(name: String) {
+        changes++
         discarded.add(name)
         files.remove(name)
     }

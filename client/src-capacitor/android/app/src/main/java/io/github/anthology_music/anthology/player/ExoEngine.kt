@@ -27,8 +27,10 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
+import io.github.anthology_music.anthology.offline.LoadedByPlayer
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -36,7 +38,12 @@ import java.util.concurrent.TimeUnit
 
 /** ExoPlayer behind the core. Everything but loading happens on the main thread. */
 @OptIn(UnstableApi::class)
-class ExoEngine(private val context: Context, private val server: () -> String?) : Engine {
+class ExoEngine(
+    private val context: Context,
+    private val server: () -> String?,
+    /** The file of the offline store with this address, or null. */
+    private val stored: (String) -> File?,
+) : Engine {
     lateinit var core: PlayerCore
 
     private val handler = Handler(Looper.getMainLooper())
@@ -52,7 +59,18 @@ class ExoEngine(private val context: Context, private val server: () -> String?)
     private val streams = Streams(client)
 
     private var current: Item? = null
+        set(value) {
+            field = value
+            loaded()
+        }
     private var next: Item? = null
+        set(value) {
+            field = value
+            loaded()
+        }
+
+    /** The address of the load that failed last, which not every error names. */
+    private var failedLoad: String? = null
 
     /** The current file was not finished when it was opened; its loader cannot seek. */
     private var unfinished = false
@@ -87,9 +105,11 @@ class ExoEngine(private val context: Context, private val server: () -> String?)
             StreamSource(http.createDataSource(), streams) { url, open -> handler.post { opened(url, open) } }
         }
         // A renewed address is used from the next request on, without loading the item anew.
-        val source = ResolvingDataSource.Factory(waiting) { spec ->
+        val resolving = ResolvingDataSource.Factory(waiting) { spec ->
             renewed[spec.uri.toString()]?.let { spec.withUri(it.toUri()) } ?: spec
         }
+        // A stored file is complete: it goes past all that waits for the server.
+        val source = DataSource.Factory { StoredFileSource(resolving.createDataSource(), stored) }
         // The server's transcodes are fragmented MP4 whose index is the `mfra` box at their end.
         val extractors = DefaultExtractorsFactory()
             .setConstantBitrateSeekingEnabled(true)
@@ -137,6 +157,7 @@ class ExoEngine(private val context: Context, private val server: () -> String?)
                 error: IOException,
                 wasCanceled: Boolean,
             ) {
+                if (!wasCanceled) failedLoad = loadEventInfo.dataSpec.uri.toString()
                 if (classify(error) == Failure.NETWORK) core.onNetworkTrouble()
             }
         })
@@ -196,7 +217,8 @@ class ExoEngine(private val context: Context, private val server: () -> String?)
 
         override fun onPlayerError(error: PlaybackException) {
             val cause = error.cause
-            val failed = (cause as? HttpDataSource.HttpDataSourceException)?.dataSpec?.uri?.toString()
+            val failed = (cause as? HttpDataSource.HttpDataSourceException)?.dataSpec?.uri?.toString() ?: failedLoad
+            failedLoad = null
             val prepared = next
             if (prepared != null && failed == prepared.url && failed != current?.url) {
                 prepareNext(null)
@@ -207,6 +229,8 @@ class ExoEngine(private val context: Context, private val server: () -> String?)
             core.onFailure(classify(cause))
         }
     }
+
+    private fun loaded() = LoadedByPlayer.set(listOfNotNull(current?.url, next?.url))
 
     private fun classify(error: Throwable?): Failure = failureOf(
         (error as? HttpDataSource.InvalidResponseCodeException)?.responseCode,
@@ -259,8 +283,9 @@ class ExoEngine(private val context: Context, private val server: () -> String?)
         renewed.clear()
         unfinished = false
         reloadToSeek = false
+        failedLoad = null
         // An unfinished file starts at its beginning only.
-        if (positionMs > 0) streams.requireFinished(item.url)
+        if (positionMs > 0) requireFinished(item)
         player.setMediaItem(mediaItem(item), positionMs)
         // Saying again what it already does would ask for the audio focus, also during a call.
         if (player.playWhenReady != play) player.playWhenReady = play
@@ -319,7 +344,7 @@ class ExoEngine(private val context: Context, private val server: () -> String?)
 
     override fun reload(positionMs: Long) {
         val item = current ?: return
-        if (positionMs > 0) streams.requireFinished(item.url)
+        if (positionMs > 0) requireFinished(item)
         reloadToSeek = false
         val items = listOfNotNull(mediaItem(item), next?.let(::mediaItem))
         player.setMediaItems(items, 0, positionMs)
@@ -355,6 +380,10 @@ class ExoEngine(private val context: Context, private val server: () -> String?)
         }
     }
 
+    private fun requireFinished(item: Item) {
+        if (!item.url.startsWith("file:")) streams.requireFinished(item.url)
+    }
+
     private fun mediaItem(item: Item, cover: ByteArray? = null): MediaItem = MediaItem.Builder()
         .setMediaId(item.entry)
         .apply { if (item.url.isNotEmpty()) setUri(item.url) }
@@ -370,13 +399,9 @@ class ExoEngine(private val context: Context, private val server: () -> String?)
 
     /** The cover as data: an address would hand other apps a signed one. */
     private fun showCover(item: Item) {
-        val url = item.track.image?.let { below(server(), it.url) } ?: return
+        val image = item.track.image ?: return
         background.execute {
-            val bytes = runCatching {
-                client.newCall(Request.Builder().url(url).build()).execute().use { answer ->
-                    answer.body?.takeIf { answer.isSuccessful && it.contentLength() <= COVER_BYTES }?.bytes()
-                }
-            }.getOrNull() ?: return@execute
+            val bytes = runCatching { cover(image.url) }.getOrNull() ?: return@execute
             handler.post {
                 val index = (0 until player.mediaItemCount).firstOrNull {
                     player.getMediaItemAt(it).mediaId == item.entry
@@ -388,6 +413,15 @@ class ExoEngine(private val context: Context, private val server: () -> String?)
                     added.buildUpon().setMediaMetadata(mediaItem(item, bytes).mediaMetadata).build(),
                 )
             }
+        }
+    }
+
+    /** The cover from the server, or from the store for a stored track. */
+    private fun cover(address: String): ByteArray? {
+        if (address.startsWith("file:")) return stored(address)?.takeIf { it.length() <= COVER_BYTES }?.readBytes()
+        val url = below(server(), address) ?: return null
+        return client.newCall(Request.Builder().url(url).build()).execute().use { answer ->
+            answer.body?.takeIf { answer.isSuccessful && it.contentLength() <= COVER_BYTES }?.bytes()
         }
     }
 
