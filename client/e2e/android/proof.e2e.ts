@@ -33,6 +33,7 @@ import {
 import {
   adb,
   appPid,
+  becomeRoot,
   framesDrawn,
   grantLocalNetwork,
   inFront,
@@ -692,8 +693,7 @@ describe('Android app', () => {
     await server.start();
     ids = server.tracks();
     // For killing the renderer; only emulators without Google's services allow it.
-    adb('root');
-    adb('wait-for-device');
+    await becomeRoot();
     await airplane(false);
     screenOn();
     shell(`pm clear ${PACKAGE}`);
