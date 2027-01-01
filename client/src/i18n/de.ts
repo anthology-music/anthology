@@ -848,6 +848,7 @@ export default {
       output_offline: 'Diese Zone ist gerade nicht erreichbar.',
       output_failed: 'Die Wiedergabe konnte nicht übergeben werden.',
       unreachable: 'Der Server ist nicht erreichbar. Es wurde nichts geändert.',
+      unanswered: 'Der Server hat nicht geantwortet. Bitte versuche es noch einmal.',
     },
     outputs: {
       choose: 'Wiedergabe auf',

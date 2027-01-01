@@ -93,7 +93,13 @@ export const usePlayerStore = defineStore('player', () => {
   const volume = ref(1);
   const problems = reactive(new Map<string, Problem>());
   const message = ref<
-    'shortened' | 'notStored' | 'output_offline' | 'output_failed' | 'unreachable' | null
+    | 'shortened'
+    | 'notStored'
+    | 'output_offline'
+    | 'output_failed'
+    | 'unreachable'
+    | 'unanswered'
+    | null
   >(null);
   /** Whether the bar offers seeking; false only while the app's player cannot. */
   const seekable = ref(true);
@@ -213,7 +219,9 @@ export const usePlayerStore = defineStore('player', () => {
       problems,
       unreachable: (value) => {
         if (value) message.value = 'unreachable';
-        else if (message.value === 'unreachable') message.value = null;
+        else if (message.value === 'unreachable' || message.value === 'unanswered') {
+          message.value = null;
+        }
       },
     });
   }
@@ -769,7 +777,8 @@ export const usePlayerStore = defineStore('player', () => {
     const request = async () => {
       const sent = api().POST('/api/v1/playback/queue', { body });
       const answer = support && remote ? await support.ask(sent) : await sent;
-      if (!answer || (support && GATEWAY.includes(answer.response.status))) return null;
+      // An error of the server says no more about what the user asked for than no answer.
+      if (!answer || (support && answer.response.status >= 500)) return null;
       message.value = answer.data?.shortened ? 'shortened' : null;
       return answer.response.ok;
     };
@@ -802,7 +811,11 @@ export const usePlayerStore = defineStore('player', () => {
       // Only the interface has noticed: the player asks the server and finds out.
       await remote!.lookUp();
       if (await own()) return;
-    } else if (outcome !== 'unheld') return;
+    } else if (outcome === 'unanswered') {
+      // The server is there but has not answered this: it may have made the change or not.
+      message.value = 'unanswered';
+      return;
+    }
     message.value = 'unreachable';
   }
 

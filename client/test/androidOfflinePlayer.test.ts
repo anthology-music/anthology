@@ -325,6 +325,17 @@ describe('a choice made before the loss was noticed', () => {
     expect(found.android.player.given).toHaveLength(1);
   });
 
+  it('says so when the server is there but has answered the request with an error', async () => {
+    const found = await connected();
+    found.net.routes[`POST ${URL}/api/v1/playback/queue`] = () => json({}, 500);
+
+    await found.player.playList({ list: 'release_tracks', release_id: 'polarnacht' });
+
+    expect(useOfflineState().offline).toBe(false);
+    expect(found.android.player.log).toEqual(['hold', 'release']);
+    expect(found.player.message).toBe('unanswered');
+  });
+
   it('goes to the player alone if a zone was controlled before', async () => {
     const found = await connected({ zone: 'z1' });
     await lose(found);

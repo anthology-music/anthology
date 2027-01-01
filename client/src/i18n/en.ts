@@ -841,6 +841,7 @@ const en: typeof de = {
       output_offline: 'This zone cannot be reached right now.',
       output_failed: 'Playback could not be handed over.',
       unreachable: 'The server cannot be reached. Nothing was changed.',
+      unanswered: 'The server did not answer. Please try again.',
     },
     outputs: {
       choose: 'Play on',
