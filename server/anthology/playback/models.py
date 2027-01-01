@@ -152,6 +152,9 @@ class PlayQueue(Base):
     # The current entry whose play was counted (spec: personal-data, Play history); reset
     # when another entry becomes current.
     counted_entry_id: Mapped[int | None] = mapped_column(BigInteger)
+    # Raised by every change of the entries, so that an app can tell whether its copy of the
+    # queue is current (spec: playback, Access of the app's player).
+    version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 

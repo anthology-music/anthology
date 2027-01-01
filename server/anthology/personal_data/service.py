@@ -203,6 +203,7 @@ async def record_play(
     *,
     device_id: uuid.UUID | None = None,
     output_zone_id: uuid.UUID | None = None,
+    client_id: uuid.UUID | None = None,
 ) -> None:
     track = await session.get(Track, track_id)
     if track is None:
@@ -215,6 +216,7 @@ async def record_play(
         utcnow(),
         device_id=device_id,
         output_zone_id=output_zone_id,
+        client_id=client_id,
     )
 
 
@@ -296,8 +298,10 @@ async def play_count(session: AsyncSession, user_id: uuid.UUID, recording_id: uu
     return stats.play_count + stats.imported_count if stats else 0
 
 
-async def _position(session: AsyncSession, queue: PlayQueue) -> None:
-    """Count the current entry's play once it passed the threshold (a queue listener)."""
+async def _position(session: AsyncSession, queue: PlayQueue, play_id: uuid.UUID | None) -> None:
+    """Count the current entry's play once it passed the threshold (a queue listener). An app
+    that may count it itself names the play, so that both count it as one (spec: offline, Plays
+    and favorites without a connection)."""
     entry_id = queue.current_entry_id
     if entry_id is None or queue.counted_entry_id == entry_id:
         return
@@ -321,6 +325,7 @@ async def _position(session: AsyncSession, queue: PlayQueue) -> None:
         row.track_id,
         device_id=queue.device_id,
         output_zone_id=queue.output_zone_id,
+        client_id=play_id,
     )
 
 

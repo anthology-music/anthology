@@ -108,6 +108,9 @@ class DeviceSettingsData(BaseModel):
     max_video_resolution: int = Field(default=1080, ge=144, le=4320)
     offline_limit_bytes: int | None = Field(default=None, ge=0)
     wifi_only_sync: bool = True
+    # Play a stored copy although streaming would give a better quality (spec: playback,
+    # Playback on this device).
+    prefer_offline: bool = True
     videos_wifi_only: bool = True
     default_output: str | None = Field(default=None, max_length=128)
     view_prefs_json: str = "{}"

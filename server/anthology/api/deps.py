@@ -8,6 +8,7 @@ from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from anthology.core.media_urls import (
+    DOWNLOADS_PATH,
     IMAGE_PREFIX,
     PLAYER_PATH,
     InvalidMediaUrlError,
@@ -93,23 +94,40 @@ MediaAccess = Annotated[MediaGrant, Depends(media_grant)]
 ImageAccess = Annotated[MediaGrant, Depends(image_grant)]
 
 
+async def _ticket_session(request: Request, path: str, ticket: str | None) -> SessionInfo:
+    """The sign-in a ticket for ``path`` belongs to. ``revoked`` is said only of a correctly
+    signed ticket whose sign-in has ended: the app stops only then (spec: playback, Access of
+    the app's player)."""
+    invalid = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid_ticket")
+    if ticket is None or not ticket.isascii():
+        raise invalid
+    try:
+        grant = request.app.state.media_signer.verify(path, dict(parse_qsl(ticket)))
+    except InvalidMediaUrlError as error:
+        raise invalid from error
+    info = await request.app.state.session_cache.get(grant.target_id)
+    if info is None or info.user_id != grant.user_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="revoked")
+    return info
+
+
 async def player_session(
     request: Request,
     ticket: Annotated[str | None, Header(alias="Anthology-Player-Ticket")] = None,
 ) -> SessionInfo:
-    """The ticket of the Android app's player: signed for its one endpoint, so that neither a
-    media nor an image address is one; it ends with the sign-in of the device."""
-    refused = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid_ticket")
-    if ticket is None or not ticket.isascii():
-        raise refused
-    try:
-        grant = request.app.state.media_signer.verify(PLAYER_PATH, dict(parse_qsl(ticket)))
-    except InvalidMediaUrlError as error:
-        raise refused from error
-    info = await request.app.state.session_cache.get(grant.target_id)
-    if info is None or info.user_id != grant.user_id:
-        raise refused
-    return info
+    """The ticket of the Android app's player: signed for one path, so that neither a media nor
+    an image address is one; it opens the endpoints of the player and ends with the sign-in of
+    the device."""
+    return await _ticket_session(request, PLAYER_PATH, ticket)
+
+
+async def download_session(
+    request: Request,
+    ticket: Annotated[str | None, Header(alias="Anthology-Download-Ticket")] = None,
+) -> SessionInfo:
+    """The ticket of the Android app's downloads (spec: offline, Access of the downloads)."""
+    return await _ticket_session(request, DOWNLOADS_PATH, ticket)
 
 
 PlayerSession = Annotated[SessionInfo, Depends(player_session)]
+DownloadSession = Annotated[SessionInfo, Depends(download_session)]

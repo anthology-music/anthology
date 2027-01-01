@@ -7,19 +7,19 @@ import os
 import uuid
 from datetime import timedelta
 from typing import Annotated
-from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from anthology.api.deps import CurrentSession, MediaAccess, PlayerSession
-from anthology.core.media_urls import PLAYER_PATH
+from anthology.core.media_urls import PLAYER_PATH, ticket
 from anthology.db import get_session
 from anthology.db.types import utcnow
 from anthology.library import service as library
 from anthology.library.models import OriginalStatus, Track
 from anthology.personal_data import playlists
+from anthology.personal_data import service as personal
 from anthology.playback import delivery, service, streams
 from anthology.playback.media import MEDIA_TYPES
 from anthology.playback.schemas import (
@@ -30,6 +30,10 @@ from anthology.playback.schemas import (
     PlayerTicket,
     ProgressIn,
     ProgressOut,
+    QueueEntry,
+    QueuePage,
+    ReturnIn,
+    ReturnOut,
     SkipIn,
     SkipOut,
     StartIn,
@@ -42,14 +46,14 @@ from anthology.playback.schemas import (
 from anthology.transcoding import service as transcoding
 from anthology.transcoding.delivery import Variant
 from anthology.transcoding.models import CacheStatus
+from anthology.users.service import SessionInfo
 
 router = APIRouter(tags=["playback"])
 
 Session = Annotated[AsyncSession, Depends(get_session)]
 
 CACHE_HEADERS = {"Cache-Control": "private, max-age=3600"}
-# A player without contact for longer has to be started by the interface again.
-TICKET_TTL_SECONDS = 24 * 60 * 60
+MAX_PAGE = 500
 
 
 def _deliverer(request: Request) -> delivery.Deliverer:
@@ -63,12 +67,12 @@ def _deliverer(request: Request) -> delivery.Deliverer:
 
 
 def _ticket(request: Request, session: CurrentSession) -> str:
-    # Never longer than a rotated key still verifies.
-    ttl = min(TICKET_TTL_SECONDS, request.app.state.settings.media_key_overlap_seconds)
-    return urlencode(
-        request.app.state.media_signer.sign(
-            PLAYER_PATH, session.user_id, session.user_device_id, ttl
-        )
+    return ticket(
+        request.app.state.media_signer,
+        PLAYER_PATH,
+        session.user_id,
+        session.user_device_id,
+        request.app.state.settings.media_key_overlap_seconds,
     )
 
 
@@ -264,6 +268,7 @@ async def progress(
     current and the next entry of its device's queue (spec: playback, Access of the app's
     player)."""
     entry_id = _entry_id(body.entry_id) if body.entry_id is not None else None
+    stored = {_entry_id(key): value for key, value in body.stored.items()}
     found = await service.progress(
         session,
         player.user_id,
@@ -273,26 +278,39 @@ async def progress(
         by=body.by,
         position_ms=body.position_ms,
         playing=body.playing,
+        play_id=body.play_id,
     )
     # Nothing is locked while the addresses are made: a transcode writes its own rows.
     await session.commit()
+    return await _player_answer(request, session, player, found, body.addresses, stored)
+
+
+async def _player_answer(
+    request: Request,
+    session: AsyncSession,
+    player: SessionInfo,
+    found: service.Progress,
+    addresses: list[str],
+    stored: dict[int, str],
+) -> ProgressOut:
     wanted = {"current": found.current_id, "next": found.next_id}
     ids = [value for value in wanted.values() if value is not None]
     deliverer = _deliverer(request)
     tracks = await service.entry_tracks(session, found.queue_id, ids) if ids else {}
     rows = await streams.track_rows(session, list(tracks.values()))
-    asked = [wanted[name] for name in wanted if name in body.addresses and wanted[name]]
-    addresses = (
-        await service.addresses(
+    files = (
+        await service.player_files(
             session,
             deliverer,
             found.queue_id,
-            asked,
+            ids,
+            asked=[wanted[name] for name in wanted if name in addresses and wanted[name]],
+            stored=stored,
             user_id=player.user_id,
             user_device_id=player.user_device_id,
             device_id=player.device_id,
         )
-        if asked
+        if ids
         else {}
     )
 
@@ -301,9 +319,11 @@ async def progress(
         if row is None:
             return None
         track = streams.library_track(row)
-        address = addresses.get(entry_id)
+        file = files.get(entry_id)
         return PlayerEntry(
             id=str(entry_id),
+            track_id=str(tracks[entry_id]),
+            file_key=file.file_key if file else None,
             title=track.title,
             artist=track.artist,
             album=track.album,
@@ -314,8 +334,8 @@ async def progress(
             )
             if track.cover
             else None,
-            address=PlayerAddress(url=address.url, expires_in=deliverer.client_ttl)
-            if address
+            address=PlayerAddress(url=file.url, expires_in=deliverer.client_ttl)
+            if file and file.url
             else None,
         )
 
@@ -325,7 +345,123 @@ async def progress(
         position_ms=found.position_ms,
         zone=found.zone,
         ticket=_ticket(request, player),
+        queue_version=found.queue_version,
     )
+
+
+def _cursor(value: str) -> tuple[int, int]:
+    position, _, entry_id = value.partition(".")
+    if not (position.isdigit() and entry_id.isdigit()):
+        raise _invalid("invalid_cursor")
+    return int(position), int(entry_id)
+
+
+@router.get("/playback/player/queue")
+async def player_queue(
+    request: Request,
+    session: Session,
+    player: PlayerSession,
+    after: str | None = None,
+    from_entry_id: Annotated[str | None, Query(alias="from")] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE)] = MAX_PAGE,
+) -> QueuePage:
+    """One page of the device's own queue for the copy the app keeps: from the entry ``from``
+    on, ``after`` the ``next_after`` of the page before, or from the start (spec: playback,
+    Access of the app's player)."""
+    # Locked, so that the version and the entries of a page belong together.
+    queue = await service.queue_of(session, player.user_id, player.device_id)
+    try:
+        page, following = await service.entry_page(
+            session,
+            queue,
+            after=_cursor(after) if after is not None else None,
+            from_entry_id=_entry_id(from_entry_id) if from_entry_id is not None else None,
+            limit=limit,
+        )
+    except service.QueueError as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="unknown_entry") from error
+    rows = await streams.track_rows(session, [track_id for _entry, track_id in page])
+    entries = []
+    for entry_id, track_id in page:
+        if track_id not in rows:
+            continue
+        track = streams.library_track(rows[track_id])
+        entries.append(
+            QueueEntry(
+                id=str(entry_id),
+                track_id=str(track_id),
+                recording_id=track.recording_id,
+                title=track.title,
+                artist=track.artist,
+                album=track.album,
+                duration_ms=track.duration_ms,
+                cover=track.cover,
+            )
+        )
+    current = queue.current_entry_id
+    answer = QueuePage(
+        generation=str(queue.generation),
+        queue_version=queue.version,
+        current_entry_id=str(current) if current is not None else None,
+        entries=entries,
+        next_after=f"{following[0]}.{following[1]}" if following else None,
+        ticket=_ticket(request, player),
+    )
+    await session.commit()
+    return answer
+
+
+@router.post("/playback/player/return")
+async def player_return(
+    request: Request, session: Session, player: PlayerSession, body: ReturnIn
+) -> ReturnOut:
+    """What the app's player did without a connection: its plays, and where it is or its whole
+    queue (spec: offline, Return to the server). Sending it again does no harm."""
+    at = body.at
+    entry_id = _entry_id(at.entry_id) if at is not None else None
+    at_track = _uuid(at.track_id) if at is not None else None
+    track_ids = [_uuid(value) for value in body.queue.track_ids] if body.queue else []
+    zone_id, queue = await service.lock_player(
+        session, player.user_id, player.user_device_id, player.device_id
+    )
+    # Before the queue is touched: the plays carry the times at which they happened.
+    await personal.add_offline_plays(
+        session, player.user_id, player.device_id, body.plays, client_now=body.now
+    )
+    gone = False
+    if body.queue is not None:
+        # The device lets go of a zone, which plays on.
+        queue = await service.takeover(
+            session,
+            player.user_id,
+            player.user_device_id,
+            player.device_id,
+            track_ids=track_ids,
+            current=body.queue.current,
+            position_ms=body.queue.position_ms,
+            playing=body.queue.playing,
+            counted=False,
+        )
+        zone_id = None
+    elif at is not None and zone_id is None:
+        gone = await service.resume(
+            session,
+            queue,
+            generation=at.generation,
+            entry_id=entry_id,
+            track_id=at_track,
+            position_ms=at.position_ms,
+            playing=at.playing,
+            play_id=at.play_id,
+        )
+    found = (
+        service.Progress(zone=True)
+        if zone_id is not None
+        else await service.player_state(session, queue)
+    )
+    await session.commit()
+    answer = await _player_answer(request, session, player, found, [], {})
+    return ReturnOut(**answer.model_dump(), entry_gone=gone)
 
 
 @router.get("/media/transcodes/{track_id}/{variant}", name="media_transcode", response_model=None)
