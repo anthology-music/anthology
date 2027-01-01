@@ -20,7 +20,10 @@ afterEach(endApp);
 
 describe('in the background', () => {
   async function running() {
-    vi.useFakeTimers();
+    // Not the ones the index of offline content needs.
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+    });
     const net = network(serving());
     const android = signedInApp();
     const app = await start(android);

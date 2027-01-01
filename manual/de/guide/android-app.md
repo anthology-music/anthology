@@ -76,14 +76,19 @@ Hat dein Server ein Zertifikat einer eigenen Zertifizierungsstelle, vertrauen Ap
 - Ein Anruf unterbricht die Musik; nach dem Anruf läuft sie weiter. Ziehst du den Kopfhörer ab oder trennst ihn, pausiert die Musik und läuft nicht über den Lautsprecher weiter.
 - Die Lautstärke stellst du mit den Tasten deines Geräts ein; der Player hat keinen eigenen Regler.
 - **Wischst du die App aus den zuletzt verwendeten Apps, endet die Musik.** Öffnest du die App wieder, steht die Warteschlange pausiert da: Drücke auf Abspielen, um weiterzuhören.
-- Ist das Netz weg, läuft die Musik so weit, wie sie geladen ist. Bis zu zehn Minuten wartet die App und macht von selbst weiter, sobald das Netz zurück ist; danach bleibt sie pausiert. Titel, die in dieser Zeit liefen, stehen im Verlauf mit der Zeit, zu der das Netz wieder da war.
+- Alben und Playlists, die du [offline verfügbar gemacht](./offline) hast, spielen ohne Verbindung.
+- Ist das Netz weg und sind die nächsten Titel nicht gespeichert, läuft die Musik so weit, wie sie geladen ist. Bis zu zehn Minuten wartet die App und macht von selbst weiter, sobald das Netz zurück ist; danach bleibt sie pausiert. Titel, die in dieser Zeit liefen, stehen im Verlauf mit der Zeit, zu der das Netz wieder da war.
 - Ein Titel, der sich nicht abspielen lässt, wird übersprungen. Solange dein Server einen Titel noch umwandelt, kannst du darin nicht springen.
-- Hat dein Smartphone den Server 24 Stunden lang nicht erreicht, öffne die App einmal, bevor du bei ausgeschaltetem Bildschirm hörst.
+- Hat dein Smartphone den Server 24 Stunden lang nicht erreicht, öffne die App einmal, bevor du bei ausgeschaltetem Bildschirm streamst. Gespeicherte Titel spielen auch ohne das; Warteschlange und Wiedergaben erreichen den Server, sobald du die App öffnest.
 - Steuert dein Smartphone einen [Lautsprecher](./speakers), spielt es selbst nichts, und der Lautsprecher spielt weiter, wenn du die App verlässt.
 
 ### Akku-Einstellungen
 
 Manche Hersteller beenden Apps im Hintergrund, um Strom zu sparen, auch während sie Musik abspielen. Hört die Musik nach einer Weile von selbst auf, öffne die Einstellungen deines Geräts, suche die Akku- bzw. Hintergrund-Einstellungen von Anthology und erlaube der App, uneingeschränkt zu laufen. Die Bezeichnungen unterscheiden sich von Gerät zu Gerät.
+
+## Offline
+
+Markiere Alben und Playlists, um sie ohne Verbindung zu hören: [Offline hören](./offline) erklärt die Downloads, **Nur über WLAN**, was bei einem Verbindungsabbruch passiert, und den belegten Platz.
 
 ## Downloads und Links
 
@@ -102,7 +107,6 @@ Die App installiert nur ein Paket der angekündigten Version, das die Android-Si
 
 ## Was die App noch nicht kann
 
-- **Offline-Inhalte:** Du kannst keine Alben mitnehmen, um sie ohne Verbindung zu hören. Das ist geplant; die [Desktop-App](./offline) kann es.
 - Sie ist nicht im Google Play Store.
 - Sie liest keine CDs ein.
 - Sie läuft nicht auf dem Autodisplay (Android Auto), und du kannst keinen Lautsprecher vom Sperrbildschirm aus steuern.

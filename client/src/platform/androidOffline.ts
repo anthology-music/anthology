@@ -19,6 +19,8 @@ export interface OfflinePlugin {
   setOutbox(options: { account: string; outbox?: string }): Promise<void>;
   order(options: { order: OfflineOrder; resume: boolean }): Promise<void>;
   orderState(): Promise<{ state?: OfflineOrderState }>;
+  setPreferStored(options: { account: string; prefer: boolean }): Promise<void>;
+  askNotifications(): Promise<{ granted: boolean }>;
   addListener(
     name: 'order',
     listener: (event: { state?: OfflineOrderState }) => void,
@@ -60,6 +62,8 @@ export function androidOffline(plugin: OfflinePlugin): OfflineFiles {
           ...(outbox === null ? {} : { outbox: JSON.stringify(outbox) }),
         }),
       ),
+    setPreferStored: (account, prefer) => done(plugin.setPreferStored({ account, prefer })),
+    askNotifications: () => plugin.askNotifications(),
     order: (order, resume) => done(plugin.order({ order, resume })),
     orderState: async () => (await plugin.orderState()).state ?? null,
     onOrder: async (changed) => {

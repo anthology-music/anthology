@@ -17,7 +17,7 @@ across sessions goes here, so every agent and every maintainer sees the same sta
 
 ## Current state
 
-_Last updated: 2026-12-31_
+_Last updated: 2027-01-01_
 
 - **Milestone 1 (Foundation)** is implemented: server skeleton, sync protocol with progressive
   loading, users and devices, jobs (core and view), client foundation with sign-in, sync layer and
@@ -172,11 +172,11 @@ _Last updated: 2026-12-31_
   installations from 2027 on) and the final package name (`io.github.anthology_music.anthology` for
   now; it also stands in `features/client-apps/connect.ts`). Its check by hand on a real phone is in
   `docs/acceptance/checklist.md`, A7.
-- **Offline content in the Android app** (change `android-offline`, in progress, three pull requests):
-  the server's endpoints and the player's rules without a connection (`StoredQueueSource`) exist but
-  nothing uses them yet. The native downloads (`offline/` of `src-capacitor/`) run in the proof
-  build only. The third joins player, files and interface; before it no feature is announced in
-  `/health` and nothing is offered. Real phones have not been tried.
+- **Offline content in the Android app** (change `android-offline`, implemented and archived; ADR
+  0029): the native part downloads and plays without the interface, which only shows and orders
+  (the table "The bridge" in design decision 5). It is offered to a server with the feature
+  `offline-player`. Proven in the emulator only: real phones, real mobile data, VPN apps and
+  Android below 15 have not been tried (`docs/acceptance/checklist.md`, A7).
 - **Implemented and archived:** `interrupted-sign-in-renewal`: a replaced refresh token
   is accepted again until its replacement, or the access token issued with it (claim `rn`), was
   used; clients store a renewed sign-in before using it. Decided with the maintainer: this rule

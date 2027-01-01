@@ -17,6 +17,8 @@ export interface CountedPlay {
 export interface OfflineSupport {
   /** The address of the stored file of a track; `key`: only of exactly that file. */
   fileUrl(trackId: string, key?: string): Promise<string | null>;
+  /** The setting "Prefer stored music" of this device. */
+  preferStored(): Promise<boolean>;
   /** The IDs of the tracks that have a stored file. */
   stored(): Promise<Set<string>>;
   /** The tracks of the offline content that a selection names, in its order. */

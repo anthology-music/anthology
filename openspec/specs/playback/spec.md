@@ -45,7 +45,7 @@ The system SHALL play any video as audio only on demand, including on audio-only
 - **THEN** only its audio is played on the speakers
 
 ### Requirement: Playback on this device
-The client SHALL play tracks on its device over HTTP with range requests from signed URLs (see sync-protocol), as the original or a transcode (see transcoding). An app that has stored exactly the file it would receive SHALL play that instead (see offline). An expired address SHALL be renewed without the user noticing. A lost network SHALL NOT mark a track as missing: entry and position SHALL be kept, and the Android app SHALL go on by itself when the network returns within ten minutes.
+The client SHALL play tracks over HTTP with range requests from signed URLs, as the original or a transcode (see transcoding). An app SHALL play a stored copy of a track instead (see offline), or only exactly the file it would receive if the user has switched "Prefer stored music" off. Expired addresses SHALL be renewed unnoticed. A lost network SHALL NOT mark a track as missing: its position SHALL be kept, and the Android app SHALL go on by itself when the network returns within ten minutes.
 
 #### Scenario: Playing an album in the browser
 - **WHEN** a user presses "Play" on an album in the browser
@@ -65,7 +65,7 @@ The client SHALL play tracks on its device over HTTP with range requests from si
 - **THEN** it plays its own file and requests no audio from the server
 
 #### Scenario: Stored in a lower quality
-- **WHEN** the app streams in "Original" and has the track stored only with 256 kbit/s
+- **WHEN** the app streams in "Original", has the track stored only with 256 kbit/s, and "Prefer stored music" is off
 - **THEN** it plays the original from the server
 
 #### Scenario: Going on after a long pause
@@ -73,7 +73,7 @@ The client SHALL play tracks on its device over HTTP with range requests from si
 - **THEN** the track goes on at the same position and is not marked as missing
 
 #### Scenario: Short interruption of the network
-- **WHEN** the network is gone for a minute while the Android app plays
+- **WHEN** the network is gone for a minute while the Android app plays a queue without stored tracks
 - **THEN** the music goes on at the latest when the network is back, at the same position, and no track is skipped
 
 #### Scenario: From Wi-Fi to mobile data
@@ -87,6 +87,14 @@ The client SHALL play tracks on its device over HTTP with range requests from si
 #### Scenario: Seeking in a transcode on Android
 - **WHEN** the Android app plays a finished transcode and the user seeks
 - **THEN** playback continues at the chosen position
+
+#### Scenario: Stored music preferred
+- **WHEN** an app with unchanged settings streams in "Original" and has the track stored with 256 kbit/s
+- **THEN** it plays the stored copy and requests no audio from the server
+
+#### Scenario: Stored and streamed tracks in one queue
+- **WHEN** a queue on the phone holds stored tracks and others, and the screen is off
+- **THEN** all of them play in the order of the queue
 
 ### Requirement: Play queue
 The system SHALL keep one play queue per user and device on the server: at most 10,000 entries in order, the current one, the position in it and whether it plays, available as a subscription that follows every change. A skip or report that names an entry which is no longer the current one SHALL change nothing. Only an app that plays without a connection SHALL keep a queue of its own, which replaces the server's when the connection returns (see offline).
@@ -153,7 +161,7 @@ The client SHALL detect which formats the device can play and report them to the
 - **THEN** the entry is marked "not playable on this device" and the next entry starts
 
 ### Requirement: Access of the app's player
-The Android app's player SHALL follow the queue of its device with an access of its own, which SHALL be bound to user and device, SHALL be good only for reporting its playback and learning the current and the next entry, SHALL be renewed by every use and SHALL expire after 24 hours without one. It SHALL end with the sign-in of the device.
+The Android app's player SHALL follow the queue of its device with an access of its own, which SHALL be bound to user and device, SHALL be good only for reading that queue, reporting its playback and handing back what it played without a connection, SHALL be renewed by every use and SHALL expire after 24 hours without one. It SHALL end with the sign-in of the device.
 
 #### Scenario: Nothing but the own queue
 - **WHEN** someone uses the player's access for any other request
@@ -169,7 +177,7 @@ The Android app's player SHALL follow the queue of its device with an access of 
 
 #### Scenario: A day without the server
 - **WHEN** the player had no contact to the server for more than 24 hours and the user presses play on the lock screen
-- **THEN** nothing new is loaded until the user has opened the app
+- **THEN** stored tracks of the queue play, and nothing else is loaded until the user has opened the app
 
 #### Scenario: Report sent late
 - **WHEN** a report of the player arrives after the queue has moved on

@@ -76,14 +76,19 @@ If your server has a certificate of an authority of your own, the app and the br
 - A call pauses the music; it goes on after the call. If you unplug or disconnect your headphones, the music pauses and does not go on over the loudspeaker.
 - You set the volume with the buttons of your device; the player has no volume control of its own.
 - **Removing the app from the recent apps stops the music.** When you open the app again, the queue is shown paused: press play to go on.
-- If the network is gone, the music plays on as far as it has been loaded. For up to ten minutes the app waits and goes on by itself when the network is back; after that it stays paused. Tracks played meanwhile appear in the history with the time at which the network came back.
+- Albums and playlists that you [made available offline](./offline) play without a connection.
+- If the network is gone and the next tracks are not stored, the music plays on as far as it has been loaded. For up to ten minutes the app waits and goes on by itself when the network is back; after that it stays paused. Tracks played meanwhile appear in the history with the time at which the network came back.
 - A track that cannot be played is skipped. While your server is still converting a track, you cannot jump within it.
-- If your phone could not reach the server for 24 hours, open the app once before you listen with the screen off.
+- If your phone could not reach the server for 24 hours, open the app once before you stream with the screen off. Stored tracks play without that; your queue and plays reach the server when you open the app.
 - While your phone controls a [speaker](./speakers), it plays nothing itself, and the speaker plays on when you leave the app.
 
 ### Battery settings
 
 Some manufacturers end apps in the background to save energy, even while they play music. If the music stops on its own after a while, open the settings of your device, find Anthology's battery or background settings and allow it to run without restrictions. The names differ from device to device.
+
+## Offline
+
+Mark albums and playlists to listen to them without a connection: [Listening offline](./offline) explains the downloads, **Only over Wi-Fi**, what happens when the connection is lost, and the space they use.
 
 ## Downloads and links
 
@@ -102,7 +107,6 @@ The app installs only a package of the announced version that carries the projec
 
 ## What the app does not do yet
 
-- **Offline content:** you cannot take albums with you to listen without a connection. This is planned; the [desktop app](./offline) can do it.
 - It is not on Google Play.
 - It reads no CDs.
 - It works with no car display (Android Auto), and you cannot control a speaker from the lock screen.

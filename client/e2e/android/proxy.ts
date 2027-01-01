@@ -50,8 +50,9 @@ export class Proxy {
   cutDownload = false;
   /** Break off, once, the next file longer than this that the app fetches. */
   cutFileAbove: number | null = null;
-  /** The requests for audio files, with the part of them that was asked for. */
-  readonly files: { range: string | undefined; status: number }[] = [];
+  /** The requests for media files (audio and images), with the part that was asked for and when;
+   * each is noted once the server has answered. */
+  readonly files: { at: number; path: string; range: string | undefined; status: number }[] = [];
   private gate: { reach: () => void; released: Promise<void> } | null = null;
 
   /** The renewals of the sign-in that reached the server. */
@@ -59,6 +60,28 @@ export class Proxy {
   private held: Held | null = null;
   /** No renewal reaches the server. */
   renewalsLost = false;
+
+  /** Requests of the player that were refused as `invalid_ticket`. */
+  refusedTickets = 0;
+  /** Since `expireTickets`: the tickets that the interface got anew. */
+  private fresh: Set<string> | null = null;
+
+  /** Refuse every ticket of the player until it uses one that the interface gets from now on. */
+  expireTickets(): void {
+    this.fresh = new Set();
+  }
+
+  keepTickets(): void {
+    this.fresh = null;
+  }
+
+  private refuses(incoming: IncomingMessage): boolean {
+    const ticket = incoming.headers['anthology-player-ticket'];
+    if (typeof ticket !== 'string' || !this.fresh) return false;
+    if (!this.fresh.has(ticket)) return true;
+    this.fresh = null;
+    return false;
+  }
 
   /** Lose the first answer to each distinct request of the player. */
   losing = false;
@@ -105,11 +128,19 @@ export class Proxy {
         incoming.socket.destroy();
         return;
       }
+      const at = Date.now();
       const progress = incoming.url === '/api/v1/playback/progress' && incoming.method === 'POST';
       if (incoming.url === '/api/v1/playback/skip') this.skips += 1;
       const renewal = incoming.url === '/api/v1/auth/refresh';
       if (renewal && this.renewalsLost) {
         incoming.socket.destroy();
+        return;
+      }
+      if (this.refuses(incoming)) {
+        this.refusedTickets += 1;
+        incoming.resume();
+        outgoing.writeHead(401, { 'Content-Type': 'application/json' });
+        outgoing.end('{"detail":"invalid_ticket"}');
         return;
       }
       const held = renewal ? this.held : null;
@@ -129,6 +160,17 @@ export class Proxy {
           headers: incoming.headers,
         },
         (answer) => {
+          if (this.fresh && incoming.url === '/api/v1/playback/player-ticket') {
+            const parts: Buffer[] = [];
+            answer.on('data', (chunk: Buffer) => parts.push(chunk));
+            answer.on('end', () => {
+              const { ticket } = JSON.parse(Buffer.concat(parts).toString()) as { ticket: string };
+              this.fresh?.add(ticket);
+              outgoing.writeHead(answer.statusCode ?? 502, answer.headers);
+              outgoing.end(Buffer.concat(parts));
+            });
+            return;
+          }
           if (progress && this.note(Buffer.concat(body), answer.statusCode ?? 0)) {
             answer.resume();
             answer.on('end', () => incoming.socket.destroy());
@@ -148,7 +190,12 @@ export class Proxy {
           }
           const file = incoming.url?.includes('/api/v1/media/') ?? false;
           if (file) {
-            this.files.push({ range: incoming.headers.range, status: answer.statusCode ?? 0 });
+            this.files.push({
+              at,
+              path: incoming.url!.split('?')[0]!,
+              range: incoming.headers.range,
+              status: answer.statusCode ?? 0,
+            });
           }
           const deliver = () => {
             outgoing.writeHead(answer.statusCode ?? 502, answer.headers);

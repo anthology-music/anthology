@@ -480,6 +480,47 @@ exec ffmpeg "$@"
     rmSync(path);
   }
 
+  /** A playlist of these tracks; its ID. */
+  async playlist(titles: string[]): Promise<string> {
+    // The token of the seed has long expired.
+    this.token = '';
+    const { access_token } = await this.api<{ access_token: string }>('/auth/login', {
+      username: ADMIN.username,
+      password: ADMIN.password,
+      device: { name: 'Lists', type: 'web', platform: 'test' },
+    });
+    this.token = access_token;
+    const { id } = await this.api<{ id: string }>('/playlists', { name: 'Proof' });
+    const ids = this.tracks();
+    await this.api(`/playlists/${id}/entries`, { ids: titles.map((title) => ids[title]) });
+    return id;
+  }
+
+  /** The counted plays with their times, in their order. */
+  history(): { title: string; playedAt: number }[] {
+    return this.query<{ title: string; at: string }>(
+      `select r.title as title, h.played_at as at from play_history h
+         join recordings r on r.id = h.recording_id order by h.id`,
+    ).map(({ title, at }) => ({ title, playedAt: Date.parse(`${at.replace(' ', 'T')}Z`) }));
+  }
+
+  /** The titles of the queue of the device that plays, in their order. */
+  queueTitles(): string[] {
+    return this.query<{ title: string }>(
+      `select r.title as title from play_queue_entries e
+         join tracks t on t.id = e.track_id
+         join recordings r on r.id = t.recording_id
+         where e.queue_id = (select id from play_queues where output_zone_id is null
+                              order by updated_at desc limit 1)
+         order by e.position, e.id`,
+    ).map((row) => row.title);
+  }
+
+  /** How many albums and playlists are marked for offline use. */
+  markCount(): number {
+    return this.query<{ count: number }>('select count(*) as count from offline_marks')[0]!.count;
+  }
+
   /** Sign the app's device out, from another device of the same user. */
   async signAppOut(): Promise<void> {
     const { access_token } = await this.api<{ access_token: string }>('/auth/login', {

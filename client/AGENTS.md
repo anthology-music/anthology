@@ -112,8 +112,8 @@ API types come from `@anthology/api-types` (REST: `paths`/`components` from Open
   - Ask for the address before each track, never keep it; call `refresh` before probing whether
     the server can be reached. Both set the proxy of the web engine right on Linux.
 - Offline content on Android (change `android-offline`): the package `offline/` of
-  `src-capacitor/` and `platform/androidOffline.ts`; `offlineFiles` is set only in the proof build
-  until the app plays offline content too. The store follows `store.rs` (both run
+  `src-capacitor/` and `platform/androidOffline.ts`; offered to a server with the feature
+  `offline-player`. The store follows `store.rs` (both run
   `shared/offline-download-cases.json`) and keeps 1 GiB free. The plugin `Offline` has the methods
   of `OfflineFiles`; lists and outboxes cross the bridge as JSON text. Files for the web view are
   `/_offline/<file key or image ID>` of the app's own origin (`OfflineWebClient`).
@@ -129,6 +129,12 @@ API types come from `@anthology/api-types` (REST: `paths`/`components` from Open
     end the order in the native part.
     A lost connection is tried again within the run before the job is left to the system: with the
     screen off, the system may start a rescheduled job minutes after its delay (seen on API 35).
+  - The player (`player/`) plays stored files: `StoredQueueSource` stands between the core and the
+    server, reads the account's list through `OfflineStore` (`AccountStore`) and answers from the
+    device without a connection. `file:` addresses open only names of the store's folder
+    (`StoredFileSource`). The queue without a connection is changed with the plugin's `*Stored`
+    methods; its rules are those of `localQueue.ts` (`shared/offline-queue-cases.json`, read by
+    both test suites). Without stored files of the account the player asks and does as it did.
 - The Cargo feature `proof` lets the installed app act without a person for
   `tools/desktop-check/proof.py`. Release packages never have it (`release.py check`).
 - Colours come from `docs/design/tokens.css`: `src/styles/tokens.css` imports it and `quasar.config.ts` reads the brand colours from it at build time. Never copy hex values.

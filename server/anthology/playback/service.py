@@ -28,6 +28,7 @@ from sqlalchemy import (
     update,
 )
 from sqlalchemy import Uuid as UuidType
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
@@ -80,23 +81,28 @@ async def queue_of(session: AsyncSession, user_id: uuid.UUID, device_id: uuid.UU
         .where(PlayQueue.user_id == user_id, PlayQueue.device_id == device_id)
         .with_for_update()
     )
-    queue = await session.scalar(query)
-    if queue is None:
-        queue = PlayQueue(user_id=user_id, device_id=device_id)
-        session.add(queue)
-        await session.flush()
-    return queue
+    return await _found_or_created(session, query, PlayQueue(user_id=user_id, device_id=device_id))
 
 
 async def zone_queue(session: AsyncSession, zone_id: uuid.UUID) -> PlayQueue:
     """The zone's queue, created on first use, locked for this transaction."""
     query = select(PlayQueue).where(PlayQueue.output_zone_id == zone_id).with_for_update()
+    return await _found_or_created(session, query, PlayQueue(output_zone_id=zone_id))
+
+
+async def _found_or_created(
+    session: AsyncSession, query: Select[tuple[PlayQueue]], new: PlayQueue
+) -> PlayQueue:
     queue = await session.scalar(query)
-    if queue is None:
-        queue = PlayQueue(output_zone_id=zone_id)
-        session.add(queue)
-        await session.flush()
-    return queue
+    if queue is not None:
+        return queue
+    try:
+        async with session.begin_nested():
+            session.add(new)
+    except IntegrityError:
+        # Created at the same time by another request.
+        return (await session.scalars(query)).one()
+    return new
 
 
 async def find_queue(

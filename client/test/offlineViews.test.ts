@@ -473,6 +473,8 @@ describe('the settings', () => {
       audio_bitrate: 'original',
       offline_bitrate: '256',
       offline_limit_bytes: 2_500_000_000,
+      // On by default; the switch for metered connections is the phone's.
+      prefer_offline: true,
     });
   });
 

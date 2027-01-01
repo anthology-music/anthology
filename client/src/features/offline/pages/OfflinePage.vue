@@ -4,6 +4,10 @@
     <p v-if="state.problem" role="status" class="offline-page__warning" data-testid="offline-disk">
       <q-icon name="warning" aria-hidden="true" /> {{ t(`offline.problem.${state.problem}`) }}
     </p>
+    <p v-if="state.stopped || state.waiting" role="status" data-testid="offline-downloads">
+      <q-icon :name="state.stopped ? 'pause_circle' : 'wifi_off'" aria-hidden="true" />
+      {{ t(state.stopped ? 'offline.downloads.stopped' : 'offline.downloads.wifi') }}
+    </p>
     <div class="offline-page__tools">
       <label class="offline-page__search">
         <span>{{ t('offline.search.label') }}</span>
@@ -41,7 +45,7 @@
       {{ t(query.trim() ? 'offline.search.none' : 'offline.empty') }}
     </p>
     <div v-show="rows.length" class="offline-page__list">
-      <VirtualList :subscription="list" :label="label">
+      <VirtualList :subscription="list" :label="label" :row-height="rowHeight">
         <template #default="{ row }">
           <OfflineMarkRow
             v-if="item(row).mark"
@@ -63,6 +67,7 @@
 </template>
 
 <script setup lang="ts">
+import { useQuasar } from 'quasar';
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
@@ -87,6 +92,7 @@ const state = useOfflineState();
 const player = usePlayerStore();
 const route = useRoute();
 const router = useRouter();
+const $q = useQuasar();
 
 interface Item {
   id: string;
@@ -130,6 +136,11 @@ const searchable = computed(() => {
     ),
   ];
 });
+
+/** A mark takes a line more on a phone; the tracks of an opened one do not. */
+const rowHeight = computed(() =>
+  $q.screen.lt.sm && (query.value.trim() || !opened.value) ? 76 : 52,
+);
 
 /** Without a connection only what is stored can be started. */
 const playableTrack = (id: string) => !state.offline || content.value.stored.has(id);

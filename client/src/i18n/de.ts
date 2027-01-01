@@ -848,6 +848,7 @@ export default {
       output_offline: 'Diese Zone ist gerade nicht erreichbar.',
       output_failed: 'Die Wiedergabe konnte nicht übergeben werden.',
       unreachable: 'Der Server ist nicht erreichbar. Es wurde nichts geändert.',
+      unanswered: 'Der Server hat nicht geantwortet. Bitte versuche es noch einmal.',
     },
     outputs: {
       choose: 'Wiedergabe auf',
@@ -1771,6 +1772,10 @@ export default {
     kind: { release: 'Album', playlist: 'Playlist' },
     status: {
       marked: 'Wartet auf den Download',
+      wifi: 'Wartet auf WLAN',
+      wifiAt: 'Wartet auf WLAN: {done} von {total} geladen',
+      stopped: 'Download angehalten',
+      stoppedAt: 'Angehalten: {done} von {total} geladen',
       running: 'Wird geladen: {done} von {total}',
       waiting: 'Wartet: {done} von {total} geladen',
       complete: 'Offline verfügbar',
@@ -1778,6 +1783,11 @@ export default {
       outdated: 'Eine Kopie ist nicht aktuell | {n} Kopien sind nicht aktuell',
       unavailable:
         'Ein Titel kann nicht geliefert werden | {n} Titel können nicht geliefert werden',
+    },
+    downloads: {
+      wifi: 'Die Downloads warten auf WLAN.',
+      stopped:
+        'Die Downloads sind angehalten, bis du die App neu startest oder „Jetzt synchronisieren“ wählst.',
     },
     problem: {
       disk_full: 'Downloads angehalten: Auf der Festplatte blieben weniger als 5 GB frei.',
@@ -1793,6 +1803,8 @@ export default {
       quality: 'Offline-Qualität',
       likeStreaming: 'Wie beim Streaming',
       limit: 'Obergrenze in GB',
+      preferStored: 'Gespeicherte Musik bevorzugen',
+      wifiOnly: 'Nur über WLAN',
       limitHint:
         'Leer: keine eigene Obergrenze. Mindestens 5 GB der Festplatte bleiben immer frei.',
       save: 'Speichern',

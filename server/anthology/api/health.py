@@ -15,7 +15,7 @@ from anthology.db.migrations import current_revisions, head_revisions
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["operations"])
-FEATURES = ["offline"]
+FEATURES = ["offline", "offline-player"]
 
 
 class Health(BaseModel):

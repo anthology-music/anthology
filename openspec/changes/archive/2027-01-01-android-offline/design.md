@@ -65,7 +65,7 @@ Folder `offline/<hash of the server's address>/` in the app's private files (`fi
 
 **Access:** the interface's tokens live for minutes, and the sign-in must not be renewed by two parts: the interface writes the refresh token too and could replace a newer one. `POST /offline/ticket` (normal sign-in) issues a ticket as for the player: signed with the media key for one path, bound to user and device, at most 24 hours, renewed by every use, checked against the session. It is sent in the header `Anthology-Download-Ticket`. It opens only `POST /offline/downloads`: `{track_ids}` (none to three) → `{files, images, ticket}`. `files` is what `/offline/files` answers, by the same service function; `images` is a signed grant for images. The ticket is stored with the order, sealed with the key of the Keystore as the sign-in is, because the system may start the job in a new process. A refused ticket ends the job; the next sync brings a new one.
 
-**What the proof observed** (task 2.1, 2027-01-01). Proof build only (`client/src-capacitor/android/app/src/proof`): one slow file, fetched by a user-initiated job (API 35 and 37.2) or by a foreground service `dataSync` (API 26, the app's `minSdk`, and forced on 35 and 37.2 where said). AOSP emulator images without Google's services, in a container without internet. The VPN was a test app whose only host exists inside its tunnel. No real phone was used.
+**What the proof observed** (task 2.1, 2027-01-01). Proof build only (a probe that was removed once the downloads had tests of their own): one slow file, fetched by a user-initiated job (API 35 and 37.2) or by a foreground service `dataSync` (API 26, the app's `minSdk`, and forced on 35 and 37.2 where said). AOSP emulator images without Google's services, in a container without internet. The VPN was a test app whose only host exists inside its tunnel. No real phone was used.
 
 | Question | User-initiated job (35, 37.2) | Foreground service |
 |---|---|---|
@@ -158,6 +158,20 @@ The bullets above follow from this. Not tried: the rule of the default network b
 - Plays are written and sent by the native part. The interface's outbox holds favorites only; `unsent` adds the number of plays from the native part, so that changing the server names them.
 - Settings: "Only over Wi-Fi" appears where the platform says that connections can be metered. "Prefer stored music" appears in every app that offers offline content. In the desktop app the store asks `fileUrl` without a key while it is on, and requests a stream address only if there is no file or it cannot be read. Texts that say "computer" get their variants for phones (`handheld`).
 - **Until pull request 3** `offlineFiles` is null outside the proof build, so that nothing is offered by half. The app then offers offline content only to a server with the feature `offline-player` in `/health`.
+
+**The bridge,** as `platform.ts` and the two plugins have it (fixed before pull request 3, so that both sides can be built at the same time):
+
+| Plugin | Addition |
+|---|---|
+| `Player` | `start({server, account, ticket?})`: no ticket is one that is needed |
+| | `startStored({tracks, start})`: replaces the queue and plays from the track ID `start`, or the first; resolves when the native part has taken it. `tracks`: `{trackId, recordingId, title, artist, album, durationMs, imageId \| null}` |
+| | `insertStored({mode: 'next' \| 'append', tracks})`, `playStored({id})`, `removeStored({id})`: by entry ID; an entry that does not exist is ignored |
+| | `storedQueue()` → `{revision, currentId \| null, entries: [{id, trackId, recordingId, title, artist, album, durationMs, imageId \| null, stored}]}` |
+| | in the snapshot: `alone`, `needsTicket`, `unsentPlays`, `queueRevision` (raised whenever `storedQueue()` would answer something else but the current entry). Entries that are not stored are named by `storedQueue()` only, or every snapshot would carry a long list |
+| | The four functions that change something reject with `connected` if the player is not alone: the interface then uses the server |
+| `Offline` | `setPreferStored({account, prefer})`, `askNotifications()` → `{granted}` (asks at most once, resolves at once where nothing is to be asked), `stopped` in the state of the order |
+
+IDs of entries made on the device are strings that no server gives (`local-…`); after the return `queueRevision` changes and the server's IDs are there.
 
 ### 6. Security
 

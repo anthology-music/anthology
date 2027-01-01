@@ -3,12 +3,17 @@
  * playback happens in the app's media service and follows the queue by itself. This is the
  * bridge to it; the interface's side of it is features/playback/remoteControl.ts.
  */
-import type { AppPlayer, PlayerSnapshot } from './platform';
+import type { AppPlayer, PlayerSnapshot, StoredQueue, StoredTrack } from './platform';
 
 /** The native plugin `Player` as it crosses the bridge of Capacitor. */
 export interface PlayerPlugin {
   formats(): Promise<{ formats: string[] }>;
-  start(options: { server: string; account: string; ticket: string }): Promise<void>;
+  start(options: { server: string; account: string; ticket?: string }): Promise<void>;
+  startStored(options: { tracks: StoredTrack[]; start?: string }): Promise<void>;
+  insertStored(options: { mode: 'next' | 'append'; tracks: StoredTrack[] }): Promise<void>;
+  playStored(options: { id: string }): Promise<void>;
+  removeStored(options: { id: string }): Promise<void>;
+  storedQueue(): Promise<StoredQueue>;
   hold(): Promise<void>;
   release(): Promise<void>;
   sync(options: { play: boolean }): Promise<void>;
@@ -29,7 +34,14 @@ export function androidPlayer(plugin: PlayerPlugin, formats: string[]): AppPlaye
   };
   return {
     formats,
-    start: (server, account, ticket) => done(plugin.start({ server, account, ticket })),
+    start: (server, account, ticket) =>
+      done(plugin.start({ server, account, ...(ticket === undefined ? {} : { ticket }) })),
+    startStored: (tracks, start) =>
+      done(plugin.startStored({ tracks, ...(start === undefined ? {} : { start }) })),
+    insertStored: (mode, tracks) => done(plugin.insertStored({ mode, tracks })),
+    playStored: (id) => done(plugin.playStored({ id })),
+    removeStored: (id) => done(plugin.removeStored({ id })),
+    storedQueue: () => plugin.storedQueue(),
     hold: () => done(plugin.hold()),
     release: () => done(plugin.release()),
     sync: (play) => done(plugin.sync({ play })),

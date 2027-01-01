@@ -14,6 +14,8 @@ internal class Answer(
     val framing: String = "whole",
     /** Runs between the head and the body. */
     val between: () -> Unit = {},
+    /** Runs after the body, before the connection is closed. */
+    val after: () -> Unit = {},
 ) {
     constructor(status: Int, body: String, headers: Map<String, String> = emptyMap(), framing: String = "whole") :
         this(status, body.encodeToByteArray(), headers, framing)
@@ -71,6 +73,7 @@ internal class Server(private val answer: (Request) -> Answer) : AutoCloseable {
             out.write(found.body)
         }
         out.flush()
+        found.after()
     }
 
     override fun close() = socket.close()

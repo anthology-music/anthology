@@ -1,4 +1,5 @@
 import { flushPromises } from '@vue/test-utils';
+import { Screen } from 'quasar';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '@/App.vue';
@@ -54,9 +55,11 @@ describe('MainLayout on a narrow window', () => {
   beforeEach(() => {
     window.innerWidth = 390;
   });
-  afterEach(() => {
+  afterEach(async () => {
     window.innerWidth = wide;
     window.dispatchEvent(new Event('resize'));
+    // Quasar follows with a timer, which must not fire after jsdom is gone.
+    await vi.waitFor(() => expect(Screen.width).toBeGreaterThanOrEqual(wide));
     document.body.innerHTML = '';
   });
 

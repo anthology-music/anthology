@@ -62,9 +62,38 @@ describe('its own files while connected', () => {
 
   // @scenario playback > Playback on this device > Stored in a lower quality
   it('streams from the server if the stored file is not the one it would receive', async () => {
-    const world = await playing({ keys: { a: 'a-flac-original' } });
+    const world = await playing({ keys: { a: 'a-flac-original' }, prefer: false });
 
     expect(world.audio.src).toBe(streamed('a'));
+  });
+
+  // @scenario playback > Playback on this device > Stored music preferred
+  it('plays the stored copy of another quality without asking for an address', async () => {
+    // The server would deliver another file than the one that is stored.
+    const world = await playing({ keys: { a: 'a-flac-original' } });
+
+    expect(world.audio.src).toBe(own('a'));
+    expect(world.sent('/api/v1/playback/urls')).toEqual([]);
+    expect(world.net.requests.filter((request) => request.includes('/media/'))).toEqual([]);
+  });
+
+  it('asks for no address of a stored track that comes next', async () => {
+    const world = await playing({ there: ['b', 'c'] });
+
+    // "a" is streamed, "b" is stored.
+    expect(world.audio.src).toBe(streamed('a'));
+    expect(world.sent('/api/v1/playback/urls')).toEqual([{ entry_ids: ['1'] }]);
+  });
+
+  it('streams a track whose stored file cannot be read', async () => {
+    const world = await playing();
+    expect(world.audio.src).toBe(own('a'));
+
+    world.audio.emit('error');
+
+    await vi.waitFor(() => expect(world.audio.src).toBe(streamed('a')));
+    expect(world.player.problems.size).toBe(0);
+    expect(world.audio.paused).toBe(false);
   });
 
   it('keeps the address of the file service for no longer than one track', async () => {
@@ -81,7 +110,7 @@ describe('its own files while connected', () => {
 describe('losing the connection while playing', () => {
   // @scenario offline > Playing without a connection > Connection lost while playing
   it('plays on, from the stored file once the stream runs dry, and on with the queue', async () => {
-    const world = await playing({ keys: { a: 'a-other', b: 'b-other' } });
+    const world = await playing({ keys: { a: 'a-other', b: 'b-other' }, prefer: false });
     heard(world.audio, 60);
 
     await lose(world);
@@ -102,7 +131,7 @@ describe('losing the connection while playing', () => {
   });
 
   it('switches at once if the stream has already failed', async () => {
-    const world = await playing({ keys: { a: 'a-other' } });
+    const world = await playing({ keys: { a: 'a-other' }, prefer: false });
     heard(world.audio, 30);
     fakeTimers();
     world.net.down.add(SERVER);

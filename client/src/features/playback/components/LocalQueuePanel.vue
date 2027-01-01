@@ -2,11 +2,7 @@
   <section class="queue-panel" :aria-label="t('playback.queue')" data-testid="queue-panel">
     <p v-if="!rows.length" class="text-muted">{{ t('playback.emptyQueue') }}</p>
     <div v-else class="queue-panel__list">
-      <VirtualList
-        :subscription="list"
-        :label="t('playback.queue')"
-        :initial-position="player.local?.current ?? 0"
-      >
+      <VirtualList :subscription="list" :label="t('playback.queue')" :initial-position="current">
         <template #default="{ row }">
           <div
             class="queue-panel__row"
@@ -50,17 +46,20 @@ import { useI18n } from 'vue-i18n';
 import VirtualList from '@/components/VirtualList.vue';
 import { localList } from '@/sync/localList';
 
-import type { LocalEntry } from '../localQueue';
-import { usePlayerStore } from '../store';
+import { type OwnEntry, usePlayerStore } from '../store';
 
 /** The entries of the queue the app keeps itself (spec: offline). */
 const { t } = useI18n();
 const player = usePlayerStore();
-const rows = computed(() => player.local?.entries ?? []);
+const rows = computed(() => player.ownEntries);
+const current = computed(() => {
+  const at = rows.value.findIndex((found) => found.id === player.loaded);
+  return Math.max(at, 0);
+});
 /** Which tracks have no file, found out when the list is opened and when it changes. */
 const missing = ref(new Set<string>());
 const list = localList();
-const entry = (row: Record<string, unknown>) => row as unknown as LocalEntry;
+const entry = (row: Record<string, unknown>) => row as unknown as OwnEntry;
 const problem = (id: string) =>
   player.problems.get(id) ?? (missing.value.has(id) ? 'notStored' : undefined);
 
@@ -68,9 +67,13 @@ watch(
   rows,
   async (entries) => {
     list.set(entries.map((found) => ({ ...found, key: [] })));
-    const stored = await player.storedTracks();
+    // The app's own player says it with each entry.
+    const known = entries.every((found) => found.stored !== undefined);
+    const stored = known ? null : await player.storedTracks();
     missing.value = new Set(
-      entries.filter((found) => !stored.has(found.track.id)).map((found) => found.id),
+      entries
+        .filter((found) => (stored ? !stored.has(found.track.id) : !found.stored))
+        .map((found) => found.id),
     );
   },
   { immediate: true },

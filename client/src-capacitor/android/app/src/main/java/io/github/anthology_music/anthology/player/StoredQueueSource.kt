@@ -22,14 +22,24 @@ class StoredQueueSource(
 
     private lateinit var player: SourceListener
     private var owner: Owner? = null
-    private var store: OfflineStore? = null
+
+    /** Asked for each time: the folder of the files can be another one, once all were deleted. */
+    private val store: OfflineStore? get() = owner?.let(stores)
     private var state = Kept()
     private var copy: QueueCopy? = null
 
     override var alone = false
-        private set
+        private set(value) {
+            if (field == value) return
+            field = value
+            player.changed()
+        }
     override var ticketNeeded = false
-        private set
+        private set(value) {
+            if (field == value) return
+            field = value
+            player.changed()
+        }
     private var revoked = false
 
     /** Raised when what is on its way from the server belongs to something else. */
@@ -40,10 +50,25 @@ class StoredQueueSource(
     private var named = emptyMap<String, String>()
 
     private var reading = false
+
+    /** The server has made new entries of the device's queue, which is not read anew yet. */
+    private var renewing = false
+
+    /** Waiting for that read. */
+    private val readers = mutableListOf<() -> Unit>()
     private var readAgain: (() -> Unit)? = null
     private var lastReadAt: Long? = null
 
     private var returning = false
+
+    /** Counts the changes the user made to the queue of the device. */
+    private var edits = 0
+
+    private var rows = emptyList<QueueRow>()
+    private var revision = 0L
+
+    /** What [rows] were made of. */
+    private var seen: List<Any?> = emptyList()
 
     /** A return was refused for good: its plays go one by one. */
     private var single = false
@@ -63,7 +88,7 @@ class StoredQueueSource(
     }
 
     private fun hasFiles(store: OfflineStore) = store.keys().values.any { keys ->
-        listOfNotNull(keys.wanted, keys.stored).any { store.file(it) != null }
+        listOfNotNull(keys.wanted, keys.stored).any(store::has)
     }
 
     // --- who and with what access -----------------------------------------------------------
@@ -74,18 +99,20 @@ class StoredQueueSource(
         epoch++
         stopProbe()
         answerWaiting(false)
-        store = owner?.let(stores)
         state = Kept.read(store?.read(STATE))
         copy = QueueCopy.read(store?.read(QUEUE))
         ghost = null
         named = emptyMap()
         reading = false
+        renewing = false
+        answerReaders()
         readAgain?.invoke()
         readAgain = null
         lastReadAt = null
         returning = false
         single = false
         revoked = false
+        edits++
         ticketNeeded = false
         alone = false
         // What happened without the server before the process ended is handed back first.
@@ -232,7 +259,7 @@ class StoredQueueSource(
     private fun present(trackId: String): String? {
         val store = store ?: return null
         val keys = store.keys()[trackId] ?: return null
-        return listOfNotNull(keys.wanted, keys.stored).firstOrNull { store.file(it) != null }
+        return listOfNotNull(keys.wanted, keys.stored).firstOrNull(store::has)
     }
 
     private fun present(entry: CopyEntry) = present(entry.trackId)
@@ -484,11 +511,14 @@ class StoredQueueSource(
         if (!playsStored) return
         epoch++
         reading = false
+        renewing = false
+        answerReaders()
         returning = false
         lastReadAt = null
         ghost = null
         state.stale = true
         state.moved = false
+        state.changed = false
         state.over = null
         persist()
     }
@@ -532,10 +562,17 @@ class StoredQueueSource(
         private var generation: String? = null
         private var version = 0L
         private var wrapped = startedAt == null
+        private val editsBefore = edits
 
         fun page(from: String?, after: String?) {
             remote.page(from, after) { reply ->
                 if (asked != epoch) return@page
+                // The user has changed the queue meanwhile: the copy is the queue now.
+                if (editsBefore != edits) {
+                    reading = false
+                    answerReaders()
+                    return@page
+                }
                 when (reply) {
                     is PageReply.Got -> got(reply.page)
 
@@ -544,10 +581,15 @@ class StoredQueueSource(
                         if (from != null) {
                             reading = true
                             Reading(null, asked).page(null, null)
+                        } else {
+                            answerReaders()
                         }
                     }
 
-                    PageReply.NoAnswer -> reading = false
+                    PageReply.NoAnswer -> {
+                        reading = false
+                        answerReaders()
+                    }
                 }
             }
         }
@@ -581,7 +623,8 @@ class StoredQueueSource(
             val read = head + tail
             val more = !done && known != null && known.generation == generation && known.version == version &&
                 known.entries.mapTo(HashSet()) { it.id }.containsAll(read.map { it.id })
-            if (!more) copy = QueueCopy(generation!!, version, read, done, toEnd)
+            // After a return the whole queue with the old IDs is better than a part with new ones.
+            if (!more && (done || !renewing)) copy = QueueCopy(generation!!, version, read, done, toEnd)
             if (state.stale) {
                 state.stale = false
                 persist()
@@ -589,7 +632,10 @@ class StoredQueueSource(
             when {
                 done -> {
                     reading = false
+                    renewing = false
                     persistCopy()
+                    player.changed()
+                    answerReaders()
                 }
 
                 else -> {
@@ -622,8 +668,7 @@ class StoredQueueSource(
         cancelProbe = null
     }
 
-    /** The system has no network. */
-    fun networkLost() {
+    override fun networkLost() {
         if (playsStored) goAlone()
     }
 
@@ -647,6 +692,7 @@ class StoredQueueSource(
 
     private fun revoke() {
         revoked = true
+        edits++
         stopProbe()
     }
 
@@ -657,7 +703,7 @@ class StoredQueueSource(
     }
 
     /** What there is to hand back, as it is now. */
-    private data class Mark(val current: String?, val playId: String?)
+    private data class Mark(val current: String?, val playId: String?, val edits: Int)
 
     private fun sendReturn() {
         val store = store ?: return
@@ -683,7 +729,7 @@ class StoredQueueSource(
             }
             return
         }
-        val mark = Mark(state.current, state.playId)
+        val mark = Mark(state.current, state.playId, edits)
         // A deleted track that still plays has no place in the server's queue.
         val tells = state.moved && !state.stale && ghost == null
         val queue = if (tells && state.changed) queueBack() else null
@@ -717,7 +763,7 @@ class StoredQueueSource(
     private fun returned(answer: Answer, mark: Mark, at: At?, queue: QueueBack?) {
         val store = store ?: return
         // The core has moved on, or more was played: the return is sent again.
-        if (mark != Mark(state.current, state.playId) || store.plays().isNotEmpty()) return sendReturn()
+        if (mark != Mark(state.current, state.playId, edits) || store.plays().isNotEmpty()) return sendReturn()
         if (answer.entryGone && at != null) {
             // Its track was deleted: the whole queue is handed over.
             state.changed = true
@@ -726,16 +772,18 @@ class StoredQueueSource(
         }
         returning = false
         single = false
-        alone = false
-        ticketNeeded = false
         stopProbe()
         state.moved = false
         state.changed = false
         persist()
+        // Before it is no longer alone: who sees that finds the new IDs.
         if (queue != null && !answer.zone) takenOver(answer)
+        alone = false
+        ticketNeeded = false
         learned(answer)
         answerWaiting(true)
         player.askAgain()
+        player.changed()
     }
 
     private fun returnFailed(reply: Reply) {
@@ -799,9 +847,139 @@ class StoredQueueSource(
             kept.toEnd,
         )
         renames[state.current]?.let { state.current = it }
+        edits++
+        reading = false
+        renewing = true
         persist()
         persistCopy()
         renames.forEach { (from, to) -> player.rename(from, to) }
+    }
+
+    // --- the queue of the device ---------------------------------------------------------------
+
+    override val unsentPlays: Int get() = store?.plays()?.size ?: 0
+
+    override val queueRevision: Long
+        get() {
+            // Made anew only when something it is made of is another.
+            val now = listOf(store, copy, store?.changes, state.stale)
+            if (now.size != seen.size || now.indices.any { now[it] !== seen[it] && now[it] != seen[it] }) {
+                seen = now
+                val found = copy.takeUnless { state.stale }?.entries.orEmpty().map { QueueRow(it, stored(it)) }
+                if (found != rows) {
+                    rows = found
+                    revision++
+                }
+            }
+            return revision
+        }
+
+    override fun settledQueue(done: (StoredQueue) -> Unit) {
+        if (alone || !renewing) return done(storedQueue())
+        var answered = false
+        val answer = {
+            if (!answered) {
+                answered = true
+                done(storedQueue())
+            }
+        }
+        readers.add(answer)
+        // Not longer than an interface may wait.
+        scheduler.after(SETTLE_MS) { answer() }
+        read(state.current, soon = true)
+    }
+
+    private fun answerReaders() {
+        val waiting = readers.toList()
+        readers.clear()
+        waiting.forEach { it() }
+    }
+
+    override fun storedQueue(): StoredQueue {
+        val revision = queueRevision
+        return StoredQueue(revision, state.current?.takeIf { id -> rows.any { it.entry.id == id } }, rows)
+    }
+
+    private fun stored(entry: CopyEntry): Boolean {
+        val store = store ?: return false
+        val keys = store.keys()[entry.trackId] ?: return false
+        return listOfNotNull(keys.wanted, keys.stored).any(store::has)
+    }
+
+    override fun edit(edit: QueueEdit, done: (Effect?) -> Unit) {
+        if (store == null || revoked) return done(null)
+        if (alone) return done(apply(edit))
+        // Nothing may have been asked since the connection was lost: ask now.
+        val sent = epoch
+        remote.progress(Progress(null, 0, 0, false, emptySet())) { reply ->
+            when {
+                sent != epoch -> done(null)
+
+                alone || reply == Reply.NoAnswer || reply == Reply.InvalidTicket -> {
+                    if (reply == Reply.InvalidTicket) ticketNeeded = true
+                    goAlone()
+                    done(apply(edit))
+                }
+
+                else -> {
+                    if (reply == Reply.Refused) revoke()
+                    done(null)
+                }
+            }
+        }
+    }
+
+    private fun apply(edit: QueueEdit): Effect {
+        val base = copy.takeUnless { state.stale }
+        val entries = base?.entries.orEmpty()
+        val index = entries.indexOfFirst { it.id == state.current }.takeIf { it >= 0 }
+        val queue = Rows(entries, index, state.positionMs)
+        val id = { "local-" + newId() }
+        val next = when (edit) {
+            is QueueEdit.Start -> OfflineQueue.replaced(edit.tracks, edit.start, id)
+
+            is QueueEdit.Insert -> {
+                if (edit.tracks.isEmpty()) return Effect.NOTHING
+                OfflineQueue.inserted(queue, edit.next, edit.tracks, id)
+            }
+
+            is QueueEdit.Play -> {
+                val found = entries.indexOfFirst { it.id == edit.id }
+                if (found < 0) return Effect.NOTHING
+                Rows(entries, found, 0)
+            }
+
+            is QueueEdit.Remove -> {
+                if (entries.none { it.id == edit.id }) return Effect.NOTHING
+                OfflineQueue.removed(queue, edit.id)
+            }
+        }
+        val current = next.current?.let { next.entries[it] }
+        val chosen = edit is QueueEdit.Start || edit is QueueEdit.Play
+        val another = chosen || current?.id != state.current
+        edits++
+        ghost = null
+        reading = false
+        copy = QueueCopy(base?.generation ?: LOCAL, base?.version ?: OUTDATED, next.entries, true, true)
+        state.stale = false
+        state.moved = true
+        // A choice among the entries hands over the place only.
+        if (edit !is QueueEdit.Play) state.changed = true
+        if (another) {
+            state.current = current?.id
+            state.trackId = current?.trackId
+            state.playId = current?.let { newId() }
+            state.positionMs = 0
+            state.over = null
+        }
+        persist()
+        persistCopy()
+        return when {
+            current == null -> Effect.EMPTY
+            chosen -> Effect.PLAY
+            another -> Effect.RELOAD
+            else -> Effect.FOLLOW
+        }
     }
 
     private fun later(task: () -> Unit) {
@@ -810,6 +988,7 @@ class StoredQueueSource(
 
     companion object {
         const val PROBE_MS = 15_000L
+        const val SETTLE_MS = 10_000L
         const val READ_EVERY_MS = 10_000L
         const val BATCH = 500
 
@@ -818,6 +997,9 @@ class StoredQueueSource(
 
         /** A version that no queue of the server has. */
         private const val OUTDATED = -1L
+
+        /** The generation of a queue that was made on the device. */
+        private const val LOCAL = "local"
         private const val COUNTED_KEPT = 50
         private const val STATE = "state"
         private const val QUEUE = "queue"

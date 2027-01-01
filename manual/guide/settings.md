@@ -10,7 +10,7 @@
 |---|---|
 | Language | the language of the interface on this device (English or German) |
 | Playback on this device | the bitrate for listening |
-| Offline content | in the [desktop app](./offline): quality, limit and used space of the offline copies |
+| Offline content | in the [desktop and Android app](./offline): quality, limit, **Prefer stored music**, on Android **Only over Wi-Fi**, and the space the offline copies use |
 | My devices | your signed-in devices; sign out the ones you no longer use |
 | Speakers | the Raumfeld systems and whether they are reachable |
 | Apps | in the browser: the app for your [computer](./desktop-app#from-your-server) or [Android device](./android-app#get), connecting it ([computer](./desktop-app#connect-link), [Android](./android-app#connect-link)) and the operator's certificate if there is one; in the app: whether it can be updated ([computer](./desktop-app#update), [Android](./android-app#update)) |

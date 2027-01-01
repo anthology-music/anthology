@@ -114,6 +114,7 @@ export async function desktopPlatform(): Promise<Platform> {
     appLink,
     appUpdate: appUpdate(device.platform === 'macOS'),
     offlineFiles,
+    meteredConnections: false,
     player: null,
     back: null,
     volumeControl: true,

@@ -5,11 +5,23 @@
  */
 import type { ServerCheck, StoredServer } from '@/platform/platform';
 
+import type { OfflinePlugin } from '@/platform/androidOffline';
+import type { OfflineOrder, OfflineOrderState } from '@/platform/platform';
+
+import { fakeFiles } from './fakeOffline';
 import { FakePlayer } from './fakePlayer';
 
 export function fakeAndroid(initial: { server?: StoredServer | null; token?: string } = {}) {
   const player = new FakePlayer();
+  const files = fakeFiles();
   const android = {
+    /** The native store of offline content, and what the interface told it. */
+    files,
+    orders: [] as OfflineOrder[],
+    order: null as OfflineOrderState | null,
+    preferred: [] as [string, boolean][],
+    /** How often the system was asked to allow notifications. */
+    notifications: 0,
     server: initial.server ?? null,
     token: initial.token ?? null,
     /** The Keystore stores what it is given. */
@@ -26,7 +38,41 @@ export function fakeAndroid(initial: { server?: StoredServer | null; token?: str
     plugins: {} as Record<string, object>,
   };
   const listening = () => Promise.resolve({ remove: () => Promise.resolve() });
+  const address = 'https://localhost/_offline/';
+  const offline: Omit<OfflinePlugin, 'addListener'> = {
+    address: () => Promise.resolve({ address }),
+    list: () => files.list(),
+    remove: ({ playing }) => files.remove(playing),
+    freeSpace: async () => ({ bytes: await files.freeSpace() }),
+    clear: () => files.clear(),
+    accountList: async ({ account }) => {
+      const list = await files.accountList(account);
+      return list ? { list: JSON.stringify(list) } : {};
+    },
+    setAccountList: ({ account, list }) => files.setAccountList(account, JSON.parse(list) as never),
+    removeOtherLists: ({ account }) => files.removeOtherLists(account),
+    outbox: async ({ account }) => {
+      const outbox = await files.outbox(account);
+      return outbox ? { outbox: JSON.stringify(outbox) } : {};
+    },
+    setOutbox: ({ account, outbox }) =>
+      files.setOutbox(account, outbox === undefined ? null : JSON.parse(outbox)),
+    order: ({ order }) => {
+      android.orders.push(order);
+      return Promise.resolve();
+    },
+    orderState: () => Promise.resolve(android.order ? { state: android.order } : {}),
+    setPreferStored: ({ account, prefer }) => {
+      android.preferred.push([account, prefer]);
+      return Promise.resolve();
+    },
+    askNotifications: () => {
+      android.notifications += 1;
+      return Promise.resolve({ granted: true });
+    },
+  };
   android.plugins = {
+    Offline: { ...offline, addListener: listening },
     // Nothing presses Back and no link arrives.
     Back: { addListener: listening, leave: () => Promise.resolve() },
     Link: { addListener: listening, take: () => Promise.resolve({}) },
@@ -92,8 +138,13 @@ export function fakeAndroid(initial: { server?: StoredServer | null; token?: str
     },
     Player: {
       formats: () => Promise.resolve({ formats: ['flac'] }),
-      start: (o: { server: string; account: string; ticket: string }) =>
+      start: (o: { server: string; account: string; ticket?: string }) =>
         player.start(o.server, o.account, o.ticket),
+      startStored: (o: { tracks: never; start?: string }) => player.startStored(o.tracks, o.start),
+      insertStored: (o: { mode: 'next'; tracks: never }) => player.insertStored(o.mode, o.tracks),
+      playStored: ({ id }: { id: string }) => player.playStored(id),
+      removeStored: ({ id }: { id: string }) => player.removeStored(id),
+      storedQueue: () => player.storedQueue(),
       hold: () => player.hold(),
       release: () => player.release(),
       sync: (o: { play: boolean }) => player.sync(o.play),

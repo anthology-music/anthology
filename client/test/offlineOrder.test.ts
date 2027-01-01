@@ -9,6 +9,7 @@ import { flushPromises } from '@vue/test-utils';
 import Dexie from 'dexie';
 import createClient from 'openapi-fetch';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { watch } from 'vue';
 
 import type { Api } from '@/api/client';
 import { useOffline } from '@/features/offline/controller';
@@ -53,6 +54,7 @@ const state = (extra: Partial<OfflineOrderState> = {}): OfflineOrderState => ({
   expected: 100,
   active: false,
   waiting: false,
+  stopped: false,
   failed: [],
   ended: 'done',
   ...extra,
@@ -309,6 +311,26 @@ describe('the app and the order', () => {
 
     expect(orders.map((o) => o.resume)).toEqual([false, false, true, false]);
   });
+
+  it('keeps a "Sync now" that is pressed while a run is on its way', async () => {
+    const { orders } = await app();
+    const state = useOfflineState();
+    let pressed: Promise<void> | null = null;
+    const end = watch(
+      () => state.syncing,
+      (syncing) => {
+        if (syncing) pressed ??= useOffline().syncNow(true);
+      },
+      { flush: 'sync' },
+    );
+
+    await useOffline().syncNow();
+    await pressed;
+    end();
+
+    expect(pressed).not.toBeNull();
+    expect(orders.map((o) => o.resume)).toEqual([false, false, true]);
+  });
 });
 
 describe('the bridge to the Android app', () => {
@@ -333,6 +355,8 @@ describe('the bridge to the Android app', () => {
       setOutbox: record('setOutbox', undefined),
       order: record('order', undefined),
       orderState: record('orderState', {}),
+      setPreferStored: record('setPreferStored', undefined),
+      askNotifications: record('askNotifications', { granted: true }),
       addListener: (_name, listener) => {
         listener({});
         listener({ state: state() });

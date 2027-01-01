@@ -34,8 +34,7 @@ Collected decisions to revisit or features deferred on purpose; each needs its o
 | Looking for newer profile versions on a schedule, and browsing a directory of profiles (`anthology-publishers`) | change `publisher-profiles` | today only an admin asks; a schedule would contact third parties unattended |
 | Offline video | change `offline-sync` | per-device resolution limit applies |
 | Offline: editing playlists, and the filter syntax of the search, without a connection | change `offline-sync` | playlist edits merge through their order keys |
-| Offline: rules for Wi-Fi and metered connections | change `offline-sync` | come with offline content on Android (`android-offline`); the setting for Wi-Fi only exists |
-| Offline content in the Android app (`android-offline`) | change `android-app` | stored tracks stand in the same queue as streamed ones; the player takes its next entry from an exchangeable source |
+| Offline: rules for Wi-Fi and metered connections | change `offline-sync` | came with offline content on Android (`android-offline`): "Only over Wi-Fi"; a switch for streaming over mobile data does not exist |
 | Publishing the Android app on Google Play | change `android-app` | decided: later; first the user's server and GitHub. Google Play restricts the permission to install apps, so a build for it has to leave the update from the server out |
 | Android Auto | change `android-app` | none specified |
 | Connecting the app by scanning a QR code | change `android-app` | today "Connect app" works in the browser of the same phone, else the address is typed |

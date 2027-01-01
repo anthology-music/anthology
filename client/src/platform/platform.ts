@@ -205,6 +205,8 @@ export interface OfflineOrderState {
   waiting: boolean;
   /** By file key or image ID. */
   failed: { key: string; reason: string }[];
+  /** "Stop" in the notification has ended the downloads, until the app starts anew. */
+  stopped: boolean;
   /** `refused`: the server does not take the ticket any more. */
   ended: 'done' | 'disk_full' | 'write_failed' | 'refused' | null;
 }
@@ -256,6 +258,12 @@ export interface OfflineFiles {
   readonly orderState?: () => Promise<OfflineOrderState | null>;
   /** With `order`: call `changed` when the state changes while the app is visible. */
   readonly onOrder?: (changed: (state: OfflineOrderState) => void) => Promise<() => void>;
+  /** Only where the native player chooses between the stored file and the stream by itself:
+   * the setting "Prefer stored music", which has to hold without the interface. */
+  readonly setPreferStored?: (account: string, prefer: boolean) => Promise<void>;
+  /** Only where downloads show a notification that the system has to allow: asks at most once
+   * and resolves at once where there is nothing to ask. */
+  readonly askNotifications?: () => Promise<{ granted: boolean }>;
 }
 
 /** A signed address below the server's, valid for `expires_in` seconds from its answer. */
@@ -291,6 +299,38 @@ export interface PlayerSnapshot {
   missing: string[];
   /** It has an access to the server that was not refused. */
   ticket: boolean;
+  /** It plays without the server: from the stored content and its own copy of the queue. */
+  alone: boolean;
+  /** Only the interface can bring it a new access. */
+  needsTicket: boolean;
+  /** Plays it has counted without a connection that have not reached the server. */
+  unsentPlays: number;
+  /** Raised whenever `storedQueue()` would answer something else but the current entry. */
+  queueRevision: number;
+}
+
+/** A stored track as the player takes it into its own queue. */
+export interface StoredTrack {
+  trackId: string;
+  recordingId: string;
+  title: string;
+  artist: string;
+  album: string;
+  durationMs: number;
+  imageId: string | null;
+}
+
+export interface StoredEntry extends StoredTrack {
+  id: string;
+  /** False: its track has no file here, so it is passed over without a connection. */
+  stored: boolean;
+}
+
+/** The player's own copy of the queue. */
+export interface StoredQueue {
+  revision: number;
+  currentId: string | null;
+  entries: StoredEntry[];
 }
 
 /**
@@ -302,8 +342,8 @@ export interface AppPlayer {
   /** The formats the device decodes, by the server's names. */
   readonly formats: string[];
   /** Who it plays for: another server or account ends what plays, the same ones only replace
-   * the ticket. */
-  start(server: string, account: string, ticket: string): Promise<void>;
+   * the ticket. Without a ticket (no connection) it needs one later. */
+  start(server: string, account: string, ticket?: string): Promise<void>;
   /** Before the interface changes what is current: resolves when nothing is unanswered, and
    * the player then sends nothing until `sync` or `release` (ten seconds at most). Rejects
    * without an answer of the server. */
@@ -318,6 +358,18 @@ export interface AppPlayer {
   previous(): Promise<void>;
   /** End playback, notification, addresses and ticket. */
   clear(): Promise<void>;
+  /**
+   * The four functions that change the player's own queue are for the time without a
+   * connection: they reject with `{ code: 'connected' }` if the player is not alone, and the
+   * interface then changes the queue at the server. `startStored` replaces the queue and plays
+   * from the track `start`, or the first.
+   */
+  startStored(tracks: StoredTrack[], start?: string): Promise<void>;
+  insertStored(mode: 'next' | 'append', tracks: StoredTrack[]): Promise<void>;
+  /** By entry ID; an entry that does not exist is ignored. */
+  playStored(id: string): Promise<void>;
+  removeStored(id: string): Promise<void>;
+  storedQueue(): Promise<StoredQueue>;
   snapshot(): Promise<PlayerSnapshot>;
   /** Call `changed` whenever the snapshot changes; the position only while the app is
    * visible. */
@@ -337,6 +389,8 @@ export interface Platform {
   readonly player: AppPlayer | null;
   /** Null: the system has no Back, or handles it itself. */
   readonly back: AppBack | null;
+  /** The system tells metered connections apart, and downloads can be kept off them. */
+  readonly meteredConnections: boolean;
   /** False where only the system sets the volume: the interface shows no volume control. */
   readonly volumeControl: boolean;
   /** A phone or tablet, not a computer: texts name it so. */
@@ -381,6 +435,7 @@ export const webPlatform: Platform = {
   offlineFiles: null,
   player: null,
   back: null,
+  meteredConnections: false,
   volumeControl: true,
   handheld: false,
   appLicenses: null,

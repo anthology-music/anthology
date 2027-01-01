@@ -7,6 +7,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * What the store keeps for one account: its list (`<account>.list.json`), the outbox of the
@@ -36,6 +37,12 @@ class AccountStore internal constructor(private val folder: OfflineFolder, priva
     override fun keys(): Map<String, FileKeys> = tracks
 
     override fun file(name: String): String? = folder.address(name)
+
+    override fun has(name: String): Boolean = folder.file(name) != null
+
+    private val listChanges = AtomicLong()
+
+    override val changes: Long get() = folder.changes + listChanges.get()
 
     override fun discard(name: String) {
         folder.drop(name)
@@ -106,16 +113,19 @@ class AccountStore internal constructor(private val folder: OfflineFolder, priva
 
     internal fun forgetList() {
         tracks = emptyMap()
+        listChanges.incrementAndGet()
     }
 
     internal fun close() {
         tracks = emptyMap()
+        listChanges.incrementAndGet()
         synchronized(own) { made = emptyList() }
     }
 
     private fun write(list: OfflineList) {
         folder.replace(path(LIST), list.write())
         tracks = list.tracks
+        listChanges.incrementAndGet()
     }
 
     private fun writePlays() {

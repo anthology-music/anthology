@@ -1,5 +1,11 @@
 /** The app's own player (`AppPlayer`) as the interface sees it, driven by the test. */
-import type { AppPlayer, PlayerSnapshot } from '@/platform/platform';
+import type {
+  AppPlayer,
+  PlayerSnapshot,
+  StoredEntry,
+  StoredQueue,
+  StoredTrack,
+} from '@/platform/platform';
 
 export const nothing = (): PlayerSnapshot => ({
   server: null,
@@ -12,6 +18,22 @@ export const nothing = (): PlayerSnapshot => ({
   seekable: true,
   missing: [],
   ticket: false,
+  alone: false,
+  needsTicket: false,
+  unsentPlays: 0,
+  queueRevision: 0,
+});
+
+export const held = (id: string, stored = true): StoredEntry => ({
+  id,
+  trackId: `track-${id}`,
+  recordingId: `recording-${id}`,
+  title: `Stored ${id}`,
+  artist: 'Nordlicht',
+  album: 'Polarnacht',
+  durationMs: 240_000,
+  imageId: null,
+  stored,
 });
 
 export const entry = (id: string): NonNullable<PlayerSnapshot['entry']> => ({
@@ -39,7 +61,11 @@ export class FakePlayer implements AppPlayer {
   readonly formats = ['aac', 'flac'];
   /** What the interface said, in its order. */
   readonly log: string[] = [];
-  readonly starts: [string, string, string][] = [];
+  readonly starts: [string, string, string | undefined][] = [];
+  /** The player's own copy of the queue. */
+  copy: StoredQueue = { revision: 0, currentId: null, entries: [] };
+  /** What the player was given to play from the stored content. */
+  readonly given: { tracks: StoredTrack[]; start?: string | undefined; mode?: string }[] = [];
   state: PlayerSnapshot = nothing();
   /** `hold` gets no answer of the server. */
   unanswered = false;
@@ -56,10 +82,16 @@ export class FakePlayer implements AppPlayer {
     return Promise.resolve();
   }
 
-  start(server: string, account: string, ticket: string): Promise<void> {
+  start(server: string, account: string, ticket?: string): Promise<void> {
     this.starts.push([server, account, ticket]);
     const same = this.state.server === server && this.state.account === account;
-    this.change({ ...(same ? {} : nothing()), server, account, ticket: true });
+    this.change({
+      ...(same ? {} : nothing()),
+      server,
+      account,
+      ticket: ticket !== undefined,
+      needsTicket: ticket === undefined,
+    });
     return Promise.resolve();
   }
 
@@ -75,6 +107,27 @@ export class FakePlayer implements AppPlayer {
   seek = (positionMs: number) => this.said(`seek ${positionMs}`);
   next = () => this.said('next');
   previous = () => this.said('previous');
+
+  /** What the four functions of the own queue do: only a player that is alone takes them. */
+  private only(what: string): Promise<void> {
+    this.log.push(what);
+    if (this.state.alone) return Promise.resolve();
+    return Promise.reject(Object.assign(new Error('connected'), { code: 'connected' }));
+  }
+
+  startStored(tracks: StoredTrack[], start?: string): Promise<void> {
+    if (this.state.alone) this.given.push({ tracks, start });
+    return this.only('startStored');
+  }
+
+  insertStored(mode: 'next' | 'append', tracks: StoredTrack[]): Promise<void> {
+    if (this.state.alone) this.given.push({ tracks, mode });
+    return this.only(`insertStored ${mode}`);
+  }
+
+  playStored = (id: string) => this.only(`playStored ${id}`);
+  removeStored = (id: string) => this.only(`removeStored ${id}`);
+  storedQueue = () => Promise.resolve(this.copy);
 
   clear(): Promise<void> {
     this.log.push('clear');

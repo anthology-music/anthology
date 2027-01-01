@@ -841,6 +841,7 @@ const en: typeof de = {
       output_offline: 'This zone cannot be reached right now.',
       output_failed: 'Playback could not be handed over.',
       unreachable: 'The server cannot be reached. Nothing was changed.',
+      unanswered: 'The server did not answer. Please try again.',
     },
     outputs: {
       choose: 'Play on',
@@ -1753,12 +1754,20 @@ const en: typeof de = {
     kind: { release: 'Album', playlist: 'Playlist' },
     status: {
       marked: 'Waiting for download',
+      wifi: 'Waiting for Wi-Fi',
+      wifiAt: 'Waiting for Wi-Fi: {done} of {total} downloaded',
+      stopped: 'Download stopped',
+      stoppedAt: 'Stopped: {done} of {total} downloaded',
       running: 'Downloading: {done} of {total}',
       waiting: 'Waiting: {done} of {total} downloaded',
       complete: 'Available offline',
       missing: '{size} missing: not enough room',
       outdated: 'One copy is not current | {n} copies are not current',
       unavailable: 'One track cannot be delivered | {n} tracks cannot be delivered',
+    },
+    downloads: {
+      wifi: 'The downloads are waiting for Wi-Fi.',
+      stopped: 'The downloads are stopped until you start the app again or choose "Sync now".',
     },
     problem: {
       disk_full: 'Downloads stopped: less than 5 GB of the disk would stay free.',
@@ -1774,6 +1783,8 @@ const en: typeof de = {
       quality: 'Offline quality',
       likeStreaming: 'Like streaming',
       limit: 'Limit in GB',
+      preferStored: 'Prefer stored music',
+      wifiOnly: 'Only over Wi-Fi',
       limitHint: 'Empty: no limit of your own. At least 5 GB of the disk always stay free.',
       save: 'Save',
       saved: 'Saved.',

@@ -97,13 +97,6 @@ android {
         // Versions are updated by Dependabot, not on the day a new one appears.
         disable 'GradleDependency', 'NewerVersionAvailable', 'AndroidGradlePluginVersion'
     }
-    // Code and manifest of the proof build only: the proof of downloads (change android-offline).
-    if (proof) {
-        sourceSets.debug {
-            kotlin.directories.add('src/proof/java')
-            manifest.srcFile('src/proof/AndroidManifest.xml')
-        }
-    }
 }
 
 // What the release contains, by version, for tools/licenses/generate.py (app/gradle.lockfile).
