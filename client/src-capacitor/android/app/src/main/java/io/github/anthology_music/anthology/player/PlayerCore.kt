@@ -173,6 +173,9 @@ class PlayerCore(
     private var syncJob: Job? = null
     private val afterSync = mutableListOf<() -> Unit>()
 
+    /** The interface started something: if the answer names what is loaded already, that plays. */
+    private var starting = false
+
     /** Ends what waits for a first entry: the music never starts by itself much later. */
     private var cancelWaiting: (() -> Unit)? = null
 
@@ -381,6 +384,7 @@ class PlayerCore(
             // Changes since `hold` are about a queue that no longer is.
             drop()
             wanted = true
+            starting = true
         }
         if (current == null) {
             endWaitingActions()
@@ -995,6 +999,9 @@ class PlayerCore(
                 unplayable(held, engine.positionMs)
             }
         }
+        // It may have been loaded paused, before the interface started it.
+        if (starting && wanted && !sounding && held.url != null) engine.resume()
+        starting = false
         follows(answer, request)
         schedule()
     }
@@ -1080,6 +1087,7 @@ class PlayerCore(
         cancelWaiting?.invoke()
         cancelWaiting = null
         current = held
+        starting = false
         held.playId = source.current(held.id)
         prepared = null
         nextId = null
@@ -1298,6 +1306,7 @@ class PlayerCore(
         drop()
         endWaitingActions()
         wanted = false
+        starting = false
         current = null
         prepared = null
         nextId = null
