@@ -19,12 +19,13 @@ import { bridge } from './fakeApp';
 import type { FakeNative } from './fakeNative';
 import { markRow, offlineServer, trackRow } from './fakeOffline';
 import { json, tokens } from './fakeServer';
-import { type FakeSocket, welcome } from './fakeSocket';
+import { welcome } from './fakeSocket';
 import { fakeServices, mountWithApp } from './mount';
 import {
   cleanUp,
   connect,
   HEALTH,
+  live,
   ME,
   SERVER,
   server,
@@ -135,47 +136,6 @@ async function world({
   const shows = (testId: string, text: string) =>
     vi.waitFor(() => expect(find(testId).text()).toContain(text), { timeout: 3_000 });
   return { native, net, app, audio, content, changes, settings, find, inBody, click, shows };
-}
-
-/** The lists the page shows, answered as the server streams them. */
-async function live(socket: FakeSocket) {
-  const answered = new Map<string, { sub: string; seq: number; total: number }>();
-  return {
-    async serve(stream: string, rows: object[]) {
-      const find = () =>
-        socket.sent.find((m) => m.type === 'subscribe' && m.data.stream === stream);
-      await vi.waitFor(() => expect(find()).toBeDefined());
-      const { sub } = find() as unknown as { sub: string };
-      answered.set(stream, { sub, seq: 1, total: rows.length });
-      socket.receive({
-        type: 'snapshot_meta',
-        sub,
-        seq: 1,
-        data: { total: rows.length, counters: {} },
-      });
-      if (rows.length) {
-        socket.receive({ type: 'chunk', sub, data: { chunk: 0, start: 0, rows: rows as never } });
-      }
-      await flushPromises();
-    },
-    async delta(stream: string, op: 'upsert' | 'remove', row: OfflineMarkRow, total: number) {
-      const found = answered.get(stream)!;
-      found.seq += 1;
-      socket.receive({
-        type: 'delta',
-        sub: found.sub,
-        seq: found.seq,
-        data: {
-          op,
-          id: row.id,
-          key: [],
-          total,
-          ...(op === 'upsert' ? { row: row as never } : {}),
-        },
-      });
-      await flushPromises();
-    },
-  };
 }
 
 /** Connected, with the marks the server has. */

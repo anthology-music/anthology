@@ -2,6 +2,9 @@
  * One sync run of the offline content of an account (design of change offline-sync, decision 4):
  * read all marks and their tracks, write the index, download what is missing, and only then
  * remove files. An interrupted run removes nothing.
+ *
+ * Where the native part downloads by itself (`files.order`, the Android app), the run hands over
+ * what is missing and ends at once; what became of it is taken into the index by a later run.
  */
 import type { OfflineMarkRow, Schemas } from '@anthology/api-types';
 
@@ -49,6 +52,13 @@ export interface SyncDeps {
   coverPath(imageId: string): Promise<string | null>;
   /** Files that are being played and must stay. */
   playing(): string[];
+  /** With `files.order` only. Download over connections that are not metered. */
+  unmeteredOnly?: boolean;
+  /** The user asked for this run ("Sync now"). */
+  asked?: boolean;
+  /** Take the result of the order into the index and hand over nothing, or a file that cannot be
+   * delivered would be ordered again without end. */
+  takeOnly?: boolean;
   signal: AbortSignal;
   progress?(state: SyncProgress): void;
 }
@@ -129,8 +139,12 @@ class Run {
     await files.setAccountList(account, this.list(true));
     const queue = this.plan();
     await this.saveMarks();
-    await this.download(queue);
-    await this.downloadCovers();
+    if (files.order) {
+      await this.handOver(queue);
+    } else {
+      await this.download(queue);
+      await this.downloadCovers();
+    }
     this.check();
     await this.finish();
     return { completed: true, problem: this.problem };
@@ -328,6 +342,35 @@ class Run {
       }
     }
     return [...queue.values()];
+  }
+
+  // --- an order for the native part -------------------------------------------------------
+
+  private async handOver(queue: Wanted[]): Promise<void> {
+    const { account, api, files, takeOnly } = this.deps;
+    if (takeOnly) {
+      // Failures and a full disk are shown until the next order.
+      const state = await files.orderState!();
+      if (state?.account !== account) return;
+      for (const { key, reason } of state.failed) {
+        const item = queue.find((wanted) => wanted.key === key);
+        if (item) await this.failed(item, reason);
+      }
+      if (state.ended === 'disk_full' || state.ended === 'write_failed') this.problem = state.ended;
+      return;
+    }
+    const { data } = await this.answer(api.POST('/api/v1/offline/ticket'));
+    if (!data) throw new Interrupted();
+    await files.order!(
+      {
+        account,
+        ticket: data.ticket,
+        unmeteredOnly: this.deps.unmeteredOnly ?? true,
+        files: queue.map(({ key, size, trackIds }) => ({ key, size, trackIds })),
+        covers: this.covers().filter((cover) => !this.disk.has(cover)),
+      },
+      this.deps.asked ?? false,
+    );
   }
 
   // --- downloading ------------------------------------------------------------------------

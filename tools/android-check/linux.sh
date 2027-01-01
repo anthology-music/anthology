@@ -124,12 +124,34 @@ boot() {
   done
 }
 
+# Whether the device reaches this machine, asked with adb's own server.
+connected() {
+  seconds=0
+  until [ "$(timeout 10 adb shell 'nc -z -w 3 10.0.2.2 5037 2>/dev/null && echo yes' | tr -d '\r')" = yes ]; do
+    [ "$seconds" -lt 60 ] || return 1
+    sleep 2
+    seconds=$((seconds + 2))
+  done
+}
+
+# Some emulators never join their Wi-Fi, and joining it anew does not help: start another one.
+boot_connected() {
+  for try in 1 2 3; do
+    boot "$1"
+    if connected; then return 0; fi
+    echo "the emulator has no network (try $try of 3)" >&2
+    adb shell 'dumpsys wifi | grep -m5 -E "^Wi-Fi is|mNetworkInfo|Supplicant state"' >&2 || true
+    stop_emulator
+  done
+  exit 1
+}
+
 proof() {
   (cd /work/server && UV_PROJECT_ENVIRONMENT="$cache/server-venv" uv sync --frozen)
   (cd /work/services/tagger && UV_PROJECT_ENVIRONMENT="$cache/tagger-venv" uv sync --frozen)
   trap stop_emulator EXIT INT TERM
   for image in ${ANTHOLOGY_ANDROID_IMAGES:-37.2}; do
-    boot "$image"
+    boot_connected "$image"
     adb install -r "$apk_file"
     echo "Android $image, $(adb shell dumpsys webviewupdate | grep -m1 'Current WebView package' | tr -d '\r')"
     (cd /work/client && ./node_modules/.bin/vitest run --config e2e/android/vitest.config.ts "$@")

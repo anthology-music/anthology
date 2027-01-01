@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Anthology</string>
-    <string name="title_activity_main">Anthology</string>
+    <string name="app_name" translatable="false">Anthology</string>
+    <string name="title_activity_main" translatable="false">Anthology</string>
+
+    <!-- The notification of the downloads of offline content. -->
+    <string name="downloads_channel">Downloads</string>
+    <string name="downloads_title">Saving for offline use</string>
+    <string name="downloads_files">Files: %1$d of %2$d</string>
+    <string name="downloads_stop">Stop</string>
 </resources>

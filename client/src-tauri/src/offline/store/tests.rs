@@ -46,15 +46,6 @@ async fn fetch(store: &Store, server: &TestServer, space: &Space) -> Result<(), 
     store.download(&client, url, KEY, space, |_, _| ()).await
 }
 
-/// A part of `0123` with the tag `"v1"`, as a download that broke off leaves it.
-fn started(store: &Store, bytes: &str) {
-    store.create().unwrap();
-    fs::write(store.path(KEY, PART), bytes).unwrap();
-    store
-        .replace(&store.path(KEY, ETAG), &Tag { etag: TAG.into() })
-        .unwrap();
-}
-
 fn content(store: &Store) -> String {
     fs::read_to_string(store.path(KEY, "")).unwrap()
 }
@@ -104,109 +95,64 @@ async fn a_broken_connection_keeps_the_part_and_the_next_try_goes_on() {
     assert_eq!(names(&store), [KEY]);
 }
 
+/// The table that the Android app's store runs too (`client/shared/offline-download-cases.json`).
 #[tokio::test]
-async fn a_range_that_does_not_start_where_the_part_ends_discards_it() {
-    for range in ["bytes 3-9/10", "bytes 4-8/10", "items 4-9/10"] {
+async fn every_answer_of_the_shared_table() {
+    let table: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../shared/offline-download-cases.json"
+    ))
+    .unwrap();
+    assert_eq!(table["name"], KEY);
+    for case in table["cases"].as_array().unwrap() {
+        let name = case["case"].as_str().unwrap();
         let (_folder, store) = store();
-        started(&store, "0123");
-        let server =
-            TestServer::plain(move |_| Answer::new(206, "456789").header("Content-Range", range))
-                .await;
-        assert_eq!(
-            fetch(&store, &server, &room()).await,
-            Err(Failure::CHANGED),
-            "{range}"
-        );
-        assert!(names(&store).is_empty(), "{range}");
-    }
-}
-
-#[tokio::test]
-async fn a_changed_file_starts_again_without_a_mixture() {
-    let (_folder, store) = store();
-    started(&store, "0123");
-    let server = TestServer::plain(|_| Answer::new(200, "abcdef").header("ETag", "\"v2\"")).await;
-    fetch(&store, &server, &room()).await.unwrap();
-    assert_eq!(content(&store), "abcdef");
-    assert_eq!(names(&store), [KEY]);
-}
-
-#[tokio::test]
-async fn a_part_without_a_tag_is_not_resumed() {
-    let (_folder, store) = store();
-    store.create().unwrap();
-    fs::write(store.path(KEY, PART), "old!").unwrap();
-    let server = TestServer::plain(|request: &Request| {
-        assert_eq!(request.range, None);
-        Answer::new(200, "abc")
-    })
-    .await;
-    fetch(&store, &server, &room()).await.unwrap();
-    assert_eq!(content(&store), "abc");
-}
-
-#[tokio::test]
-async fn a_weak_tag_is_not_kept() {
-    let (_folder, store) = store();
-    let server = TestServer::plain(|_| Answer::cut_off("01").header("ETag", "W/\"v1\"")).await;
-    assert!(fetch(&store, &server, &room()).await.is_err());
-    assert_eq!(names(&store), [format!("{KEY}{PART}")]);
-}
-
-#[tokio::test]
-async fn a_part_that_was_whole_is_finished() {
-    let (_folder, store) = store();
-    started(&store, "0123");
-    let server =
-        TestServer::plain(|_| Answer::new(416, "").header("Content-Range", "bytes */4")).await;
-    fetch(&store, &server, &room()).await.unwrap();
-    assert_eq!(content(&store), "0123");
-    assert_eq!(names(&store), [KEY]);
-}
-
-#[tokio::test]
-async fn a_part_of_another_size_than_the_file_is_discarded() {
-    let (_folder, store) = store();
-    started(&store, "0123");
-    let server =
-        TestServer::plain(|_| Answer::new(416, "").header("Content-Range", "bytes */2")).await;
-    assert_eq!(fetch(&store, &server, &room()).await, Err(Failure::CHANGED));
-    assert!(names(&store).is_empty());
-}
-
-#[tokio::test]
-async fn an_answer_without_a_length_is_refused_and_the_part_stays() {
-    let (_folder, store) = store();
-    let server = TestServer::plain(|_| Answer::cut_off_chunked("0123")).await;
-    assert_eq!(
-        fetch(&store, &server, &room()).await,
-        Err(Failure::NOT_READY)
-    );
-    assert!(names(&store).is_empty());
-    started(&store, "0123");
-    assert_eq!(
-        fetch(&store, &server, &room()).await,
-        Err(Failure::NOT_READY)
-    );
-    assert_eq!(fs::read_to_string(store.path(KEY, PART)).unwrap(), "0123");
-}
-
-#[tokio::test]
-async fn redirects_and_errors_store_nothing() {
-    for (status, failure) in [
-        (302, Failure::REDIRECTED),
-        (403, Failure::HTTP_STATUS),
-        (500, Failure::HTTP_STATUS),
-        (206, Failure::HTTP_STATUS),
-    ] {
-        let (_folder, store) = store();
+        let text = |value: &serde_json::Value| value.as_str().map(str::to_owned);
+        if let Some(bytes) = text(&case["before"]["bytes"]) {
+            store.create().unwrap();
+            fs::write(store.path(KEY, PART), bytes).unwrap();
+            if let Some(etag) = text(&case["before"]["tag"]) {
+                store
+                    .replace(&store.path(KEY, ETAG), &Tag { etag })
+                    .unwrap();
+            }
+        }
+        let answer = case["answer"].clone();
         let server = TestServer::plain(move |_| {
-            Answer::new(status, "no").header("Location", "/api/v1/elsewhere")
+            let body = answer["body"].as_str().unwrap();
+            let status = u16::try_from(answer["status"].as_u64().unwrap()).unwrap();
+            let mut response = match answer["framing"].as_str().unwrap() {
+                "cut" => Answer::cut_off(body).status(status),
+                "unfinished" => Answer::cut_off_chunked(body).status(status),
+                _ => Answer::new(status, body),
+            };
+            for (header, value) in answer["headers"].as_object().unwrap() {
+                response = response.header(header, value.as_str().unwrap());
+            }
+            response
         })
         .await;
-        assert_eq!(fetch(&store, &server, &room()).await, Err(failure));
-        assert!(names(&store).is_empty());
-        assert_eq!(server.requests().len(), 1);
+
+        let found = fetch(&store, &server, &room()).await;
+
+        let code = found.map_or_else(|failure| failure.code, |()| "ok");
+        assert_eq!(code, case["result"], "{name}");
+        let requests = server.requests();
+        assert_eq!(requests.len(), 1, "{name}");
+        assert_eq!(requests[0].range, text(&case["request"]["range"]), "{name}");
+        assert_eq!(
+            requests[0].if_range,
+            text(&case["request"]["ifRange"]),
+            "{name}"
+        );
+        let read = |suffix| fs::read_to_string(store.path(KEY, suffix)).ok();
+        assert_eq!(read(""), text(&case["file"]), "{name}");
+        assert_eq!(read(PART), text(&case["after"]["bytes"]), "{name}");
+        let tag = Store::read::<Tag>(&store.path(KEY, ETAG)).unwrap();
+        assert_eq!(
+            tag.map(|tag| tag.etag),
+            text(&case["after"]["tag"]),
+            "{name}"
+        );
     }
 }
 

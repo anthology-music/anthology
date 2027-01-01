@@ -1,0 +1,478 @@
+{
+  "about": "What a download of one file does with each answer of the server. The desktop app (store.rs) and the Android app (OfflineFolder in Kotlin) run the same table. before, after: the started file and its entity tag; request: the headers Range and If-Range; file: the complete file; framing: whole, cut (closed before its length) or unfinished (chunked without an end).",
+  "name": "0b9c1c52-6a3e-4f0e-9d0b-2f5f3c1e7a10-original",
+  "cases": [
+    {
+      "case": "a complete answer",
+      "before": null,
+      "answer": {
+        "status": 200,
+        "body": "0123456789",
+        "headers": {
+          "ETag": "\"v1\""
+        },
+        "framing": "whole"
+      },
+      "request": {
+        "range": null,
+        "ifRange": null
+      },
+      "result": "ok",
+      "file": "0123456789",
+      "after": null
+    },
+    {
+      "case": "no length: nothing is stored",
+      "before": null,
+      "answer": {
+        "status": 200,
+        "body": "0123",
+        "headers": {},
+        "framing": "unfinished"
+      },
+      "request": {
+        "range": null,
+        "ifRange": null
+      },
+      "result": "not_ready",
+      "file": null,
+      "after": null
+    },
+    {
+      "case": "no length: the part stays",
+      "before": {
+        "bytes": "0123",
+        "tag": "\"v1\""
+      },
+      "answer": {
+        "status": 200,
+        "body": "0123",
+        "headers": {},
+        "framing": "unfinished"
+      },
+      "request": {
+        "range": "bytes=4-",
+        "ifRange": "\"v1\""
+      },
+      "result": "not_ready",
+      "file": null,
+      "after": {
+        "bytes": "0123",
+        "tag": "\"v1\""
+      }
+    },
+    {
+      "case": "a connection that breaks leaves the part",
+      "before": null,
+      "answer": {
+        "status": 200,
+        "body": "0123",
+        "headers": {
+          "ETag": "\"v1\""
+        },
+        "framing": "cut"
+      },
+      "request": {
+        "range": null,
+        "ifRange": null
+      },
+      "result": "connection_lost",
+      "file": null,
+      "after": {
+        "bytes": "0123",
+        "tag": "\"v1\""
+      }
+    },
+    {
+      "case": "a weak tag is not kept",
+      "before": null,
+      "answer": {
+        "status": 200,
+        "body": "01",
+        "headers": {
+          "ETag": "W/\"v1\""
+        },
+        "framing": "cut"
+      },
+      "request": {
+        "range": null,
+        "ifRange": null
+      },
+      "result": "connection_lost",
+      "file": null,
+      "after": {
+        "bytes": "01",
+        "tag": null
+      }
+    },
+    {
+      "case": "the rest of a part",
+      "before": {
+        "bytes": "0123",
+        "tag": "\"v1\""
+      },
+      "answer": {
+        "status": 206,
+        "body": "456789",
+        "headers": {
+          "Content-Range": "bytes 4-9/10"
+        },
+        "framing": "whole"
+      },
+      "request": {
+        "range": "bytes=4-",
+        "ifRange": "\"v1\""
+      },
+      "result": "ok",
+      "file": "0123456789",
+      "after": null
+    },
+    {
+      "case": "the rest breaks off too",
+      "before": {
+        "bytes": "0123",
+        "tag": "\"v1\""
+      },
+      "answer": {
+        "status": 206,
+        "body": "45",
+        "headers": {
+          "Content-Range": "bytes 4-9/10"
+        },
+        "framing": "cut"
+      },
+      "request": {
+        "range": "bytes=4-",
+        "ifRange": "\"v1\""
+      },
+      "result": "connection_lost",
+      "file": null,
+      "after": {
+        "bytes": "012345",
+        "tag": "\"v1\""
+      }
+    },
+    {
+      "case": "less than the range names",
+      "before": {
+        "bytes": "0123",
+        "tag": "\"v1\""
+      },
+      "answer": {
+        "status": 206,
+        "body": "456",
+        "headers": {
+          "Content-Range": "bytes 4-9/10"
+        },
+        "framing": "whole"
+      },
+      "request": {
+        "range": "bytes=4-",
+        "ifRange": "\"v1\""
+      },
+      "result": "connection_lost",
+      "file": null,
+      "after": {
+        "bytes": "0123456",
+        "tag": "\"v1\""
+      }
+    },
+    {
+      "case": "more than the range names",
+      "before": {
+        "bytes": "0123",
+        "tag": "\"v1\""
+      },
+      "answer": {
+        "status": 206,
+        "body": "456789",
+        "headers": {
+          "Content-Range": "bytes 4-5/6"
+        },
+        "framing": "whole"
+      },
+      "request": {
+        "range": "bytes=4-",
+        "ifRange": "\"v1\""
+      },
+      "result": "changed",
+      "file": null,
+      "after": null
+    },
+    {
+      "case": "a range that starts before the end of the part",
+      "before": {
+        "bytes": "0123",
+        "tag": "\"v1\""
+      },
+      "answer": {
+        "status": 206,
+        "body": "456789",
+        "headers": {
+          "Content-Range": "bytes 3-9/10"
+        },
+        "framing": "whole"
+      },
+      "request": {
+        "range": "bytes=4-",
+        "ifRange": "\"v1\""
+      },
+      "result": "changed",
+      "file": null,
+      "after": null
+    },
+    {
+      "case": "a range that ends before the end of the file",
+      "before": {
+        "bytes": "0123",
+        "tag": "\"v1\""
+      },
+      "answer": {
+        "status": 206,
+        "body": "456789",
+        "headers": {
+          "Content-Range": "bytes 4-8/10"
+        },
+        "framing": "whole"
+      },
+      "request": {
+        "range": "bytes=4-",
+        "ifRange": "\"v1\""
+      },
+      "result": "changed",
+      "file": null,
+      "after": null
+    },
+    {
+      "case": "a range in another unit",
+      "before": {
+        "bytes": "0123",
+        "tag": "\"v1\""
+      },
+      "answer": {
+        "status": 206,
+        "body": "456789",
+        "headers": {
+          "Content-Range": "items 4-9/10"
+        },
+        "framing": "whole"
+      },
+      "request": {
+        "range": "bytes=4-",
+        "ifRange": "\"v1\""
+      },
+      "result": "changed",
+      "file": null,
+      "after": null
+    },
+    {
+      "case": "part content without a range",
+      "before": {
+        "bytes": "0123",
+        "tag": "\"v1\""
+      },
+      "answer": {
+        "status": 206,
+        "body": "456789",
+        "headers": {},
+        "framing": "whole"
+      },
+      "request": {
+        "range": "bytes=4-",
+        "ifRange": "\"v1\""
+      },
+      "result": "changed",
+      "file": null,
+      "after": null
+    },
+    {
+      "case": "a changed file starts again",
+      "before": {
+        "bytes": "0123",
+        "tag": "\"v1\""
+      },
+      "answer": {
+        "status": 200,
+        "body": "abcdef",
+        "headers": {
+          "ETag": "\"v2\""
+        },
+        "framing": "whole"
+      },
+      "request": {
+        "range": "bytes=4-",
+        "ifRange": "\"v1\""
+      },
+      "result": "ok",
+      "file": "abcdef",
+      "after": null
+    },
+    {
+      "case": "a part without a tag is not resumed",
+      "before": {
+        "bytes": "old!",
+        "tag": null
+      },
+      "answer": {
+        "status": 200,
+        "body": "abc",
+        "headers": {},
+        "framing": "whole"
+      },
+      "request": {
+        "range": null,
+        "ifRange": null
+      },
+      "result": "ok",
+      "file": "abc",
+      "after": null
+    },
+    {
+      "case": "a part that was whole",
+      "before": {
+        "bytes": "0123",
+        "tag": "\"v1\""
+      },
+      "answer": {
+        "status": 416,
+        "body": "",
+        "headers": {
+          "Content-Range": "bytes */4"
+        },
+        "framing": "whole"
+      },
+      "request": {
+        "range": "bytes=4-",
+        "ifRange": "\"v1\""
+      },
+      "result": "ok",
+      "file": "0123",
+      "after": null
+    },
+    {
+      "case": "a part of another size than the file",
+      "before": {
+        "bytes": "0123",
+        "tag": "\"v1\""
+      },
+      "answer": {
+        "status": 416,
+        "body": "",
+        "headers": {
+          "Content-Range": "bytes */2"
+        },
+        "framing": "whole"
+      },
+      "request": {
+        "range": "bytes=4-",
+        "ifRange": "\"v1\""
+      },
+      "result": "changed",
+      "file": null,
+      "after": null
+    },
+    {
+      "case": "range refused although none was asked",
+      "before": null,
+      "answer": {
+        "status": 416,
+        "body": "",
+        "headers": {
+          "Content-Range": "bytes */0"
+        },
+        "framing": "whole"
+      },
+      "request": {
+        "range": null,
+        "ifRange": null
+      },
+      "result": "http_status",
+      "file": null,
+      "after": null
+    },
+    {
+      "case": "part content although none was asked",
+      "before": null,
+      "answer": {
+        "status": 206,
+        "body": "456789",
+        "headers": {
+          "Content-Range": "bytes 4-9/10"
+        },
+        "framing": "whole"
+      },
+      "request": {
+        "range": null,
+        "ifRange": null
+      },
+      "result": "http_status",
+      "file": null,
+      "after": null
+    },
+    {
+      "case": "a redirect is not followed",
+      "before": null,
+      "answer": {
+        "status": 302,
+        "body": "no",
+        "headers": {
+          "Location": "/api/v1/elsewhere"
+        },
+        "framing": "whole"
+      },
+      "request": {
+        "range": null,
+        "ifRange": null
+      },
+      "result": "redirected",
+      "file": null,
+      "after": null
+    },
+    {
+      "case": "a refused address keeps the part",
+      "before": {
+        "bytes": "0123",
+        "tag": "\"v1\""
+      },
+      "answer": {
+        "status": 403,
+        "body": "no",
+        "headers": {},
+        "framing": "whole"
+      },
+      "request": {
+        "range": "bytes=4-",
+        "ifRange": "\"v1\""
+      },
+      "result": "http_status",
+      "file": null,
+      "after": {
+        "bytes": "0123",
+        "tag": "\"v1\""
+      }
+    },
+    {
+      "case": "an error of the server keeps the part",
+      "before": {
+        "bytes": "0123",
+        "tag": "\"v1\""
+      },
+      "answer": {
+        "status": 500,
+        "body": "no",
+        "headers": {},
+        "framing": "whole"
+      },
+      "request": {
+        "range": "bytes=4-",
+        "ifRange": "\"v1\""
+      },
+      "result": "http_status",
+      "file": null,
+      "after": {
+        "bytes": "0123",
+        "tag": "\"v1\""
+      }
+    }
+  ]
+}

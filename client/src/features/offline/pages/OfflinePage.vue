@@ -18,7 +18,7 @@
         :loading="state.syncing"
         class="offline-page__button"
         data-testid="offline-sync-now"
-        @click="offline.syncNow()"
+        @click="offline.syncNow(true)"
       />
     </div>
     <p v-if="query.trim()" class="text-muted" data-testid="offline-search-hint">

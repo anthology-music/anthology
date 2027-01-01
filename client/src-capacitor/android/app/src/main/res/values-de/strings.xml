@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="downloads_channel">Downloads</string>
+    <string name="downloads_title">Wird für offline gespeichert</string>
+    <string name="downloads_files">Dateien: %1$d von %2$d</string>
+    <string name="downloads_stop">Stopp</string>
+</resources>

@@ -48,6 +48,11 @@ export class Proxy {
   private dead = 0;
   /** Break the connection off in the middle of the next download. */
   cutDownload = false;
+  /** Break off, once, the next file longer than this that the app fetches. */
+  cutFileAbove: number | null = null;
+  /** The requests for audio files, with the part of them that was asked for. */
+  readonly files: { range: string | undefined; status: number }[] = [];
+  private gate: { reach: () => void; released: Promise<void> } | null = null;
 
   /** The renewals of the sign-in that reached the server. */
   readonly renewals: { agent: string; status: number }[] = [];
@@ -75,6 +80,22 @@ export class Proxy {
     const released = new Promise<void>((resolve) => (release = resolve));
     this.held = { when, reach, released };
     return { reached, release };
+  }
+
+  /** Keep the answers to requests for audio files until released. */
+  holdFiles(): { reached: Promise<void>; release(): void } {
+    let reach!: () => void;
+    let open!: () => void;
+    const reached = new Promise<void>((resolve) => (reach = resolve));
+    const released = new Promise<void>((resolve) => (open = resolve));
+    this.gate = { reach, released };
+    return {
+      reached,
+      release: () => {
+        this.gate = null;
+        open();
+      },
+    };
   }
 
   /** With `tls`, the same over HTTPS. */
@@ -125,8 +146,25 @@ export class Proxy {
             incoming.socket.destroy();
             return;
           }
+          const file = incoming.url?.includes('/api/v1/media/') ?? false;
+          if (file) {
+            this.files.push({ range: incoming.headers.range, status: answer.statusCode ?? 0 });
+          }
           const deliver = () => {
             outgoing.writeHead(answer.statusCode ?? 502, answer.headers);
+            const length = Number(answer.headers['content-length']);
+            if (file && this.cutFileAbove !== null && length > this.cutFileAbove) {
+              this.cutFileAbove = null;
+              let passed = 0;
+              answer.on('data', (chunk: Buffer) => {
+                passed += chunk.length;
+                if (passed < length / 2) return void outgoing.write(chunk);
+                // Whatever has left arrives before the connection is gone.
+                answer.destroy();
+                outgoing.write(chunk, () => incoming.socket.destroy());
+              });
+              return;
+            }
             if (this.cutDownload && incoming.url?.includes('/media/downloads/')) {
               this.cutDownload = false;
               answer.once('data', (first: Buffer) => {
@@ -142,6 +180,11 @@ export class Proxy {
               agent: incoming.headers['user-agent'] ?? '',
               status: answer.statusCode ?? 0,
             });
+          }
+          if (file && this.gate) {
+            this.gate.reach();
+            void this.gate.released.then(deliver);
+            return;
           }
           if (!held) return deliver();
           held.reach();

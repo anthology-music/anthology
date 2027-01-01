@@ -16,7 +16,7 @@ import type { OfflineSupport } from '@/features/playback/offlineSupport';
 import { usePlayerStore } from '@/features/playback/store';
 import type { RenewalWatch, User } from '@/features/users/session';
 import { useAuthStore } from '@/features/users/store';
-import { type OfflineFiles, platform } from '@/platform/platform';
+import { type OfflineFiles, type OfflineOrderState, platform } from '@/platform/platform';
 import { getServices } from '@/services';
 import type { ConnectionState } from '@/sync/connection';
 import { type Mirror, mirrorRows } from '@/sync/mirror';
@@ -80,6 +80,12 @@ export const useOffline = defineStore('offlineController', () => {
   let marksKey: string | null = null;
   let run: Promise<void> | null = null;
   let again = false;
+  /** What the next run has to do: hand over an order, and whether the user asked for it. */
+  let ordering = false;
+  let asked = false;
+  /** With an order of the native part: the last one whose end was read. */
+  let endedOrder: number | null = null;
+  let refused = false;
   let abort: AbortController | null = null;
   let connecting: Promise<void> | null = null;
   let entering: Promise<void> | null = null;
@@ -109,6 +115,7 @@ export const useOffline = defineStore('offlineController', () => {
       sync.connection.onState(watchLink),
       sync.connection.onOpen(() => void connected()),
     );
+    if (files.onOrder) cleanup.push(await files.onOrder(followOrder));
     session.aroundRefresh = renewal;
     // Asked by the version check whenever the connection opens.
     const versions = useVersionStore();
@@ -500,6 +507,31 @@ export const useOffline = defineStore('offlineController', () => {
     });
   }
 
+  /** What the native part does with its order, as it says while the app is visible. */
+  function followOrder(order: OfflineOrderState): void {
+    if (order.account !== account()) return;
+    const { active, done, total, received, expected, ended } = order;
+    if (active) {
+      state.syncing = true;
+      state.progress = { done, total, received, expected };
+    } else if (!run) {
+      // A run that reads the marks shows for itself.
+      state.syncing = false;
+      state.progress = null;
+    }
+    // An empty order has nothing to tell.
+    if (!ended || total === 0 || order.id === endedOrder) return;
+    endedOrder = order.id;
+    if (ended !== 'refused') {
+      refused = false;
+      void schedule();
+    } else if (!refused) {
+      // A new ticket and order, once: a server that refuses again waits for the next run.
+      refused = true;
+      void syncNow();
+    }
+  }
+
   function stopSync(): void {
     favorites?.close();
     favorites = null;
@@ -519,19 +551,29 @@ export const useOffline = defineStore('offlineController', () => {
     return syncNow();
   }
 
-  /** Run a sync now, or again after the one that runs, which is not disturbed. */
-  function syncNow(): Promise<void> {
+  /** Run a sync now, or again after the one that runs, which is not disturbed. `byUser`: also
+   * what "Stop" has ended goes on. */
+  function syncNow(byUser = false): Promise<void> {
+    ordering = true;
+    asked ||= byUser;
+    return schedule();
+  }
+
+  /** A run; without `syncNow` before it, one that only takes the result of an order. */
+  function schedule(): Promise<void> {
     again = true;
     run ??= (async () => {
       while (again) {
         again = false;
-        await syncOnce().catch(() => undefined);
+        const order = ordering;
+        ordering = false;
+        await syncOnce(order).catch(() => undefined);
       }
     })().finally(() => (run = null));
     return run;
   }
 
-  async function syncOnce(): Promise<void> {
+  async function syncOnce(order: boolean): Promise<void> {
     const { session, api } = getServices();
     const user = session.state.user;
     if (!files || !index || !user || !markRows || !state.available || state.offline) return;
@@ -549,6 +591,9 @@ export const useOffline = defineStore('offlineController', () => {
         limit: settings.offline_limit_bytes ?? null,
         coverPath,
         playing,
+        unmeteredOnly: settings.wifi_only_sync,
+        asked,
+        takeOnly: !order,
         signal: controller.signal,
         progress: (progress) => {
           // The first report follows the writing of the index: the pages read it again.
@@ -558,6 +603,8 @@ export const useOffline = defineStore('offlineController', () => {
         },
       });
       if (outcome.completed || outcome.problem) state.problem = outcome.problem;
+      // Kept until an order was handed over with it.
+      if (outcome.completed && order) asked = false;
     } finally {
       state.syncing = false;
       state.progress = null;

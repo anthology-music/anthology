@@ -19,6 +19,8 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
+import io.github.anthology_music.anthology.offline.AndroidDownloads
+import io.github.anthology_music.anthology.offline.OfflineFolders
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
@@ -42,7 +44,14 @@ class ServerPlugin : Plugin() {
 
     @PluginMethod
     fun set(call: PluginCall) {
-        ServerStore(context).set(call.getObject("server"))
+        val server = call.getObject("server")
+        val store = ServerStore(context)
+        if (store.url() != server?.optString("url")?.ifEmpty { null }) {
+            // Offline content belongs to the server: its job ends and its files go.
+            AndroidDownloads.get(context).cancel()
+            OfflineFolders.of(context).clear()
+        }
+        store.set(server)
         call.resolve()
     }
 

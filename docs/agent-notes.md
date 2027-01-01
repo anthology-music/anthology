@@ -174,8 +174,9 @@ _Last updated: 2026-12-31_
   `docs/acceptance/checklist.md`, A7.
 - **Offline content in the Android app** (change `android-offline`, in progress, three pull requests):
   the server's endpoints and the player's rules without a connection (`StoredQueueSource`) exist but
-  nothing uses them yet; native downloads follow, then the interface. No feature is announced in
-  `/health` and nothing is offered before the third.
+  nothing uses them yet. The native downloads (`offline/` of `src-capacitor/`) run in the proof
+  build only. The third joins player, files and interface; before it no feature is announced in
+  `/health` and nothing is offered. Real phones have not been tried.
 - **Implemented and archived:** `interrupted-sign-in-renewal`: a replaced refresh token
   is accepted again until its replacement, or the access token issued with it (claim `rn`), was
   used; clients store a renewed sign-in before using it. Decided with the maintainer: this rule
@@ -246,6 +247,8 @@ _Last updated: 2026-12-31_
   put `--basetemp` under the git-ignored `.cache/` of the worktree.
 - `kill -STOP` of a web view's renderer while it draws blocks the Android app's main thread, and
   the player with it: in tests stop it only once no frame is drawn (`client/e2e/android`).
+- In a container with `--network none` the emulator's mobile radio never attaches (35 and 37.2);
+  an internal podman network with `--ipv6` gives it one without reaching the internet.
 - The Android emulator on GitHub has no mobile network, and with the screen off Android does not
   look for the Wi-Fi for minutes: after airplane mode start a search (`cmd wifi start-scan`).
 - The proof's proxy runs in the test process, and every `adb` call blocks it: it then closes idle

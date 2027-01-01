@@ -177,6 +177,38 @@ export type OfflineFailureCode =
   | 'busy'
   | 'cancelled';
 
+/** What the native part is to download (design of change android-offline, decision 3). */
+export interface OfflineOrder {
+  account: string;
+  /** The access of the downloads, from `POST /offline/ticket`. */
+  ticket: string;
+  unmeteredOnly: boolean;
+  files: { key: string; size: number; trackIds: string[] }[];
+  /** Image IDs. */
+  covers: string[];
+}
+
+/** What the native part has done with the order it has. */
+export interface OfflineOrderState {
+  /** Counts the orders. */
+  id: number;
+  account: string;
+  /** Files and covers of the order, and those that are there or have failed for good. */
+  total: number;
+  done: number;
+  /** Bytes of the files. */
+  received: number;
+  expected: number;
+  /** A download job is at work. */
+  active: boolean;
+  /** It waits for a connection that is not metered. */
+  waiting: boolean;
+  /** By file key or image ID. */
+  failed: { key: string; reason: string }[];
+  /** `refused`: the server does not take the ticket any more. */
+  ended: 'done' | 'disk_full' | 'write_failed' | 'refused' | null;
+}
+
 /**
  * Offline content of an installed app (spec: offline). The native part owns the files; the
  * client names them by file key or image ID. All of it belongs to the configured server.
@@ -213,6 +245,17 @@ export interface OfflineFiles {
   outbox(account: string): Promise<unknown>;
   /** `null` removes the outbox. */
   setOutbox(account: string, outbox: unknown): Promise<void>;
+  /**
+   * Only where the native part downloads by itself, also while the interface does not run (the
+   * Android app): hand over what is missing. It replaces the order before, also an empty one, and
+   * resolves when downloads that it does not name have stopped. The account's list has to be
+   * written before. `resume`: the user asked for it, so what "Stop" has ended goes on.
+   */
+  readonly order?: (order: OfflineOrder, resume: boolean) => Promise<void>;
+  /** With `order`: what became of it; null if there is none. */
+  readonly orderState?: () => Promise<OfflineOrderState | null>;
+  /** With `order`: call `changed` when the state changes while the app is visible. */
+  readonly onOrder?: (changed: (state: OfflineOrderState) => void) => Promise<() => void>;
 }
 
 /** A signed address below the server's, valid for `expires_in` seconds from its answer. */

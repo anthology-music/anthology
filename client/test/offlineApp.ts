@@ -2,6 +2,7 @@
  * The desktop app with offline content: the native side with its files, a server that knows
  * offline content, and the index as an earlier run has left it.
  */
+import type { OfflineMarkRow } from '@anthology/api-types';
 import { flushPromises } from '@vue/test-utils';
 import Dexie from 'dexie';
 import { expect, vi } from 'vitest';
@@ -97,6 +98,47 @@ export async function connect(net: ReturnType<typeof server>): Promise<FakeSocke
   socket.receive(welcome());
   await flushPromises();
   return socket;
+}
+
+/** The lists the page shows, answered as the server streams them. */
+export async function live(socket: FakeSocket) {
+  const answered = new Map<string, { sub: string; seq: number; total: number }>();
+  return {
+    async serve(stream: string, rows: object[]) {
+      const find = () =>
+        socket.sent.find((m) => m.type === 'subscribe' && m.data.stream === stream);
+      await vi.waitFor(() => expect(find()).toBeDefined());
+      const { sub } = find() as unknown as { sub: string };
+      answered.set(stream, { sub, seq: 1, total: rows.length });
+      socket.receive({
+        type: 'snapshot_meta',
+        sub,
+        seq: 1,
+        data: { total: rows.length, counters: {} },
+      });
+      if (rows.length) {
+        socket.receive({ type: 'chunk', sub, data: { chunk: 0, start: 0, rows: rows as never } });
+      }
+      await flushPromises();
+    },
+    async delta(stream: string, op: 'upsert' | 'remove', row: OfflineMarkRow, total: number) {
+      const found = answered.get(stream)!;
+      found.seq += 1;
+      socket.receive({
+        type: 'delta',
+        sub: found.sub,
+        seq: found.seq,
+        data: {
+          op,
+          id: row.id,
+          key: [],
+          total,
+          ...(op === 'upsert' ? { row: row as never } : {}),
+        },
+      });
+      await flushPromises();
+    },
+  };
 }
 
 export async function start(native: FakeNative, path = '/') {

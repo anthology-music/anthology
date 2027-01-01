@@ -3,6 +3,7 @@ import { registerPlugin } from '@capacitor/core';
 
 import { androidBack } from './androidBack';
 import { androidLink } from './androidLink';
+import { androidOffline, type OfflinePlugin } from './androidOffline';
 import { androidPlayer, type PlayerPlugin } from './androidPlayer';
 import { androidSaving } from './androidSave';
 import { confirmByWebEngine } from './nativeCheck';
@@ -88,6 +89,11 @@ export async function androidPlatform(): Promise<Platform> {
     choosesServer: true,
     server: control,
     player: appPlayer,
+    // Until the app plays offline content too (change android-offline), only the build that
+    // tools/android-check drives offers it.
+    offlineFiles: import.meta.env.ANTHOLOGY_PROOF
+      ? androidOffline(registerPlugin<OfflinePlugin>('Offline'))
+      : null,
     appLink: androidLink,
     appUpdate: androidUpdate(update),
     back: androidBack,

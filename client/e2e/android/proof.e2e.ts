@@ -1680,6 +1680,151 @@ describe('Android app', () => {
     back();
   });
 
+  /** What the app keeps of its downloads, read from its private storage. */
+  const offline = `/data/data/${PACKAGE}/files/offline`;
+  const kept = <T>(pattern: string): T | null =>
+    JSON.parse(shell(`cat ${offline}/*/${pattern} 2>/dev/null || echo null`)) as T | null;
+  const order = () =>
+    kept<{
+      id: number;
+      ended?: string;
+      files: unknown[];
+      failed: Record<string, string>;
+    }>('order.json');
+
+  interface Listed {
+    tracks: Record<string, { stored?: string; wanted?: string }>;
+    covers: string[];
+  }
+
+  const mark = (release: string) =>
+    page.evaluate<number>(
+      `anthologyProof.services().api.PUT('/api/v1/offline/marks/{target_type}/{target_id}',
+         { params: { path: { target_type: 'release', target_id: '${release}' } } })
+         .then((answer) => answer.response.status)`,
+    );
+
+  /**
+   * Mark two albums, stop the interface while the first answers are held, and let the downloads
+   * go on, one file breaking off in the middle. Then every file is there. With `notified`, the
+   * user has allowed notifications; else a system that asks for it shows none.
+   */
+  async function downloadsWhileStopped({ notified }: { notified: boolean }): Promise<void> {
+    if (notified && sdk >= 33) shell(`pm grant ${PACKAGE} android.permission.POST_NOTIFICATIONS`);
+    await quiet();
+    const held = server.proxy.holdFiles();
+    server.proxy.files.length = 0;
+    // The long noise track is several megabytes.
+    server.proxy.cutFileAbove = 1_000_000;
+    try {
+      expect(await mark(server.releaseOf('Queue 1'))).toBe(204);
+      expect(await mark(server.releaseOf('Noise 1'))).toBe(204);
+      await until('the order names both albums', () => order()?.files.length === 6 || undefined);
+      await held.reached;
+      if (notified) {
+        // Beside the notification of playback, which an earlier case may have left.
+        await until('the notification shows the progress and offers to stop', () =>
+          shell('dumpsys notification --noredact')
+            .split('NotificationRecord(')
+            .slice(1)
+            .some(
+              (record) =>
+                record.includes(`pkg=${PACKAGE}`) &&
+                /"Stop" ->/.test(record) &&
+                /Files: \d+ of \d+/.test(record),
+            )
+            ? true
+            : undefined,
+        );
+      }
+      await sleeping();
+    } finally {
+      held.release();
+    }
+    await until('the order is done', () => order()?.ended === 'done' || undefined, 240_000).catch(
+      (error: unknown) => {
+        // All there is to go on when a run on GitHub fails.
+        console.log(JSON.stringify(order()?.failed), shell(`ls -l ${offline}/*/`));
+        console.log(
+          shell('dumpsys connectivity | grep -E "Active default network|NetworkAgentInfo\\{"'),
+        );
+        console.log(shell(`dumpsys jobscheduler | grep -B3 -A45 "JOB .*${PACKAGE}" | head -90`));
+        console.log(shell('logcat -d -v time -s Anthology:V JobScheduler:V | tail -40'));
+        throw error;
+      },
+    );
+
+    const done = order()!;
+    expect(done.failed).toEqual({});
+    const list = kept<Listed>('*.list.json')!;
+    const tracks = Object.values(list.tracks);
+    expect(tracks).toHaveLength(6);
+    for (const keys of tracks) expect(keys.stored).toBe(keys.wanted);
+    const files = shell(`ls ${offline}/*/`).split('\n');
+    for (const keys of tracks) expect(files).toContain(keys.stored);
+    expect(list.covers.length).toBeGreaterThan(0);
+    for (const cover of list.covers) expect(files).toContain(cover);
+    expect(files.filter((name) => name.endsWith('.part'))).toEqual([]);
+    // The file that broke off went on where it stopped.
+    expect(server.proxy.cutFileAbove).toBeNull();
+    const resumed = server.proxy.files.filter((request) => request.status === 206);
+    expect(resumed.map((request) => request.range)).toEqual([
+      expect.stringMatching(/^bytes=\d+-$/),
+    ]);
+
+    // The interface, back again, takes the result and orders nothing that is there.
+    continueRenderer();
+    screenOn();
+    await attach();
+    await sleep(5_000);
+    expect(order()!.files.length === 0 || order()!.id === done.id).toBe(true);
+    // The web view gets a cover from the store and nothing else.
+    const answered = (name: string) =>
+      page.evaluate<number>(`fetch('/_offline/${name}').then((answer) => answer.status)`);
+    expect(await answered(list.covers[0]!)).toBe(200);
+    expect(await answered('order.json')).toBe(404);
+  }
+
+  // Forgotten with the app's data: offline content would change how the other cases behave.
+  async function forgetDownloads(): Promise<void> {
+    server.proxy.cutFileAbove = null;
+    continueRenderer();
+    screenOn();
+    await freshApp();
+    await signIn();
+  }
+
+  // @scenario offline > Downloading in the background > Connection breaks
+  it('downloads marked albums over HTTP while the interface is stopped', async () => {
+    await signIn();
+    try {
+      await downloadsWhileStopped({ notified: true });
+    } finally {
+      await forgetDownloads();
+    }
+  });
+
+  // @scenario offline > Downloading in the background > Notifications not allowed
+  it('downloads marked albums over HTTPS with the authority of the operator', async () => {
+    const authority = await server.serveTls();
+    try {
+      await freshApp();
+      await stopApp();
+      installAuthority(authority);
+      await startApp();
+      await appears(SERVER_FIELD);
+      await enterServer(APP_TLS_ADDRESS);
+      await appears(PASSWORD_FIELD);
+      await typeSignIn();
+      // Only a system with the permission can refuse it.
+      await downloadsWhileStopped({ notified: sdk < 33 });
+      expect(stored('server')).toContain('https:');
+    } finally {
+      removeAuthority(authority);
+      await forgetDownloads();
+    }
+  });
+
   // Last: the app is signed out afterwards.
   // @scenario playback > Access of the app's player > Device signed out
   it('ends the music when the device is signed out elsewhere', async () => {
@@ -1699,5 +1844,12 @@ describe('Android app', () => {
     expect(asked.length).toBeGreaterThan(0);
     expect(asked.filter((request) => request.status !== 401)).toEqual([]);
     await wake(since, { stillSignedIn: false });
+    // The interface learns it with its first request, which takes a moment after waking up.
+    await until(
+      'the interface is signed out',
+      async () =>
+        (await page.evaluate<boolean>('!anthologyProof.services().session.signedIn')) || undefined,
+      60_000,
+    );
   });
 });

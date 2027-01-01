@@ -13,11 +13,11 @@
 
 ## 2. Pull request 2: files and downloads
 
-- [ ] 2.1 **Proof first**, in the emulator on API 37.2 and 35, and on the oldest image that starts: a job in a network without the internet, through a VPN, with the app swiped away, with the permission for notifications refused, with a network that becomes metered and back, with the process ended; tell the maintainer the result and correct decision 3 if needed
-- [ ] 2.2 File store in Kotlin with lists, outboxes, free space and the shared table of cases, which the Rust tests read too; verify with unit tests, also for a full disk and an interrupted rename
-- [ ] 2.3 Order, job and service with notification; verify with unit tests against a local HTTP server: every answer of the table, being prepared, another key than planned, refused ticket, replaced and empty order, order made while hidden, "Stop", a file that fails for good (no second order by itself)
-- [ ] 2.4 `offlineFiles` of the Android platform (only in the proof build for now), covers below `/_offline/`, `order` in `runSync`; verify with Vitest that the desktop's way is unchanged, that an aborted run cancels no order, that nothing an order needs is removed, and that no other name or path is answered
-- [ ] 2.5 Emulator: an album downloaded with the renderer stopped, interrupted and resumed, over HTTP and HTTPS; licenses, lint, `client/AGENTS.md`
+- [x] 2.1 **Proof first**, in the emulator on API 37.2 and 35, and on the oldest image that starts: a job in a network without the internet, through a VPN, with the app swiped away, with the permission for notifications refused, with a network that becomes metered and back, with the process ended; tell the maintainer the result and correct decision 3 if needed
+- [x] 2.2 File store in Kotlin with lists, outboxes, free space and the shared table of cases, which the Rust tests read too; verify with unit tests, also for a full disk and an interrupted rename
+- [x] 2.3 Order, job and service with notification; verify with unit tests against a local HTTP server: every answer of the table, being prepared, another key than planned, refused ticket, replaced and empty order, order made while hidden, "Stop", a file that fails for good (no second order by itself), connections bound to the given network, a network that stops to suit, an unfinished order at the next start
+- [x] 2.4 `offlineFiles` of the Android platform (only in the proof build for now), covers below `/_offline/`, `order` in `runSync`; verify with Vitest that the desktop's way is unchanged, that an aborted run cancels no order, that nothing an order needs is removed, and that no other name or path is answered
+- [x] 2.5 Emulator: an album downloaded with the renderer stopped, interrupted and resumed, over HTTP and HTTPS; licenses, lint, `client/AGENTS.md`
 
 ## 3. Pull request 3: joining, interface, manual
 
@@ -26,6 +26,6 @@
 - [ ] 3.3 `AppPlayer` additions, the store, `remoteControl`, player bar and queue panel in the offline mode, `unsent`, start without a ticket; verify with Vitest per scenario, also a zone controlled before the loss, and "play" pressed before the loss was noticed
 - [ ] 3.4 Offline content offered on Android and the feature in `/health`: action, page, settings with "Only over Wi-Fi", question for notifications, texts for phones, layout at phone width; verify with Vitest and against the mockups
 - [ ] 3.5 "Prefer stored music" in the settings of both apps and its effect in the desktop app; verify with Vitest: on, off, file that cannot be read, no stream address requested for a stored track
-- [ ] 3.6 Emulator cases of decision 7
+- [ ] 3.6 Emulator cases of decision 7; the metered, "Stop" and "Screen off during a download" scenarios of the downloads; a saved change of "Only over Wi-Fi" reaches the waiting order at once; remove the probe of task 2.1 (`app/src/proof`)
 - [ ] 3.7 Manual in both languages (offline, Android app, settings), walkthrough, `CHANGELOG.md`, roadmap, agent notes, ADR 0029 (downloads and the queue without the interface), checklist A7
 - [ ] 3.8 `traceability update` and `check`, `openspec validate --all --strict`, all linters and tests

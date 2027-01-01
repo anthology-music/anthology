@@ -10,6 +10,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
+    <!-- Downloads of offline content: a user-initiated job from Android 14 on, a foreground
+         service before it, each with a notification. -->
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- The app updates itself from the user's server, when the user allows it ("unknown apps").
          Google Play restricts this permission: a build for it has to leave the update out. -->
     <uses-permission
@@ -58,6 +64,20 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+
+        <service
+            android:name=".offline.DownloadJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            tools:targetApi="34" />
+        <service
+            android:name=".offline.DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <!-- "Stop" in the notification of the downloads. -->
+        <receiver
+            android:name=".offline.DownloadStop"
+            android:exported="false" />
 
         <!-- The system's installer answers an update here. -->
         <receiver
