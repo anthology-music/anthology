@@ -3,6 +3,7 @@ import type { Router } from 'vue-router';
 import { useOfflineState } from '@/features/offline/state';
 import { useAuthStore } from '@/features/users/store';
 import { platform } from '@/platform/platform';
+import { getServices } from '@/services';
 
 /** What works without a server (spec: offline, Using the app without a connection). */
 const WITHOUT_SERVER = ['offline', 'settings', 'server'];
@@ -41,6 +42,16 @@ export function installAuthGuard(router: Router): void {
       return { name: 'unreachable', query: redirect };
     }
     return { name: 'login', query: redirect };
+  });
+}
+
+/** A device that was signed out elsewhere shows the sign-in page at once, and after signing in
+ * the page it was on. */
+export function leaveWhenSignedOut(router: Router): void {
+  getServices().session.onEnded(() => {
+    const { meta, path, query, hash } = router.currentRoute.value;
+    // The guard chooses the page: also the setup, or that of a server out of reach.
+    if (!meta.public) void router.replace({ path, query, hash, force: true });
   });
 }
 

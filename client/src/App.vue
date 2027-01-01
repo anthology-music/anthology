@@ -12,10 +12,13 @@ import { useVersionStore } from '@/features/client-apps/versionStore';
 import { useAppWindow } from '@/features/client-apps/window';
 import { usePlayerStore } from '@/features/playback/store';
 import { platform } from '@/platform/platform';
+import { leaveWhenSignedOut } from '@/router/guards';
 
 const { appLink } = platform();
 useAppWindow();
-useBack(useRouter());
+const router = useRouter();
+useBack(router);
+leaveWhenSignedOut(router);
 useVersionStore().bind();
 usePlayerStore().bind();
 </script>
