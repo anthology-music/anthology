@@ -285,6 +285,14 @@ class ExoEngine(private val context: Context, private val server: () -> String?)
         current = item
     }
 
+    override fun rename(old: String, new: String) {
+        current = current?.let { if (it.entry == old) it.copy(entry = new) else it }
+        next = next?.let { if (it.entry == old) it.copy(entry = new) else it }
+        val index = (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == old } ?: return
+        // Only the ID changes: the item keeps its address, so the audio goes on untouched.
+        player.replaceMediaItem(index, player.getMediaItemAt(index).buildUpon().setMediaId(new).build())
+    }
+
     override fun play() {
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
         player.play()
