@@ -46,6 +46,25 @@ export async function becomeRoot(): Promise<void> {
   });
 }
 
+/** Some emulators boot with a Wi-Fi that carries nothing: it is joined anew until it does. */
+export async function reachServer(address: string): Promise<void> {
+  const [host, port] = address.split(':');
+  const reached = () => shell(`nc -z -w 3 ${host} ${port} && echo yes || echo no`).endsWith('yes');
+  await until(
+    'the emulator reaches the server',
+    async () => {
+      if (reached()) return true;
+      console.log('the emulator does not reach the server: joining its Wi-Fi anew');
+      shell('svc wifi disable');
+      await sleep(2_000);
+      shell('svc wifi enable');
+      await until('the server answers', () => reached() || undefined, 45_000);
+      return true;
+    },
+    180_000,
+  );
+}
+
 /** What the system's media controls show of the app: its state, title and position. */
 export function mediaSession(): { state: string; title: string; position: number } {
   const dump = shell('dumpsys media_session');

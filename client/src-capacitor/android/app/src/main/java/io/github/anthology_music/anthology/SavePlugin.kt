@@ -84,7 +84,12 @@ class SavePlugin : Plugin() {
             if (it.moveToFirst()) it.getString(0) else null
         }
 
+    /**
+     * After a pause: Android's downloads note the end of writing a little later, and crash if the
+     * file is gone by then. An app that has just used them is ended along with them.
+     */
     private fun delete(document: Uri) {
+        Thread.sleep(SETTLE_MS)
         runCatching { DocumentsContract.deleteDocument(context.contentResolver, document) }
     }
 
@@ -94,5 +99,6 @@ class SavePlugin : Plugin() {
 
     private companion object {
         const val PROGRESS_MS = 200L
+        const val SETTLE_MS = 2_000L
     }
 }
