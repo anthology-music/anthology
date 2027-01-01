@@ -9,6 +9,7 @@ import asyncio
 import hashlib
 import uuid
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 
 from PIL import Image as PillowImage
@@ -19,7 +20,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from anthology.core.blobs import FileBlobStore
 from anthology.core.changes import ChangeOperation, ChangeScope, record_change
+from anthology.core.media_urls import IMAGE_PREFIX, MediaUrlSigner
 from anthology.covers.models import Image, ImageKind, ReleaseImage
+from anthology.covers.schemas import ImageGrant
+from anthology.db.types import utcnow
 from anthology.library.models import Recording, Release, Track
 from anthology.tagging import service as tagging
 from anthology.tagging.fields import Level
@@ -28,6 +32,7 @@ from anthology.tagging.models import ProvenanceSource
 FORMATS = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
 EXTENSIONS = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 MAX_BYTES = 20 * 1024 * 1024
+GRANT_TTL_SECONDS = 3_600
 # Larger images are refused (decompression bombs).
 MAX_PIXELS = 100_000_000
 GALLERY = "release_image"
@@ -44,6 +49,16 @@ class ImageInfo:
     width: int
     height: int
     size_bytes: int
+
+
+def image_grant(signer: MediaUrlSigner, user_id: uuid.UUID, target_id: uuid.UUID) -> ImageGrant:
+    """One signature for all image URLs of a device."""
+    params = signer.sign(IMAGE_PREFIX, user_id, target_id, GRANT_TTL_SECONDS)
+    return ImageGrant(
+        prefix=IMAGE_PREFIX,
+        params=params,
+        expires_at=utcnow() + timedelta(seconds=GRANT_TTL_SECONDS),
+    )
 
 
 def key(sha256: str) -> str:

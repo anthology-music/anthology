@@ -9,7 +9,7 @@ the entries of one generation, so the rewrite needs one change entry instead of 
 """
 
 import uuid
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -24,6 +24,7 @@ from sqlalchemy import (
     literal,
     select,
     text,
+    tuple_,
     update,
 )
 from sqlalchemy import Uuid as UuidType
@@ -132,6 +133,7 @@ def entry_uuid(entry_id: int) -> uuid.UUID:
 async def _entries_changed(
     session: AsyncSession, queue: PlayQueue, ids: Iterable[int], operation: ChangeOperation
 ) -> None:
+    queue.version += 1
     await record_changes(
         session,
         entity_type=ENTRY,
@@ -144,6 +146,7 @@ async def _entries_changed(
 
 def _rewritten(queue: PlayQueue) -> None:
     queue.generation = uuid.uuid4()
+    queue.version += 1
 
 
 # --- tracks of a selection in list order --------------------------------------------------
@@ -435,8 +438,9 @@ async def _entry(session: AsyncSession, queue: PlayQueue, entry_id: int) -> Play
 
 
 # Called with the queue whenever its current entry or position changed (e.g. play counts in
-# personal-data), in the writing transaction.
-PositionListener = Callable[[AsyncSession, PlayQueue], Awaitable[None]]
+# personal-data), in the writing transaction. The ID is the one an app gave the play of the
+# current entry, which it may also hand back by itself; it is not kept in the queue.
+PositionListener = Callable[[AsyncSession, PlayQueue, uuid.UUID | None], Awaitable[None]]
 _position_listeners: list[PositionListener] = []
 
 
@@ -445,9 +449,11 @@ def on_position(listener: PositionListener) -> None:
         _position_listeners.append(listener)
 
 
-async def _positioned(session: AsyncSession, queue: PlayQueue) -> None:
+async def _positioned(
+    session: AsyncSession, queue: PlayQueue, play_id: uuid.UUID | None = None
+) -> None:
     for listener in _position_listeners:
-        await listener(session, queue)
+        await listener(session, queue, play_id)
 
 
 def _current(queue: PlayQueue, entry_id: int | None) -> None:
@@ -464,8 +470,10 @@ async def set_state(
     position_ms: int,
     playing: bool,
     counted: bool = False,
+    play_id: uuid.UUID | None = None,
 ) -> None:
-    """``counted`` says that the client has counted the play of this entry itself."""
+    """``counted`` says that the client has counted the play of this entry itself, ``play_id``
+    is the ID it counts it with."""
     if current_entry_id is not None:
         await _entry(session, queue, current_entry_id)
     _current(queue, current_entry_id)
@@ -473,7 +481,7 @@ async def set_state(
         queue.counted_entry_id = current_entry_id
     queue.position_ms = max(position_ms, 0)
     queue.playing = playing and current_entry_id is not None
-    await _positioned(session, queue)
+    await _positioned(session, queue, play_id)
     await _queue_changed(session, queue)
 
 
@@ -519,20 +527,22 @@ async def skip(
     position_ms: int | None = None,
     playing: bool | None = None,
     from_entry_id: int | None = None,
+    play_id: uuid.UUID | None = None,
 ) -> int | None:
     """Make the next (1) or previous (-1) entry current from its start; at the end of the
     queue playback stops on the last entry. ``position_ms`` is where the current entry was
     left (it may complete a play), ``playing`` whether to keep playing (None: as before).
     ``from_entry_id`` is the entry the skip starts from: if another one is current, nothing is
-    changed or counted (the skip was sent twice or too late). The queue must be locked
-    (``controlled_queue``, ``zone_queue``). Returns the current entry."""
+    changed or counted (the skip was sent twice or too late). ``play_id`` is the ID of the play
+    of the entry that is left. The queue must be locked (``controlled_queue``, ``zone_queue``).
+    Returns the current entry."""
     if from_entry_id is not None and from_entry_id != queue.current_entry_id:
         return queue.current_entry_id
     if playing is not None:
         queue.playing = playing
     if position_ms is not None and queue.current_entry_id is not None:
         queue.position_ms = max(position_ms, 0)
-        await _positioned(session, queue)
+        await _positioned(session, queue, play_id)
     target = await neighbour(session, queue, by)
     if target is None:
         if by > 0:
@@ -756,18 +766,16 @@ class Address:
     url: str
 
 
-async def addresses(
+async def _choices(
     session: AsyncSession,
-    deliverer: delivery.Deliverer,
     queue_id: uuid.UUID,
     entry_ids: list[int],
     *,
-    user_id: uuid.UUID,
     user_device_id: uuid.UUID,
     device_id: uuid.UUID,
-) -> dict[int, Address]:
-    """The signed addresses of what the device receives for entries of a queue, in the given
-    order; an entry that cannot be delivered is left out."""
+) -> dict[int, tuple[uuid.UUID, delivery.Choice]]:
+    """The track of entries of a queue and what the device receives for it, in the given order;
+    an entry without an original is left out."""
     rows = await session.execute(
         select(PlayQueueEntry.id, Track.id, AudioFile)
         .join(Track, Track.id == PlayQueueEntry.track_id)
@@ -783,13 +791,67 @@ async def addresses(
     formats = delivery.known_formats(reported)
     result = {}
     for entry_id in entry_ids:
-        if entry_id not in originals:
-            continue
-        track_id, audio = originals[entry_id]
-        choice = delivery.choose(audio, setting, formats)
+        if entry_id in originals:
+            track_id, audio = originals[entry_id]
+            result[entry_id] = (track_id, delivery.choose(audio, setting, formats))
+    return result
+
+
+async def addresses(
+    session: AsyncSession,
+    deliverer: delivery.Deliverer,
+    queue_id: uuid.UUID,
+    entry_ids: list[int],
+    *,
+    user_id: uuid.UUID,
+    user_device_id: uuid.UUID,
+    device_id: uuid.UUID,
+) -> dict[int, Address]:
+    """The signed addresses of what the device receives for entries of a queue, in the given
+    order; an entry that cannot be delivered is left out."""
+    choices = await _choices(
+        session, queue_id, entry_ids, user_device_id=user_device_id, device_id=device_id
+    )
+    result = {}
+    for entry_id, (track_id, choice) in choices.items():
         url = await deliverer.address(track_id, choice, user_id, user_device_id)
         if url is not None:
             result[entry_id] = Address(choice, url)
+    return result
+
+
+@dataclass(frozen=True)
+class PlayerFile:
+    """The file of an entry: its key and, if it was asked for and can be delivered, its
+    address."""
+
+    file_key: str
+    url: str | None
+
+
+async def player_files(
+    session: AsyncSession,
+    deliverer: delivery.Deliverer,
+    queue_id: uuid.UUID,
+    entry_ids: list[int],
+    *,
+    asked: list[int],
+    stored: Mapping[int, str],
+    user_id: uuid.UUID,
+    user_device_id: uuid.UUID,
+    device_id: uuid.UUID,
+) -> dict[int, PlayerFile]:
+    """The files of ``entry_ids`` with addresses for ``asked`` ones. No address is made, and so
+    no transcode started, for an entry whose file the app has ``stored`` under the same key."""
+    choices = await _choices(
+        session, queue_id, entry_ids, user_device_id=user_device_id, device_id=device_id
+    )
+    result = {}
+    for entry_id, (track_id, choice) in choices.items():
+        url = None
+        if entry_id in asked and stored.get(entry_id) != choice.file_key:
+            url = await deliverer.address(track_id, choice, user_id, user_device_id)
+        result[entry_id] = PlayerFile(choice.file_key, url)
     return result
 
 
@@ -806,6 +868,7 @@ class Progress:
     current_id: int | None = None
     next_id: int | None = None
     position_ms: int = 0
+    queue_version: int = 0
 
 
 async def progress(
@@ -818,6 +881,7 @@ async def progress(
     by: int,
     position_ms: int,
     playing: bool,
+    play_id: uuid.UUID | None = None,
 ) -> Progress:
     """The player is at ``entry_id`` and skips (``by`` 1 or -1) or reports (0); None asks only
     what is current. Changes nothing if that entry is no longer the current one, so that a
@@ -835,6 +899,7 @@ async def progress(
             position_ms=position_ms,
             playing=playing,
             from_entry_id=entry_id,
+            play_id=play_id,
         )
     elif entry_id is not None and entry_id == queue.current_entry_id:
         await set_state(
@@ -843,13 +908,92 @@ async def progress(
             current_entry_id=entry_id,
             position_ms=position_ms,
             playing=playing,
+            play_id=play_id,
         )
+    return await player_state(session, queue)
+
+
+async def player_state(session: AsyncSession, queue: PlayQueue) -> Progress:
+    """The current and the next entry of a locked queue."""
     return Progress(
         queue_id=queue.id,
         current_id=queue.current_entry_id,
         next_id=await neighbour(session, queue, 1),
         position_ms=queue.position_ms,
+        queue_version=queue.version,
     )
+
+
+async def lock_player(
+    session: AsyncSession, user_id: uuid.UUID, user_device_id: uuid.UUID, device_id: uuid.UUID
+) -> tuple[uuid.UUID | None, PlayQueue]:
+    """The zone the device controls and its own queue, both locked for this transaction in
+    the order of ``select_output`` and ``takeover``."""
+    zone_id = await users.output_zone(session, user_device_id, lock=True)
+    return zone_id, await queue_of(session, user_id, device_id)
+
+
+async def resume(
+    session: AsyncSession,
+    queue: PlayQueue,
+    *,
+    generation: str,
+    entry_id: int,
+    track_id: uuid.UUID,
+    position_ms: int,
+    playing: bool,
+    play_id: uuid.UUID | None,
+) -> bool:
+    """The entry, position and state an app came to without a connection, in a queue it did not
+    change (spec: offline, Return to the server). If the queue was replaced meanwhile
+    (``generation``), it wins and nothing is changed. It also wins if the user removed the entry.
+    True if the entry is gone from the same queue because its track was deleted."""
+    if str(queue.generation) != generation:
+        return False
+    entry = await session.get(PlayQueueEntry, entry_id)
+    if entry is None or entry.queue_id != queue.id:
+        return await session.scalar(select(Track.id).where(Track.id == track_id)) is None
+    await set_state(
+        session,
+        queue,
+        current_entry_id=entry_id,
+        position_ms=position_ms,
+        playing=playing,
+        play_id=play_id,
+    )
+    return False
+
+
+# --- the app's copy of the queue -----------------------------------------------------------
+
+
+async def entry_page(
+    session: AsyncSession,
+    queue: PlayQueue,
+    *,
+    after: tuple[int, int] | None,
+    from_entry_id: int | None,
+    limit: int,
+) -> tuple[list[tuple[int, uuid.UUID]], tuple[int, int] | None]:
+    """Entries and their tracks in queue order (keyset): from ``from_entry_id`` on or after the
+    key ``after``, else from the start. The second value is the key to go on after."""
+    query = select(PlayQueueEntry.id, PlayQueueEntry.track_id, PlayQueueEntry.position).where(
+        PlayQueueEntry.queue_id == queue.id
+    )
+    key = tuple_(PlayQueueEntry.position, PlayQueueEntry.id)
+    if after is not None:
+        query = query.where(key > after)
+    elif from_entry_id is not None:
+        entry = await _entry(session, queue, from_entry_id)
+        query = query.where(key >= (entry.position, entry.id))
+    rows = (
+        await session.execute(
+            query.order_by(PlayQueueEntry.position, PlayQueueEntry.id).limit(limit + 1)
+        )
+    ).all()
+    page = rows[:limit]
+    following = (page[-1].position, page[-1].id) if len(rows) > limit else None
+    return [(row.id, row.track_id) for row in page], following
 
 
 async def entry_tracks(
@@ -892,6 +1036,12 @@ def _remove_deleted(session: Session) -> None:
     entry_ids = [row.id for row in rows]
     session.execute(delete(PlayQueueEntry).where(PlayQueueEntry.id.in_(entry_ids)))
     owners = {row.queue_id: row.user_id for row in rows}
+    session.execute(
+        update(PlayQueue)
+        .where(PlayQueue.id.in_(owners))
+        .values(version=PlayQueue.version + 1)
+        .execution_options(synchronize_session=False)
+    )
     affected = list(
         session.execute(
             select(PlayQueue.id).where(

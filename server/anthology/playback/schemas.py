@@ -1,12 +1,14 @@
 """Schemas of playback: queue operations, media URLs and the queue's stream rows."""
 
+import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 from anthology.library.models import AudioFormat
 from anthology.library.schemas import LibraryTrackRow
+from anthology.personal_data.schemas import MAX_OFFLINE, OfflinePlay
 from anthology.playback.models import MAX_ENTRIES
 from anthology.sync.messages import StreamRow
 from anthology.tagging.edits import MAX_IDS, EditRule
@@ -66,6 +68,11 @@ class SkipOut(BaseModel):
     current_entry_id: str | None
 
 
+def _check_current(track_ids: list[str], current: int | None) -> None:
+    if (current is None) != (not track_ids) or (current is not None and current >= len(track_ids)):
+        raise ValueError("current must be the index of a track")
+
+
 class TakeoverIn(BaseModel):
     """The queue an app kept without a connection: its tracks in order, the index of the
     current one (null only for an empty queue), the position, whether it plays and whether the
@@ -79,10 +86,7 @@ class TakeoverIn(BaseModel):
 
     @model_validator(mode="after")
     def _current_in_queue(self) -> "TakeoverIn":
-        if (self.current is None) != (not self.track_ids) or (
-            self.current is not None and self.current >= len(self.track_ids)
-        ):
-            raise ValueError("current must be the index of a track")
+        _check_current(self.track_ids, self.current)
         return self
 
 
@@ -130,6 +134,11 @@ class ProgressIn(BaseModel):
     position_ms: int = Field(ge=0)
     playing: bool
     addresses: list[Literal["current", "next"]] = Field(max_length=2)
+    # The ID of the play of ``entry_id``, with which the app counts it itself without a
+    # connection.
+    play_id: uuid.UUID | None = None
+    # The files the app has of entries it asks addresses for: by entry ID the file key.
+    stored: dict[str, str] = Field(default_factory=dict, max_length=2)
 
     @model_validator(mode="after")
     def _skip_from_an_entry(self) -> "ProgressIn":
@@ -152,7 +161,11 @@ class PlayerEntry(BaseModel):
     album: str
     duration_ms: int
     image: PlayerAddress | None
-    # None if it was not asked for or the entry cannot be delivered.
+    track_id: str
+    # Names what the device receives for the entry; None without an original.
+    file_key: str | None
+    # None if it was not asked for, if the app has stored the file of ``file_key``, or if the
+    # entry cannot be delivered.
     address: PlayerAddress | None
 
 
@@ -163,6 +176,81 @@ class ProgressOut(BaseModel):
     # The device controls a zone: nothing was changed, and the player ends.
     zone: bool
     ticket: str
+    # Raised by every change of the queue's entries.
+    queue_version: int
+
+
+class QueueEntry(BaseModel):
+    """One entry of the app's copy of its queue."""
+
+    id: str
+    track_id: str
+    recording_id: str
+    title: str
+    artist: str
+    album: str
+    duration_ms: int
+    # The image ID of the cover.
+    cover: str | None
+
+
+class QueuePage(BaseModel):
+    generation: str
+    queue_version: int
+    current_entry_id: str | None
+    entries: list[QueueEntry]
+    # ``after`` of the next page; None at the end of the queue.
+    next_after: str | None
+    ticket: str
+
+
+class ReturnAt(BaseModel):
+    """Where an app is in a queue it did not change."""
+
+    generation: str
+    entry_id: str
+    track_id: str
+    """Tells an entry the user removed from one whose track was deleted."""
+    position_ms: int = Field(ge=0)
+    playing: bool
+    play_id: uuid.UUID | None = None
+
+
+class ReturnQueue(BaseModel):
+    """The queue an app started or changed without a connection (like ``TakeoverIn``)."""
+
+    track_ids: list[str] = Field(max_length=MAX_ENTRIES)
+    current: int | None = Field(ge=0)
+    position_ms: int = Field(ge=0)
+    playing: bool
+    play_id: uuid.UUID | None = None
+
+    @model_validator(mode="after")
+    def _current_in_queue(self) -> "ReturnQueue":
+        _check_current(self.track_ids, self.current)
+        return self
+
+
+class ReturnIn(BaseModel):
+    """What the app's player hands back after it played without a connection: the plays, and
+    either where it is (``at``) or its whole ``queue``, or neither."""
+
+    # The client's time now: its clock may be wrong.
+    now: AwareDatetime
+    plays: list[OfflinePlay] = Field(default_factory=list, max_length=MAX_OFFLINE)
+    at: ReturnAt | None = None
+    queue: ReturnQueue | None = None
+
+    @model_validator(mode="after")
+    def _at_or_queue(self) -> "ReturnIn":
+        if self.at is not None and self.queue is not None:
+            raise ValueError("give at or queue, not both")
+        return self
+
+
+class ReturnOut(ProgressOut):
+    # The entry of ``at`` is gone from the same queue: its track was deleted.
+    entry_gone: bool = False
 
 
 class PlayQueueEntryRow(StreamRow):

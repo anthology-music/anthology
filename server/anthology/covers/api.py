@@ -3,7 +3,6 @@ covers and the gallery (editors and admins change them), fetching covers on requ
 
 import asyncio
 import uuid
-from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -14,11 +13,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from anthology.api.deps import CurrentSession, ImageAccess, require_role
-from anthology.core.media_urls import IMAGE_PREFIX
 from anthology.covers import jobs, service
 from anthology.covers.models import Image, ImageKind
+from anthology.covers.schemas import ImageGrant
 from anthology.db import get_session
-from anthology.db.types import utcnow
 from anthology.library.models import Recording, Release
 from anthology.tagging import service as tagging
 from anthology.tagging.fields import InvalidFields, Level
@@ -32,18 +30,8 @@ Session = Annotated[AsyncSession, Depends(get_session)]
 Editor = Annotated[SessionInfo, Depends(require_role(Role.ADMIN, Role.EDITOR))]
 
 # Image grants live as long as client media URLs (spec: sync-protocol).
-GRANT_TTL_SECONDS = 3_600
 IMMUTABLE = {"Cache-Control": "private, max-age=31536000, immutable"}
 SIZES = {"64": 64, "256": 256, "600": 600}
-
-
-class ImageGrant(BaseModel):
-    """Query parameters valid for every image URL below ``prefix`` for this device:
-    ``{prefix}/{image_id}/{size}?{params}``."""
-
-    prefix: str
-    params: dict[str, str]
-    expires_at: datetime
 
 
 class CoverOut(BaseModel):
@@ -88,13 +76,8 @@ def _uuid(value: str) -> uuid.UUID:
 async def grant(request: Request, current: CurrentSession) -> ImageGrant:
     """One signature for all image URLs of this device (images carry no personal data and
     every signed-in user may see every image)."""
-    params = request.app.state.media_signer.sign(
-        IMAGE_PREFIX, current.user_id, current.user_device_id, GRANT_TTL_SECONDS
-    )
-    return ImageGrant(
-        prefix=IMAGE_PREFIX,
-        params=params,
-        expires_at=utcnow() + timedelta(seconds=GRANT_TTL_SECONDS),
+    return service.image_grant(
+        request.app.state.media_signer, current.user_id, current.user_device_id
     )
 
 

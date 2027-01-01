@@ -838,6 +838,7 @@ package "Users & Devices" {
     +maxVideoResolution : Integer
     +offlineLimitBytes : Long [0..1]
     +wifiOnlySync : Boolean
+    +preferOffline : Boolean
     +videosWifiOnly : Boolean
     +defaultOutput : String [0..1]
     +viewPrefsJson : String
@@ -1124,6 +1125,7 @@ package "Playback" {
     +playing : Boolean
     +shortened : Boolean
     +countedEntryId : Long [0..1]
+    +version : Integer
     +updatedAt : DateTime
   }
 

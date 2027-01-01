@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The engine as a list of what was asked of it. */
-private class FakeEngine : Engine {
+internal class FakeEngine : Engine {
     val calls = mutableListOf<String>()
     var prepared: Item? = null
     var loaded: Item? = null
@@ -62,6 +62,10 @@ private class FakeEngine : Engine {
         calls.add("show $entry")
     }
 
+    override fun rename(old: String, new: String) {
+        calls.add("rename $old $new")
+    }
+
     override fun stop() {
         loaded = null
         prepared = null
@@ -74,7 +78,7 @@ private class FakeEngine : Engine {
 }
 
 /** Time that passes when the test says so. */
-private class FakeScheduler : Scheduler {
+internal class FakeScheduler : Scheduler {
     private class Task(val at: Long, val run: () -> Unit)
 
     private var now = 0L

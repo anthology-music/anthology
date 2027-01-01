@@ -37,6 +37,15 @@ export async function until<T>(
   throw new Error(`timed out: ${what} (last: ${String(last)})`, { cause: last });
 }
 
+/** Restarts the device's side of adb as root; on a busy emulator it may hang up meanwhile. */
+export async function becomeRoot(): Promise<void> {
+  await until('adb runs as root', () => {
+    adb('root');
+    adb('wait-for-device');
+    return shell('id -u') === '0' || undefined;
+  });
+}
+
 /** What the system's media controls show of the app: its state, title and position. */
 export function mediaSession(): { state: string; title: string; position: number } {
   const dump = shell('dumpsys media_session');
