@@ -17,7 +17,7 @@ across sessions goes here, so every agent and every maintainer sees the same sta
 
 ## Current state
 
-_Last updated: 2026-12-31_
+_Last updated: 2027-01-01_
 
 - **Milestone 1 (Foundation)** is implemented: server skeleton, sync protocol with progressive
   loading, users and devices, jobs (core and view), client foundation with sign-in, sync layer and
@@ -172,12 +172,11 @@ _Last updated: 2026-12-31_
   installations from 2027 on) and the final package name (`io.github.anthology_music.anthology` for
   now; it also stands in `features/client-apps/connect.ts`). Its check by hand on a real phone is in
   `docs/acceptance/checklist.md`, A7.
-- **Offline content in the Android app** (change `android-offline`, in progress, three pull requests):
-  server and player rules, and the native store and downloads, are merged. The third is built by
-  two sides in parallel against the table "The bridge" (design decision 5): the native joining
-  (tasks 3.1, 3.2, 3.6) and the interface (3.3 to 3.5, 3.7). The interface offers offline content
-  in every build, to a server with the feature `offline-player`, so it must not be released
-  without the native side. Real phones have not been tried.
+- **Offline content in the Android app** (change `android-offline`, implemented and archived; ADR
+  0029): the native part downloads and plays without the interface, which only shows and orders
+  (the table "The bridge" in design decision 5). It is offered to a server with the feature
+  `offline-player`. Proven in the emulator only: real phones, real mobile data, VPN apps and
+  Android below 15 have not been tried (`docs/acceptance/checklist.md`, A7).
 - **Implemented and archived:** `interrupted-sign-in-renewal`: a replaced refresh token
   is accepted again until its replacement, or the access token issued with it (claim `rn`), was
   used; clients store a renewed sign-in before using it. Decided with the maintainer: this rule

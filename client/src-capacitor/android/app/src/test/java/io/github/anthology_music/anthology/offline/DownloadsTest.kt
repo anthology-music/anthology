@@ -221,6 +221,23 @@ class DownloadsTest {
         assertEquals(setOf(newKey(1)), folder().ordered.names())
     }
 
+    // @scenario offline > Access of the downloads > Wi-Fi only after days
+    @Test
+    fun anOrderWhoseTicketExpiredWhileItWaitedGoesOnWithTheNextOfTheApp() {
+        order(1)
+        world.refused = true
+        assertEquals(Outcome.DONE, run())
+        assertNull(stored(1))
+        // The user opens the app: its sync orders again, with a new ticket.
+        world.refused = false
+        downloads.visible(true)
+        order(1)
+        assertEquals(1, runner.started.size)
+        assertEquals(Outcome.DONE, run())
+        assertEquals("file 1", stored(1))
+        assertEquals(Ended.DONE, downloads.state()?.ended)
+    }
+
     @Test
     fun aRefusedTicketEndsTheOrder() {
         world.refused = true
@@ -493,6 +510,31 @@ class DownloadsTest {
         // The server closes every connection: two requests for the access, the cover and the file.
         assertEquals(4, sockets.made)
         assertEquals(setOf("server.invalid"), looked.toSet())
+    }
+
+    // @scenario offline > Metered connections > Wi-Fi left during a download
+    @Test
+    fun aFileThatANetworkLeftInTheMiddleGoesOnWithTheMissingPart() {
+        val session = session()
+        val part = File(folder().folder, key(1) + ".part")
+        world.answers[key(1)] = ArrayDeque(
+            listOf(
+                Answer(200, "file".encodeToByteArray(), mapOf("ETag" to "\"1\""), "cut", after = {
+                    waitFor { part.length() == 4L }
+                    // As the system does when the job's network does not suit any more.
+                    session.cancel()
+                }),
+                Answer(206, " 1", mapOf("Content-Range" to "bytes 4-5/6")),
+            ),
+        )
+        order(1)
+        assertEquals(Outcome.RETRY, downloads.run(session))
+        assertNull(stored(1))
+        assertNull(downloads.state()?.ended)
+        assertEquals(Outcome.DONE, run())
+        assertEquals("file 1", stored(1))
+        val ranges = world.server.requests.filter { key(1) in it.path }.map { it.range }
+        assertEquals(listOf(null, "bytes=4-"), ranges)
     }
 
     @Test

@@ -112,8 +112,8 @@ API types come from `@anthology/api-types` (REST: `paths`/`components` from Open
   - Ask for the address before each track, never keep it; call `refresh` before probing whether
     the server can be reached. Both set the proxy of the web engine right on Linux.
 - Offline content on Android (change `android-offline`): the package `offline/` of
-  `src-capacitor/` and `platform/androidOffline.ts`; `offlineFiles` is set only in the proof build
-  until the app plays offline content too. The store follows `store.rs` (both run
+  `src-capacitor/` and `platform/androidOffline.ts`; offered to a server with the feature
+  `offline-player`. The store follows `store.rs` (both run
   `shared/offline-download-cases.json`) and keeps 1 GiB free. The plugin `Offline` has the methods
   of `OfflineFiles`; lists and outboxes cross the bridge as JSON text. Files for the web view are
   `/_offline/<file key or image ID>` of the app's own origin (`OfflineWebClient`).

@@ -187,6 +187,8 @@ export function createRemoteControl(player: AppPlayer, shown: Shown) {
     if (closing || (now?.server === serverOrigin() && now.account === account)) return;
     broughtFor = null;
     await player.start(serverOrigin(), account);
+    // It loads what it played last, paused.
+    await player.sync(false).catch(() => undefined);
     await read();
   }
 

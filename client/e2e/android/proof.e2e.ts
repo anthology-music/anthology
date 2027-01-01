@@ -1709,6 +1709,9 @@ describe('Android app', () => {
     covers: string[];
   }
 
+  const storedTracks = () =>
+    Object.values(kept<Listed>('*.list.json')?.tracks ?? {}).filter((keys) => keys.stored).length;
+
   const mark = (release: string) =>
     page.evaluate<number>(
       `anthologyProof.services().api.PUT('/api/v1/offline/marks/{target_type}/{target_id}',
@@ -1802,6 +1805,7 @@ describe('Android app', () => {
     server.proxy.cutFileAbove = null;
     continueRenderer();
     screenOn();
+    await airplane(false);
     await freshApp();
     await signIn();
   }
@@ -1844,15 +1848,7 @@ describe('Android app', () => {
     for (const title of ['Queue 1', 'Queue 2', 'Queue 3']) {
       expect(await mark(server.releaseOf(title))).toBe(204);
     }
-    await until(
-      'the twelve tracks are stored',
-      () => {
-        const list = kept<Listed>('*.list.json');
-        const tracks = Object.values(list?.tracks ?? {});
-        return tracks.filter((keys) => keys.stored).length === 12 || undefined;
-      },
-      240_000,
-    );
+    await until('the twelve tracks are stored', () => storedTracks() === 12 || undefined, 240_000);
     server.proxy.files.length = 0;
   }
 
@@ -1872,7 +1868,140 @@ describe('Android app', () => {
   /** Two tracks between the stored ones are only on the server. */
   const MIXED = [...TWELVE.slice(0, 2), 'Long FLAC', ...TWELVE.slice(2)];
 
+  const noticed = () => there('[data-testid="offline-notice"]');
+
+  const untilOffline = () =>
+    until('the interface is offline', async () => (await noticed()) || undefined, 60_000);
+
+  const open = (path: string) => page.evaluate(`void (location.hash = '#${path}')`);
+
+  /** The requests for music; the interface fetches covers of its own. */
+  const audio = () => server.proxy.files.filter(({ path }) => !path.includes('/media/images'));
+
+  const ownQueue = () =>
+    page.evaluate<{ id: string; title: string }[]>(
+      'anthologyProof.player().ownEntries.map(({ id, track }) => ({ id, title: track.title }))',
+    );
+
+  const shownTitles = () =>
+    page.evaluate<string[]>(
+      `[...document.querySelectorAll('.queue-panel__title')].map((e) => e.textContent.trim())`,
+    );
+
+  const queueShows = (titles: string[]) =>
+    until(
+      `the queue shows ${titles.join(', ')}`,
+      async () => (await shownTitles()).join() === titles.join() || undefined,
+    );
+
+  // @scenario playback > Playback on this device > Stored and streamed tracks in one queue
+  it('plays stored and streamed tracks in the order of the queue', async () => {
+    try {
+      await signIn();
+      await quiet();
+      // Four of the twelve: 1, 4, 7 and 10.
+      expect(await mark(server.releaseOf('Queue 1'))).toBe(204);
+      await until('the album is stored', () => storedTracks() === 4 || undefined, 120_000);
+      server.proxy.files.length = 0;
+      await queuePlays(undefined, ['Queue 1', 'Queue 2', 'Queue 4', 'Queue 3']);
+      // Only the two others came from the server.
+      expect(new Set(audio().map(({ path }) => path.split('?')[0])).size).toBe(2);
+    } finally {
+      await forgetDownloads();
+    }
+  });
+
+  // @scenario offline > Playing without a connection > Album without a connection
+  // @scenario offline > Return to the server > Connection returns while playing
+  it('starts and changes a queue without a connection, and hands it over', async () => {
+    try {
+      await storeQueue();
+      const before = server.plays().length;
+      await airplane(true);
+      await untilOffline();
+      await play(['Queue 1', 'Queue 2', 'Queue 3', 'Queue 4']);
+      await playsFrom(1);
+      await page.click('[data-testid="player-queue"]');
+      await queueShows(['Queue 1', 'Queue 2', 'Queue 3', 'Queue 4']);
+
+      const entry = async (title: string) =>
+        (await ownQueue()).find((found) => found.title === title)!.id;
+      expect(await entry('Queue 1')).toMatch(/^local-/);
+      await page.click(`[data-testid="queue-remove-${await entry('Queue 3')}"]`);
+      await queueShows(['Queue 1', 'Queue 2', 'Queue 4']);
+      await store(`enqueue('append', ${JSON.stringify([ids['Queue 7']])})`);
+      await queueShows(['Queue 1', 'Queue 2', 'Queue 4', 'Queue 7']);
+      await page.click(`[data-testid="queue-entry-${await entry('Queue 4')}"] .queue-panel__play`);
+      await shows('PLAYING', 'Queue 4');
+      await until('its play is counted', async () => (await snapshot()).unsentPlays || undefined);
+
+      await airplane(false);
+      await until(
+        'the server has the queue of the app',
+        () => server.queueAt() === 'Queue 4' || undefined,
+        60_000,
+      );
+      expect(server.queueTitles()).toEqual(['Queue 1', 'Queue 2', 'Queue 4', 'Queue 7']);
+      expect(server.plays().slice(before)).toEqual(['Queue 4']);
+      // The panel is the server's again, and its entries can be chosen.
+      await until(
+        'the interface is connected',
+        async () => !(await noticed()) || undefined,
+        60_000,
+      );
+      await queueShows(['Queue 1', 'Queue 2', 'Queue 4', 'Queue 7']);
+      expect(
+        await page.evaluate<number>(
+          `document.querySelectorAll('[data-testid^="queue-entry-local-"]').length`,
+        ),
+      ).toBe(0);
+      await page.click('.queue-panel__play');
+      await until('the server is at the chosen entry', () =>
+        server.queueAt() === 'Queue 1' ? true : undefined,
+      );
+      await shows('PLAYING', 'Queue 1');
+    } finally {
+      await forgetDownloads();
+    }
+  });
+
+  // @scenario offline > Playing without a connection > Restart without a connection
+  it('shows the track at its position, paused, after a restart without a connection', async () => {
+    try {
+      await signIn();
+      await quiet();
+      expect(await mark(server.releaseOf('Long FLAC'))).toBe(204);
+      await until('the track is stored', () => storedTracks() === 1 || undefined, 120_000);
+      await play(['Long FLAC', 'Queue 2']);
+      await playsFrom(2);
+      await airplane(true);
+      await appAlone();
+      // The player keeps its position every fifteen seconds, and nobody tells it of this end.
+      await playsFrom(22, 60_000);
+      await stopApp();
+      await startApp();
+      await until(
+        'the player bar shows the track',
+        async () =>
+          (await page.evaluate<boolean>(
+            `document.querySelector('[data-testid="player-title"]')?.textContent === 'Long FLAC'`,
+          )) || undefined,
+        60_000,
+      );
+      const shown = await player();
+      expect(shown.title).toBe('Long FLAC');
+      expect(shown.wanted).toBe(false);
+      expect(shown.position).toBeGreaterThan(5);
+      await page.click('[data-testid="player-toggle"]');
+      await playsFrom(shown.position + 1);
+      await shows('PLAYING', 'Long FLAC');
+    } finally {
+      await forgetDownloads();
+    }
+  });
+
   // @scenario offline > Plays and favorites without a connection > Listening on a train
+  // @scenario offline > Playing without a connection > Connection lost with the screen off
   // @scenario offline > Return to the server > Return with the screen off
   // @scenario offline > Return to the server > Queue with tracks that are not stored
   it('plays ten stored tracks alone in a mixed queue and hands everything back', async () => {
@@ -1886,8 +2015,7 @@ describe('Android app', () => {
       await airplane(false);
       await counted(before, TWELVE, since);
       // Stored tracks were never fetched for playing; covers may be.
-      const audio = server.proxy.files.filter(({ path }) => !path.includes('/media/images'));
-      expect(audio).toEqual([]);
+      expect(audio()).toEqual([]);
 
       const times = server
         .history()
@@ -1938,6 +2066,7 @@ describe('Android app', () => {
     }
   });
 
+  // @scenario offline > Return to the server > Return after days
   it('plays on with a ticket that has expired, until the interface brings one', async () => {
     try {
       await storeQueue();
@@ -1990,13 +2119,10 @@ describe('Android app', () => {
       } finally {
         held.release();
       }
-      // The interface, which is visible here, fetches covers of its own.
-      const audio = () =>
-        server.proxy.files.filter(({ path }) => !path.includes('/media/images')).length;
-      const asked = audio();
+      const asked = audio().length;
       // Nothing is to happen: there is no state to wait for.
       await sleep(15_000);
-      expect(audio()).toBe(asked);
+      expect(audio()).toHaveLength(asked);
       expect(order()!.ended).toBeFalsy();
       metered(false);
       await until('the order is done', () => order()?.ended === 'done' || undefined, 240_000);
@@ -2007,38 +2133,87 @@ describe('Android app', () => {
     }
   });
 
+  // @scenario offline > Metered connections > Marked on the way
+  // @scenario offline > Metered connections > Mobile data allowed
+  it('says that an album waits for Wi-Fi, and loads it once that is not asked for', async () => {
+    try {
+      await signIn();
+      await quiet();
+      server.proxy.files.length = 0;
+      // For the app the same as mobile data, which not every emulator has.
+      metered(true);
+      const album = server.releaseOf('Queue 1');
+      await open(`/local/releases/${album}`);
+      await page.click(`[data-testid="offline-toggle-${album}"]`);
+      // The first mark asks whether the app may show notifications.
+      if (sdk >= 33) await tapText(/^allow$/i);
+      await until(
+        'the album waits for Wi-Fi',
+        async () =>
+          /WLAN|Wi-Fi/.test(
+            await page.evaluate<string>(
+              `document.querySelector('[data-testid="offline-status-${album}"]')?.textContent ?? ''`,
+            ),
+          ) || undefined,
+      );
+      // Nothing is to happen: there is no state to wait for.
+      await sleep(10_000);
+      expect(audio()).toEqual([]);
+
+      await open('/settings');
+      await page.click('[data-testid="offline-wifi-only"]:not(:disabled)');
+      await page.click('[data-testid="offline-save"]');
+      await until('the order is done', () => order()?.ended === 'done' || undefined, 120_000);
+      expect(order()!.failed).toEqual({});
+      expect(audio().length).toBeGreaterThanOrEqual(4);
+    } finally {
+      metered(false);
+      await forgetDownloads();
+    }
+  });
+
   // @scenario offline > Downloading in the background > Download stopped from the notification
-  it('stops the download from the notification and goes on after the next start', async () => {
+  it('stops the download from the notification and goes on when asked or started anew', async () => {
     try {
       await signIn();
       await quiet();
       allowNotifications();
-      const stored = () =>
-        Object.values(kept<Listed>('*.list.json')?.tracks ?? {}).filter((keys) => keys.stored)
-          .length;
+      const markAndStop = async (title: string, complete: number) => {
+        const held = server.proxy.holdFiles();
+        try {
+          expect(await mark(server.releaseOf(title))).toBe(204);
+          await held.reached;
+          const marks = server.markCount();
+          shell('cmd statusbar expand-notifications');
+          await tapText(/^stop$/i);
+          await until('the order is stopped', async () => {
+            const { state } = await orderState();
+            return (state?.stopped && !state.active) || undefined;
+          });
+          // What was complete stays, and so do the marks.
+          expect(storedTracks()).toBe(complete);
+          expect(server.markCount()).toBe(marks);
+        } finally {
+          shell('cmd statusbar collapse');
+          held.release();
+        }
+      };
       expect(await mark(server.releaseOf('Queue 1'))).toBe(204);
-      await until('the first album is there', () => stored() === 4 || undefined, 120_000);
-      const held = server.proxy.holdFiles();
-      let marks = 0;
-      try {
-        expect(await mark(server.releaseOf('Noise 1'))).toBe(204);
-        await held.reached;
-        marks = server.markCount();
-        shell('cmd statusbar expand-notifications');
-        await tapText(/^stop$/i);
-        await until('the order is stopped', async () => {
-          const { state } = await orderState();
-          return (state?.stopped && !state.active) || undefined;
-        });
-      } finally {
-        shell('cmd statusbar collapse');
-        held.release();
-      }
-      // What was complete stays, and so do the marks.
-      expect(stored()).toBe(4);
-      expect(server.markCount()).toBe(marks);
+      await until('the first album is there', () => storedTracks() === 4 || undefined, 120_000);
+
+      await markAndStop('Noise 1', 4);
+      await open('/offline');
+      await appears('[data-testid="offline-downloads"]');
+      // The button waits while the app reads the marks.
+      await until('the order goes on', async () => {
+        await page.click('[data-testid="offline-sync-now"]');
+        return (await orderState()).state?.stopped ? undefined : true;
+      });
+      await until('"Sync now" goes on', () => storedTracks() === 6 || undefined, 240_000);
+
+      await markAndStop('Long FLAC', 6);
       await restartApp();
-      await until('the download goes on to its end', () => stored() === 6 || undefined, 240_000);
+      await until('the next start goes on', () => storedTracks() === 7 || undefined, 240_000);
     } finally {
       await forgetDownloads();
     }

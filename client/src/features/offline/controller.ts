@@ -624,6 +624,7 @@ export const useOffline = defineStore('offlineController', () => {
     const { data: settings } = await api.GET('/api/v1/me/device-settings');
     if (!settings || controller.signal.aborted) return;
     preferStored = settings.prefer_offline ?? true;
+    const byUser = asked;
     state.syncing = true;
     try {
       const outcome = await runSync({
@@ -637,7 +638,7 @@ export const useOffline = defineStore('offlineController', () => {
         playing,
         unmeteredOnly: settings.wifi_only_sync,
         preferStored,
-        asked,
+        asked: byUser,
         takeOnly: !order,
         signal: controller.signal,
         progress: (progress) => {
@@ -648,8 +649,8 @@ export const useOffline = defineStore('offlineController', () => {
         },
       });
       if (outcome.completed || outcome.problem) state.problem = outcome.problem;
-      // Kept until an order was handed over with it.
-      if (outcome.completed && order) asked = false;
+      // Kept until an order was handed over with it, also if it came during this run.
+      if (outcome.completed && order && byUser) asked = false;
     } finally {
       state.syncing = false;
       state.progress = null;

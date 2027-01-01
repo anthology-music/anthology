@@ -464,6 +464,28 @@ class StoredQueueSourceTest {
         assertEquals(1, app.server.plays.size)
     }
 
+    // @scenario offline > Plays and favorites without a connection > Gap while streaming on the phone
+    @Test
+    fun `counts a streamed track once, at its time, when it ends without a connection`() {
+        val app = storedApp(stored = listOf("t5"))
+        app.open()
+        assertEquals(streamOf("t1"), app.loaded)
+        app.at(40_000)
+        app.lose()
+        app.run(PlayerCore.REPORT_MS)
+        // The rest of it was loaded.
+        app.at(150_000)
+        app.core.pause()
+        app.run()
+        val play = app.store.outbox.single()
+        assertEquals("t1", play.trackId)
+        app.run(60 * 60_000L)
+        app.back()
+        assertEquals(listOf("t1"), app.server.plays.values.toList())
+        assertEquals(listOf(play.playedAtMs), app.server.playedAt.values.toList())
+        assertTrue(app.store.outbox.isEmpty())
+    }
+
     // @scenario offline > Plays and favorites without a connection > Answer lost
     @Test
     fun `plays on with every first answer lost, and the server has each play once`() {

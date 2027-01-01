@@ -186,6 +186,8 @@ describe('a start without a connection', () => {
 
     await vi.waitFor(() => expect(found.android.player.starts).toEqual([[URL, ME, undefined]]));
     expect(useOfflineState().offline).toBe(true);
+    // It loads the track of before, paused; the rest is the player's.
+    await vi.waitFor(() => expect(found.android.player.log).toEqual(['sync false']));
   });
 
   it('brings the ticket when the player asks for one', async () => {
