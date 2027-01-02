@@ -2233,12 +2233,21 @@ describe('Android app', () => {
           expect(await mark(server.releaseOf(title))).toBe(204);
           await held.reached;
           const marks = server.markCount();
-          shell('cmd statusbar expand-notifications');
-          await tapText(/^stop$/i);
-          await until('the order is stopped', async () => {
+          const stopped = async () => {
             const { state } = await orderState();
             return (state?.stopped && !state.active) || undefined;
-          });
+          };
+          // The notification may move between the look at the screen and the touch.
+          await until(
+            'the order is stopped',
+            async () => {
+              if (await stopped()) return true;
+              shell('cmd statusbar expand-notifications');
+              await tapText(/^stop$/i);
+              return until('the touch stops the order', stopped, 5_000);
+            },
+            90_000,
+          );
           // What was complete stays, and so do the marks.
           expect(storedTracks()).toBe(complete);
           expect(server.markCount()).toBe(marks);
