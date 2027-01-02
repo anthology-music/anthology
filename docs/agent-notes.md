@@ -190,7 +190,7 @@ _Last updated: 2027-01-01_
 - One OpenSpec change per branch and pull request; branch name `feat/<change-name>`.
 - Implementation commit (`feat(<domain>): …`), then a separate archive commit
   (`chore(specs): archive <change-name>`) on the same branch before merging.
-- Changes go through the roles in `CLAUDE.md`: architect review of the spec, implementation,
+- Changes go through the roles in `AGENTS.md`: architect review of the spec, implementation,
   acceptance, archive commit, and only then the pull request.
 - Fixes found during CI go into the same branch as `fix(<scope>): …` commits.
 
