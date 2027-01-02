@@ -493,6 +493,28 @@ class PlayerCoreTest {
     }
 
     @Test
+    fun `plays the entry that it has loaded paused when the interface then starts it`() {
+        // It looked up by itself and found the new queue before the interface knew of it.
+        core.sync(false)
+        answer(entry("1"), entry("2"))
+        assertEquals(listOf("load 1 0 false", "prepare 2"), engine.calls)
+        core.sync(true)
+        answer(entry("1"), entry("2"))
+        assertEquals("resume", engine.calls.last())
+        assertEquals(1, engine.calls.count { it.startsWith("load") })
+    }
+
+    @Test
+    fun `stays paused when a pause follows the start of the entry it has loaded`() {
+        core.sync(false)
+        answer(entry("1"), entry("2"))
+        core.sync(true)
+        core.pause()
+        while (source.open > 0) answer(entry("1"), entry("2"))
+        assertFalse("resume" in engine.calls)
+    }
+
+    @Test
     fun `ends a waiting hold, and a granted one, with clear`() {
         playing()
         val held = mutableListOf<Boolean>()

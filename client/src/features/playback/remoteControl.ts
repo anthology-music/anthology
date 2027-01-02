@@ -398,6 +398,12 @@ export function createRemoteControl(player: AppPlayer, shown: Shown) {
     await player.sync(false).catch(() => undefined);
   }
 
+  /** The server made a change after all whose answer nobody waited for any more. */
+  async function caughtUp(playing: boolean): Promise<void> {
+    synced = null;
+    await player.sync(playing).catch(() => undefined);
+  }
+
   /** Signing out or leaving the server: the last report, then nothing is left in the player. */
   async function end(): Promise<void> {
     await connect();
@@ -424,6 +430,7 @@ export function createRemoteControl(player: AppPlayer, shown: Shown) {
     storedQueue: () => player.storedQueue(),
     own,
     lookUp,
+    caughtUp,
     connect,
     follow,
     play,

@@ -92,6 +92,8 @@ export const usePlayerStore = defineStore('player', () => {
   const durationMs = ref(0);
   const volume = ref(1);
   const problems = reactive(new Map<string, Problem>());
+  /** Counts what the user chooses: an answer that comes late is about an older choice. */
+  let choice = 0;
   const message = ref<
     | 'shortened'
     | 'notStored'
@@ -682,6 +684,7 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function pause(): Promise<void> {
+    choice += 1;
     if (outputZone.value) {
       await command({ playing: false });
       return;
@@ -700,11 +703,13 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function next(): Promise<void> {
+    choice += 1;
     if (remote && !outputZone.value) await remote.next();
     else await step(1);
   }
 
   async function previous(): Promise<void> {
+    choice += 1;
     // The app's player decides itself between the start of the track and the one before.
     if (remote && !outputZone.value) {
       await remote.previous();
@@ -744,6 +749,7 @@ export const usePlayerStore = defineStore('player', () => {
 
   /** Hand this device's queue to a zone, or take it back (null; spec: Output picker). */
   async function selectOutput(zoneId: string | null): Promise<boolean> {
+    choice += 1;
     // Without a connection the music plays on this device.
     if (ownQueue.value) return false;
     const hand = async () => {
@@ -774,8 +780,12 @@ export const usePlayerStore = defineStore('player', () => {
     // The queue the server answers with is a new one.
     awaited = null;
     finishing.value = null;
+    const mine = ++choice;
+    const send = () => api().POST('/api/v1/playback/queue', { body });
+    const requests: ReturnType<typeof send>[] = [];
     const request = async () => {
-      const sent = api().POST('/api/v1/playback/queue', { body });
+      const sent = send();
+      requests.push(sent);
       const answer = support && remote ? await support.ask(sent) : await sent;
       // An error of the server says no more about what the user asked for than no answer.
       if (!answer || (support && answer.response.status >= 500)) return null;
@@ -792,6 +802,25 @@ export const usePlayerStore = defineStore('player', () => {
       () => (replacing ? player.start(request) : player.edit(request)),
       () => startStored(body),
     );
+    const [sent] = requests;
+    if (sent && message.value === 'unanswered') void answeredLate(sent, mine, replacing);
+  }
+
+  /**
+   * A request that got no answer in time is still on its way: after a gap in the connection the
+   * server makes the change all the same. Then the player follows, unless the user has done
+   * something else meanwhile.
+   */
+  async function answeredLate(
+    sent: Promise<{ data?: { shortened: boolean }; response: Response }>,
+    mine: number,
+    playing: boolean,
+  ): Promise<void> {
+    const answer = await sent.catch(() => null);
+    if (!answer?.response.ok || mine !== choice || message.value !== 'unanswered') return;
+    if (!remote || remote.alone.value || outputZone.value) return;
+    message.value = answer.data?.shortened ? 'shortened' : null;
+    await remote.caughtUp(playing);
   }
 
   /**
@@ -811,12 +840,9 @@ export const usePlayerStore = defineStore('player', () => {
       // Only the interface has noticed: the player asks the server and finds out.
       await remote!.lookUp();
       if (await own()) return;
-    } else if (outcome === 'unanswered') {
-      // The server is there but has not answered this: it may have made the change or not.
-      message.value = 'unanswered';
-      return;
     }
-    message.value = 'unreachable';
+    // Without an answer to the request itself the server may have made the change or not.
+    message.value = outcome === 'unanswered' ? 'unanswered' : 'unreachable';
   }
 
   /** What the user chose, from the offline content; says what is not there. */
@@ -883,6 +909,7 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function playEntry(entry: string): Promise<void> {
+    choice += 1;
     ahead = null;
     intent.value = true;
     finishing.value = null;

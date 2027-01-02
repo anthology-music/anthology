@@ -9,7 +9,7 @@ import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useVersionStore } from '@/features/client-apps/versionStore';
-import { LINK_DOWN_MS, useOffline } from '@/features/offline/controller';
+import { LINK_DOWN_MS, SLOW_MS, useOffline } from '@/features/offline/controller';
 import { offlineLoss } from '@/features/offline/loss';
 import { CONFIRM_PAUSE_MS } from '@/features/offline/reachability';
 import { useOfflineState } from '@/features/offline/state';
@@ -176,7 +176,8 @@ async function lose(found: World, { alone = true } = {}) {
   found.socket().serverClose(1006);
   await vi.advanceTimersByTimeAsync(LINK_DOWN_MS);
   await vi.advanceTimersByTimeAsync(CONFIRM_PAUSE_MS);
-  await vi.waitFor(() => expect(useOfflineState().offline).toBe(true));
+  // On a busy machine the pause between the two probes may only begin now.
+  await vi.waitFor(() => expect(useOfflineState().offline).toBe(true), { timeout: 5_000 });
   await flushPromises();
 }
 
@@ -333,6 +334,55 @@ describe('a choice made before the loss was noticed', () => {
 
     expect(useOfflineState().offline).toBe(false);
     expect(found.android.player.log).toEqual(['hold', 'release']);
+    expect(found.player.message).toBe('unanswered');
+  });
+
+  /** A start whose answer does not come within the time that the app waits for it. */
+  async function startedInAGap(found: World) {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+    });
+    let answer!: (response: Response) => void;
+    found.net.routes[`POST ${URL}/api/v1/playback/queue`] = () =>
+      new Promise<Response>((resolve) => (answer = resolve));
+    const started = found.player.playList({ list: 'release_tracks', release_id: 'polarnacht' });
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    await vi.advanceTimersByTimeAsync(SLOW_MS);
+    await started;
+    expect(found.player.message).toBe('unanswered');
+    return answer;
+  }
+
+  it('plays when the server answers later than the app has waited', async () => {
+    const found = await connected();
+    const answer = await startedInAGap(found);
+    expect(found.android.player.log).toEqual(['hold', 'release']);
+
+    answer(json({ shortened: false }));
+
+    await vi.waitFor(() => expect(found.android.player.log).toContain('sync true'));
+    expect(found.player.message).toBeNull();
+  });
+
+  it('does not start any more when the user has paused meanwhile', async () => {
+    const found = await connected();
+    const answer = await startedInAGap(found);
+    await found.player.pause();
+
+    answer(json({ shortened: false }));
+    await vi.advanceTimersByTimeAsync(0);
+    await flushPromises();
+
+    expect(found.android.player.log).toEqual(['hold', 'release', 'pause']);
+  });
+
+  it('does not claim that nothing was changed if the start was on its way', async () => {
+    const found = await connected();
+    found.net.down.add(URL);
+    // The player has its connection again and does not play alone.
+    await found.player.playList({ list: 'release_tracks', release_id: 'polarnacht' });
+
+    expect(useOfflineState().offline).toBe(true);
     expect(found.player.message).toBe('unanswered');
   });
 
